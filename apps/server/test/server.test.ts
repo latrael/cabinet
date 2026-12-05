@@ -47,6 +47,16 @@ describe('items API', () => {
     expect(d.data.projects.map((p: any) => p.project.title).sort()).toEqual(['Listening rooms essay', 'Reading corner']);
   });
 
+  test('materialCount=1 adds how many items each project gathers', async () => {
+    const plain = await api('/api/items?type=project');
+    expect(plain.data.items[0].materialCount).toBeUndefined();
+    const list = await api('/api/items?type=project&materialCount=1');
+    const rc = list.data.items.find((i: any) => i.title === 'Reading corner');
+    expect(rc.materialCount).toBeGreaterThan(0);
+    const detail = await api(`/api/items/${rc.id}`);
+    expect(rc.materialCount).toBe(detail.data.outgoing.filter((o: any) => o.kind === 'material').length);
+  });
+
   test('stale saves get a 409 with the current version', async () => {
     const d = (await api('/api/items/vinyl-care')).data;
     const ok = await api(`/api/items/${d.item.id}`, { method: 'PUT', json: { body: 'v2\n', baseHash: d.item.hash } });

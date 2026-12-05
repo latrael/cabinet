@@ -186,6 +186,13 @@ export function createApp(ctx: ServerContext) {
       offset: Number(q.offset ?? 0),
       excludeTypes: split(q.exclude),
     });
+    // `?materialCount=1` adds how many items each project gathers (for the sidebar).
+    if (q.materialCount === '1') {
+      return c.json({
+        ...r,
+        items: r.items.map((i) => (i.type === 'project' ? { ...i, materialCount: ctx.lib.index.outgoing(i.id).filter((o) => o.kind === 'material').length } : i)),
+      });
+    }
     return c.json(r);
   });
 
