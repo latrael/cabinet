@@ -7,6 +7,8 @@ Cabinet is an MCP server, so any MCP-capable agent can use your library as memor
 | **stdio** (`cabinet mcp`) | Agents on the same computer: Claude Code, Claude Desktop, Cursor, … | None. The agent runs Cabinet as a subprocess with direct file access. | `agent:<--agent name>` |
 | **Streamable HTTP** (`/mcp`) | Agents elsewhere: another machine, a server, a phone app | A per-agent bearer token from **Settings → Agents** (or `cabinet token <name>`; restart an already running server after creating tokens from the CLI) | `agent:<token name>` |
 
+Native clients you own (a Mac quick-capture app, a share extension) don't use agent tokens. They use a device token from **Settings → Devices**, which is limited to capture and records your captures as `you`; see [Device tokens](SETUP.md#device-tokens-native-clients). Device tokens are refused on `/mcp`.
+
 Every change an agent makes is a normal git commit in your library with the agent as author, so `git log --author=agent:` shows exactly what agents did and `git revert` undoes it.
 
 ## Claude Code

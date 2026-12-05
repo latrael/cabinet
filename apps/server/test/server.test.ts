@@ -272,6 +272,118 @@ describe('auth', () => {
   });
 });
 
+describe('device tokens', () => {
+  const createDevice = async (name: string) => {
+    const r = await api('/api/settings/devices', { method: 'POST', json: { name } });
+    expect(r.status).toBe(200);
+    return r.data as { id: string; token: string; name: string; kind: string };
+  };
+
+  test('create, list (without the secret) and revoke from settings', async () => {
+    const d = await createDevice("Nabil's MacBook");
+    expect(d.token).toMatch(/^cabd_/);
+    expect(d.name).toBe("Nabil's MacBook");
+    expect(d.kind).toBe('device');
+
+    const settings = (await api('/api/settings')).data;
+    const listed = settings.devices.find((x: any) => x.id === d.id);
+    expect(listed).toMatchObject({ id: d.id, name: "Nabil's MacBook" });
+    expect(listed.token).toBeUndefined();
+    expect(listed.hash).toBeUndefined();
+    // Device tokens do not show up as agent tokens.
+    expect(settings.tokens.some((t: any) => t.id === d.id)).toBe(false);
+    expect((await api('/api/settings/devices')).data.devices.some((x: any) => x.id === d.id)).toBe(true);
+
+    const auth = { authorization: `Bearer ${d.token}` };
+    expect((await api('/api/counts', { headers: auth })).status).toBe(200);
+    // lastUsed is recorded once the token is used.
+    expect((await api('/api/settings/devices')).data.devices.find((x: any) => x.id === d.id).lastUsed).toBeTruthy();
+
+    // Revoking through the agent-token route does not touch a device token.
+    await api(`/api/settings/tokens/${d.id}`, { method: 'DELETE' });
+    expect((await api('/api/counts', { headers: auth })).status).toBe(200);
+
+    const after = await api(`/api/settings/devices/${d.id}`, { method: 'DELETE' });
+    expect(after.data.devices.some((x: any) => x.id === d.id)).toBe(false);
+    expect((await api('/api/counts', { headers: auth })).status).toBe(401);
+  });
+
+  test('captures are authored by you, with captured_via device', async () => {
+    const d = await createDevice('Phone');
+    const auth = { authorization: `Bearer ${d.token}` };
+    const status = await api('/api/auth/status', { headers: auth });
+    expect(status.data).toMatchObject({ via: 'device', author: 'you' });
+
+    const r = await api('/api/capture', { method: 'POST', json: { text: 'Saved from my phone', via: 'mcp:spoof' }, headers: auth });
+    expect(r.status).toBe(201);
+    expect(r.data.item.frontmatter.captured_via).toBe('device');
+    await srv.ctx.lib.git!.flush();
+    const log = await srv.ctx.lib.git!.log(50);
+    const commit = log.find((c) => c.message.includes('Saved from my phone'));
+    expect(commit?.author).toBe('you');
+
+    // A capture can be filed into a project found through the project list.
+    const projects = await api('/api/items?type=project', { headers: auth });
+    expect(projects.status).toBe(200);
+    expect(projects.data.total).toBeGreaterThan(0);
+    const project = projects.data.items[0];
+    const filed = await api('/api/capture', { method: 'POST', json: { text: 'Filed from the share sheet', projectId: project.id }, headers: auth });
+    expect(filed.status).toBe(201);
+    expect(filed.data.projects.map((p: any) => p.projectId)).toContain(project.id);
+
+    // Multipart (share extension file) captures are attributed the same way.
+    const form = new FormData();
+    form.append('file', new Blob(['hello from a file'], { type: 'text/plain' }), 'shared.txt');
+    const file = await api('/api/capture', { method: 'POST', body: form, headers: auth });
+    expect(file.status).toBe(201);
+    expect(file.data.item.frontmatter.captured_via).toBe('device');
+
+    const counts = await api('/api/counts', { headers: auth });
+    expect(counts.data.counts.total).toBeGreaterThan(0);
+  });
+
+  test('scope is limited to capture plus reading projects and counts', async () => {
+    const d = await createDevice('Locked down');
+    const auth = { authorization: `Bearer ${d.token}` };
+    const forbidden = async (path: string, init: RequestInit & { json?: unknown } = {}) => {
+      const r = await api(path, { ...init, headers: { ...auth, ...(init.headers as Record<string, string> | undefined) } });
+      expect(r.status, `${init.method ?? 'GET'} ${path}`).toBe(403);
+    };
+
+    // No token creation (agent or device).
+    await forbidden('/api/settings/tokens', { method: 'POST', json: { name: 'escalate' } });
+    await forbidden('/api/settings/devices', { method: 'POST', json: { name: 'another' } });
+    await forbidden(`/api/settings/devices/${d.id}`, { method: 'DELETE' });
+    // No settings, secrets or passphrase.
+    await forbidden('/api/settings');
+    await forbidden('/api/settings', { method: 'PUT', json: { name: 'Hijacked' } });
+    await forbidden('/api/settings/secrets', { method: 'PUT', json: { anthropicKey: 'sk-x' } });
+    await forbidden('/api/settings/passphrase', { method: 'POST', json: { passphrase: 'not allowed at all' } });
+    // No other writes.
+    const target = (await api('/api/items/vinyl-care')).data.item;
+    await forbidden('/api/items', { method: 'POST', json: { type: 'note', title: 'Sneaky' } });
+    await forbidden(`/api/items/${target.id}`, { method: 'PUT', json: { body: 'overwritten\n' } });
+    await forbidden(`/api/items/${target.id}`, { method: 'DELETE' });
+    await forbidden(`/api/items/${target.id}/project`, { method: 'POST', json: { projectId: 'reading-corner' } });
+    await forbidden('/api/rebuild', { method: 'POST' });
+    // No reads beyond the project list and counts.
+    await forbidden('/api/items');
+    await forbidden('/api/items?type=note');
+    await forbidden('/api/items?type=project,note');
+    await forbidden(`/api/items/${target.id}`);
+    await forbidden('/api/search?q=vinyl');
+    await forbidden('/api/home');
+    await forbidden('/api/export');
+    await forbidden('/api/memory/proposals');
+    await forbidden('/mcp', { method: 'POST', json: { jsonrpc: '2.0', id: 1, method: 'tools/list' } });
+
+    // Nothing changed.
+    expect((await api('/api/items/vinyl-care')).data.item.hash).toBe(target.hash);
+    expect(srv.ctx.lib.config.name).not.toBe('Hijacked');
+    expect(srv.ctx.auth.hasPassphrase).toBe(false);
+  });
+});
+
 describe('memory proposals API', () => {
   const mcpRemember = async (token: string, args: Record<string, unknown>, extraHeaders: Record<string, string> = {}) => {
     const headers = {

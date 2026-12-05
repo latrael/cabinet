@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, KeyRound, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, KeyRound, Loader2, RefreshCw, Smartphone, Trash2, Upload } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
@@ -11,6 +11,7 @@ interface SettingsData {
   defaultLibraryPath: string;
   secrets: { passphrase: boolean; anthropicKey: boolean; openaiKey: boolean; telegramToken: boolean };
   tokens: Array<{ id: string; name: string; created: string; lastUsed?: string; scopes?: string[] }>;
+  devices?: Array<{ id: string; name: string; created: string; lastUsed?: string }>;
   telegram: { running: boolean; username?: string; error?: string };
   transcription: { ok: boolean; reason?: string };
   jobs: { pending: number; failures: Array<{ key: string; error: string; at: string }> };
@@ -75,6 +76,83 @@ function Snippet({ text }: { text: string }) {
         <Copy size={12} />
       </button>
     </div>
+  );
+}
+
+/** Settings → Devices: tokens for native clients (Mac quick capture, share extension, iOS). */
+function DevicesSection({ devices }: { devices: NonNullable<SettingsData['devices']> }) {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
+  const captureExample = `curl -X POST ${location.origin}/api/capture \\
+  -H 'Authorization: Bearer <device token>' \\
+  -H 'Content-Type: application/json' \\
+  -d '{"text": "Something worth keeping"}'`;
+  return (
+    <Block
+      id="devices"
+      title="Devices"
+      desc="Let your own apps (Mac quick capture, a share extension) save to your cabinet. Captures are filed as yours. A device token can only capture and read your project list."
+    >
+      <div data-testid="devices">
+        <span className="label mb-1 block">Device tokens</span>
+        {devices.length === 0 && <p className="text-[13.5px] text-faded">No devices yet.</p>}
+        <ul className="flex flex-col">
+          {devices.map((t) => (
+            <li key={t.id} className="flex items-center gap-3 border-b border-rule py-2 text-[14px]" data-testid="device-row">
+              <Smartphone size={14} className="text-faded" />
+              <span className="font-semibold">{t.name}</span>
+              <span className="text-[12.5px] text-faded">created {relTime(t.created)}{t.lastUsed ? `, last used ${relTime(t.lastUsed)}` : ', never used'}</span>
+              <button
+                className="btn btn-sm btn-quiet btn-danger ml-auto"
+                onClick={async () => {
+                  if (!confirm(`Revoke the token for ${t.name}? The device will stop being able to save.`)) return;
+                  try {
+                    qc.setQueryData(['settings'], await api(`/api/settings/devices/${t.id}`, { method: 'DELETE' }));
+                    toast('Device revoked');
+                  } catch (e) {
+                    toast((e as Error).message, { tone: 'error' });
+                  }
+                }}
+              >
+                Revoke
+              </button>
+            </li>
+          ))}
+        </ul>
+        <form
+          className="mt-3 flex flex-wrap items-center gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const t = await api<{ name: string; token: string }>('/api/settings/devices', { method: 'POST', json: { name: name || 'Device' } });
+              setCreated(t);
+              setName('');
+              qc.invalidateQueries({ queryKey: ['settings'] });
+            } catch (err) {
+              toast((err as Error).message, { tone: 'error' });
+            }
+          }}
+        >
+          <input className="field !w-60" placeholder="Device name, e.g. MacBook Air" aria-label="Device name" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="btn">Add device</button>
+        </form>
+        {created && (
+          <div className="mt-3 border border-brass/50 bg-highlight/30 p-3 text-[13.5px]" data-testid="new-device-token">
+            Token for <strong>{created.name}</strong>. Paste it into the app now; it won’t be shown again.
+            <Snippet text={created.token} />
+          </div>
+        )}
+      </div>
+      <div>
+        <span className="label mb-1 block">Capturing from a device</span>
+        <p className="mb-1.5 text-[13px] text-faded">
+          Send the token as a bearer token to <code className="rounded bg-paper-deep px-1">/api/capture</code>. The project list is at{' '}
+          <code className="rounded bg-paper-deep px-1">/api/items?type=project</code>.
+        </p>
+        <Snippet text={captureExample} />
+      </div>
+    </Block>
   );
 }
 
@@ -336,6 +414,8 @@ export function SettingsPage() {
           <Snippet text={mcpHttp} />
         </div>
       </Block>
+
+      <DevicesSection devices={d.devices ?? []} />
 
       <Block title="Telegram" desc="Send links, photos, PDFs, text and voice notes to your cabinet from your phone. Voice notes are transcribed on this computer.">
         <div className="text-[13.5px]" data-testid="telegram-status">

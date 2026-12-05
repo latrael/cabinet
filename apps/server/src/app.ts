@@ -19,7 +19,7 @@ import {
   type Item,
   type LibraryEvent,
 } from '@cabinet/core';
-import { SESSION_COOKIE } from './auth.ts';
+import { SESSION_COOKIE, deviceAllowed } from './auth.ts';
 import { previewUrl } from './capture/web.ts';
 import type { ServerContext, Vars } from './context.ts';
 import { memoryRoutes } from './memory.ts';
@@ -89,6 +89,9 @@ export function createApp(ctx: ServerContext) {
     c.req.raw.headers.forEach((v, k) => (headers[k.toLowerCase()] = v));
     const r = ctx.auth.check({ remote: remoteAddress(c), method: c.req.method, headers, cookie: getCookie(c, SESSION_COOKIE) });
     if (!r.ok) return c.json({ error: 'unauthorized', message: r.reason, passphrase: ctx.auth.hasPassphrase }, (r.status ?? 401) as 401);
+    if (r.via === 'device' && !deviceAllowed(c.req.method, c.req.path, c.req.query())) {
+      return c.json({ error: 'forbidden', message: 'Device tokens can only capture and read the project list' }, 403);
+    }
     c.set('author', r.author);
     c.set('via', r.via);
     c.set('scopes', r.scopes);
@@ -483,6 +486,9 @@ export function createApp(ctx: ServerContext) {
     });
   });
 
+  /** Item counts by type, plus inbox and total. Readable by device tokens. */
+  app.get('/api/counts', (c) => c.json({ counts: ctx.lib.index.counts() }));
+
   app.get('/api/tags', (c) => c.json({ tags: ctx.lib.index.allTags() }));
   app.get('/api/collections', (c) => {
     const counts = ctx.lib.index.allCollections();
@@ -520,6 +526,7 @@ export function createApp(ctx: ServerContext) {
         const form = await c.req.parseBody({ all: true });
         const file = form.file as File | undefined;
         const ctxFields = parseCtxFields(form);
+        if (c.get('via') === 'device') ctxFields.via = 'device';
         if (!file || typeof file === 'string') throw new Error('No file');
         const r = ctx.capture.captureFile({ data: new Uint8Array(await file.arrayBuffer()), filename: file.name, mime: file.type, ...ctxFields }, author);
         return c.json({ ...itemDetail(ctx, r.item), duplicate: !!r.duplicate }, 201);
@@ -535,7 +542,8 @@ export function createApp(ctx: ServerContext) {
         links: b.links,
         status: b.status,
         title: b.title,
-        via: b.via,
+        // Device captures are authored by you; captured_via records that they came from a device.
+        via: c.get('via') === 'device' ? 'device' : b.via,
       };
       const r = b.url
         ? ctx.capture.captureUrl({ url: b.url, preview: b.preview, ...fields }, author)
