@@ -1,0 +1,74 @@
+import SwiftUI
+
+@main
+struct CabinetApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        Window("Cabinet", id: "main") {
+            RootView(model: model)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 1280, height: 840)
+        .commands { CabinetCommands(model: model) }
+
+        Settings {
+            SettingsView(model: model)
+        }
+    }
+}
+
+/// Menu bar items. Web UI shortcuts are forwarded through `WebCommand`.
+struct CabinetCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { model.send(.settings) }
+                .keyboardShortcut(",")
+                .disabled(!model.isConnected)
+            SettingsLink { Text("App Settings…") }
+                .keyboardShortcut(",", modifiers: [.command, .option])
+            Button("Change Server…") { model.changeServer() }
+        }
+
+        CommandGroup(replacing: .newItem) {
+            Button("New Capture") { model.send(.capture) }
+                .keyboardShortcut("n")
+                .disabled(!model.isConnected)
+        }
+
+        CommandGroup(replacing: .textEditing) {
+            Button("Search Library") { model.send(.search) }
+                .keyboardShortcut("f")
+                .disabled(!model.isConnected)
+        }
+
+        CommandGroup(before: .toolbar) {
+            Button("Reload Page") { model.web.reload() }
+                .keyboardShortcut("r")
+                .disabled(!model.isConnected)
+            Divider()
+            Button("Actual Size") { model.web.zoom(by: nil) }
+                .keyboardShortcut("0")
+            Button("Zoom In") { model.web.zoom(by: 0.1) }
+                .keyboardShortcut("+")
+            Button("Zoom Out") { model.web.zoom(by: -0.1) }
+                .keyboardShortcut("-")
+            Divider()
+        }
+
+        CommandMenu("Go") {
+            Button("Command Palette") { model.send(.palette) }
+                .keyboardShortcut("k")
+            Divider()
+            Button("Back") { model.web.goBack() }
+                .keyboardShortcut("[")
+            Button("Forward") { model.web.goForward() }
+                .keyboardShortcut("]")
+            Button("Home") { model.web.goHome() }
+                .keyboardShortcut("h", modifiers: [.command, .shift])
+        }
+    }
+}
