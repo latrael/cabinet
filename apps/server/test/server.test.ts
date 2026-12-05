@@ -47,6 +47,50 @@ describe('items API', () => {
     expect(d.data.projects.map((p: any) => p.project.title).sort()).toEqual(['Listening rooms essay', 'Reading corner']);
   });
 
+  test('project previews with preview=1; plain list unchanged', async () => {
+    const plain = await api('/api/items?type=project&sort=title');
+    expect(plain.data.items.every((i: any) => !('preview' in i))).toBe(true);
+
+    const r = await api('/api/items?type=project&preview=1&sort=title');
+    expect(r.status).toBe(200);
+    expect(r.data.total).toBe(3);
+    // same summaries as without preview, plus the preview
+    expect(r.data.items.map(({ preview: _p, ...rest }: any) => rest)).toEqual(plain.data.items);
+    const corner = r.data.items.find((i: any) => i.slug === 'reading-corner');
+    expect(corner.preview).toEqual({
+      entries: [
+        {
+          id: expect.any(String),
+          slug: 'japanese-listening-rooms',
+          title: 'Japanese listening rooms',
+          type: 'article',
+          section: 'Inspiration',
+          why: 'the low warm light is the feeling I want',
+          excerpt: expect.any(String),
+          cover: 'attachments/2026/06/01hx-counter.png',
+        },
+        expect.objectContaining({ slug: 'what-makes-a-room-calm', type: 'note', section: 'Inspiration' }),
+      ],
+      itemCount: 6,
+      checklist: { done: 1, total: 3 },
+      nextStep: { kind: 'question', text: 'How much sound dampening does a reading corner need?' },
+    });
+    const sourdough = r.data.items.find((i: any) => i.slug === 'sourdough');
+    expect(sourdough.preview).toMatchObject({ itemCount: 3, checklist: { done: 1, total: 2 }, nextStep: { kind: 'checklist', text: 'Try 80% hydration' } });
+
+    // a fresh project with nothing in it
+    const created = await api('/api/items', { method: 'POST', json: { type: 'project', title: 'Empty preview project' } });
+    expect(created.status).toBe(201);
+    const after = await api('/api/items?type=project&preview=1&limit=500');
+    const empty = after.data.items.find((i: any) => i.title === 'Empty preview project');
+    expect(empty.preview).toEqual({ entries: [], itemCount: 0, checklist: { done: 0, total: 0 }, nextStep: null });
+    await api(`/api/items/${empty.id}`, { method: 'DELETE' });
+
+    // mixed lists only decorate projects
+    const mixed = await api('/api/items?type=project,collection&preview=1');
+    for (const i of mixed.data.items) expect('preview' in i).toBe(i.type === 'project');
+  });
+
   test('stale saves get a 409 with the current version', async () => {
     const d = (await api('/api/items/vinyl-care')).data;
     const ok = await api(`/api/items/${d.item.id}`, { method: 'PUT', json: { body: 'v2\n', baseHash: d.item.hash } });

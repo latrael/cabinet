@@ -186,7 +186,11 @@ export function createApp(ctx: ServerContext) {
       offset: Number(q.offset ?? 0),
       excludeTypes: split(q.exclude),
     });
-    return c.json(r);
+    if (q.preview !== '1') return c.json(r);
+    // Projects carry a small preview (first material items, counts, next step) so
+    // list views don't fetch every project.
+    const previews = ctx.lib.index.projectPreviews(r.items.filter((i) => i.type === 'project').map((i) => i.id));
+    return c.json({ ...r, items: r.items.map((i) => (previews.has(i.id) ? { ...i, preview: previews.get(i.id) } : i)) });
   });
 
   app.get('/api/items/:id', (c) => {
