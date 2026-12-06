@@ -1,9 +1,17 @@
 import Foundation
 
+enum CaptureSharing {
+    static var appGroup: String? {
+        let group = Bundle.main.object(forInfoDictionaryKey: "CabinetShareGroup") as? String
+        return group.flatMap { $0.hasPrefix("group.") ? $0 : nil }
+    }
+
+    static var container: URL? {
+        appGroup.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
+    }
+}
+
 /// Remembers which Cabinet server the app talks to.
-///
-/// Uses `UserDefaults.standard` today. When the share extension arrives (#19) it can be
-/// constructed with `UserDefaults(suiteName: "<team>.group.…")` so both targets agree.
 struct ServerStore {
     static let serverURLKey = "serverURL"
 
@@ -11,6 +19,18 @@ struct ServerStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    static var shared: ServerStore? {
+        CaptureSharing.appGroup.flatMap { UserDefaults(suiteName: $0) }.map(ServerStore.init(defaults:))
+    }
+
+    static var app: ServerStore {
+        guard let shared else { return ServerStore() }
+        if shared.serverURL == nil, let old = ServerStore().serverURL {
+            shared.serverURL = old
+        }
+        return shared
     }
 
     var serverURL: URL? {

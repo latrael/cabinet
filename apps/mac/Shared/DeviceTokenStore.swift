@@ -4,9 +4,6 @@ import Security
 /// Stores the per-server device token (#17) in the Keychain, one generic-password item
 /// per server origin. The web view keeps using its session cookie; the token is for
 /// native calls (quick capture, the share extension).
-///
-/// To share tokens with an extension later, pass a Keychain access group that both
-/// targets list in their entitlements.
 struct DeviceTokenStore {
     static let defaultService = "io.github.latrael.Cabinet.device-token"
 
@@ -24,10 +21,20 @@ struct DeviceTokenStore {
 
     let service: String
     let accessGroup: String?
+    private let migratePrivateToken: Bool
 
-    init(service: String = DeviceTokenStore.defaultService, accessGroup: String? = nil) {
+    init(service: String = DeviceTokenStore.defaultService, accessGroup: String? = nil, migratePrivateToken: Bool = false) {
         self.service = service
         self.accessGroup = accessGroup
+        self.migratePrivateToken = migratePrivateToken
+    }
+
+    static var app: DeviceTokenStore {
+        DeviceTokenStore(accessGroup: CaptureSharing.appGroup, migratePrivateToken: true)
+    }
+
+    static var shared: DeviceTokenStore? {
+        CaptureSharing.appGroup.map { DeviceTokenStore(accessGroup: $0) }
     }
 
     private func baseQuery(for server: URL) -> [String: Any] {
@@ -36,7 +43,10 @@ struct DeviceTokenStore {
             kSecAttrService as String: service,
             kSecAttrAccount as String: ServerAddress.originString(server),
         ]
-        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
+        if let accessGroup {
+            query[kSecAttrAccessGroup as String] = accessGroup
+            query[kSecUseDataProtectionKeychain as String] = true
+        }
         return query
     }
 
@@ -45,10 +55,14 @@ struct DeviceTokenStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
+        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data {
+            return String(data: data, encoding: .utf8)
+        }
+        if accessGroup != nil, migratePrivateToken, let legacy = DeviceTokenStore(service: service).token(for: server) {
+            try? setToken(legacy, for: server)
+            return legacy
+        }
+        return nil
     }
 
     func setToken(_ token: String, for server: URL) throws {
@@ -74,5 +88,8 @@ struct DeviceTokenStore {
     func removeToken(for server: URL) throws {
         let status = SecItemDelete(baseQuery(for: server) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError.status(status) }
+        if accessGroup != nil, migratePrivateToken {
+            try DeviceTokenStore(service: service).removeToken(for: server)
+        }
     }
 }

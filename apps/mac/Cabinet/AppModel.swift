@@ -18,11 +18,11 @@ final class AppModel {
     private(set) var server: URL?
 
     @ObservationIgnored let store: ServerStore
-    @ObservationIgnored let tokens = DeviceTokenStore()
+    @ObservationIgnored let tokens = DeviceTokenStore.app
     @ObservationIgnored let web: WebController
     @ObservationIgnored private var connectTask: Task<Void, Never>?
 
-    init(store: ServerStore = ServerStore()) {
+    init(store: ServerStore = .app) {
         self.store = store
         self.web = WebController()
         web.onLoadFailure = { [weak self] error in

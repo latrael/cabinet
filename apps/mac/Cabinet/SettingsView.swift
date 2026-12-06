@@ -38,13 +38,15 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            LocalServerSettings(model: model)
+            QuickCaptureSettings()
+
             Section {
                 LabeledContent("Version", value: AppModel.appVersion)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 520, height: 690)
         .onAppear(perform: refresh)
         .onChange(of: model.server) { refresh() }
     }

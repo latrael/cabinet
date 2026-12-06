@@ -5,6 +5,8 @@
 #   SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" DEVELOPMENT_TEAM=TEAMID \
 #     apps/mac/scripts/build-dmg.sh
 # Optional: SIGNING_KEYCHAIN=/path/to/keychain (CI uses a temporary one).
+# For the Share extension, set CABINET_SHARE_GROUP and both CABINET_APP_PROFILE
+# and CABINET_SHARE_PROFILE to names of installed provisioning profiles.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -21,6 +23,15 @@ if [[ -n "${SIGNING_IDENTITY:-}" ]]; then
     "CODE_SIGN_IDENTITY=$SIGNING_IDENTITY"
     "DEVELOPMENT_TEAM=${DEVELOPMENT_TEAM:?set DEVELOPMENT_TEAM with SIGNING_IDENTITY}"
     "OTHER_CODE_SIGN_FLAGS=$flags"
+  )
+fi
+if [[ -n "${CABINET_SHARE_GROUP:-}" ]]; then
+  : "${SIGNING_IDENTITY:?set SIGNING_IDENTITY for the Share extension}"
+  sign_args+=(
+    CABINET_SHARE_ENTITLEMENTS_SUFFIX=Shared
+    "CABINET_SHARE_GROUP=$CABINET_SHARE_GROUP"
+    "CABINET_APP_PROFILE=${CABINET_APP_PROFILE:?set the installed app profile name}"
+    "CABINET_SHARE_PROFILE=${CABINET_SHARE_PROFILE:?set the installed Share extension profile name}"
   )
 fi
 

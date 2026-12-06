@@ -10,8 +10,8 @@ fall out of step with the server.
 - macOS 14 or later to run it.
 - Xcode 16 or later to build it (the project uses folder-synced groups, so files you add
   to `Cabinet/`, `Shared/` or `CabinetTests/` are picked up without editing the project).
-- A running Cabinet server (`pnpm start` from the repo root, default
-  `http://localhost:4747`).
+- A Cabinet server on your Mac or network. To manage a local server in the app, prepare a
+  Cabinet checkout with `pnpm install` and `pnpm build` and install Node.js 24.12 or later.
 
 ## Build and run
 
@@ -42,7 +42,7 @@ root `package.json`).
 | --- | --- |
 | **Choosing a server** | On first launch the app looks for a server on this Mac (ports 4747–4750, then 5173 for the Vite dev server) by calling `GET /api/health`, or takes an address such as `mac-mini.tailnet.ts.net:4747`. The choice is kept in `UserDefaults`. **Cabinet → Change Server…** brings the picker back. |
 | **Signing in** | Remote servers show their passphrase page in the web view. The session cookie (30 days) lives in the default persistent `WKWebsiteDataStore`, so it survives relaunches. |
-| **Device token** | **Cabinet → App Settings…** (⌥⌘,) has a field for the device token from #17. It is stored in the Keychain per server origin (`DeviceTokenStore`), ready for native calls from quick capture and the share extension. Nothing sends it yet. |
+| **Device token** | **Cabinet → App Settings…** (⌥⌘,) has a field for the device token from #17. It is stored in the Keychain per server origin (`DeviceTokenStore`), and used for native capture. When both targets are provisioned for sharing, the Share extension uses the same server and token. |
 | **Window** | Hidden title bar with full-size content, a minimum size of 720×520, and a 28pt drag strip along the top edge. |
 | **Detecting the app** | The web view's user agent ends in `CabinetMac/<version>`. The web UI (`apps/web/src/lib/platform.ts`) then adds `cabinet-mac` to `<html>` and installs `window.cabinetMac`. |
 | **Menu shortcuts** | ⌘N New Capture, ⌘K Command Palette, ⌘F Search, ⌘, Settings are forwarded to the page through `window.cabinetMac.command(…)`. Older servers without the bridge get a synthetic ⌘K or a plain navigation. Also: ⌘[ / ⌘] and two-finger swipes for back and forward, ⇧⌘H Home, ⌘R Reload, ⌘0 / ⌘+ / ⌘- page zoom. |
@@ -69,20 +69,37 @@ apps/mac/
   Shared/                Code that later targets reuse (server address, health probe,
                          link policy, ServerStore, DeviceTokenStore, WebCommand)
   CabinetTests/          Unit tests, compiled against Shared/
+  ShareExtension/        System Share extension
+  LocalServerHelper/     Background app for managing the app’s launchd job
   Config/                Info.plist additions (ATS, local network) and entitlements
   scripts/build-dmg.sh   Release build and .dmg
 ```
 
-Planned targets slot in next to these:
+## Quick capture
 
-- **Quick capture / share extension (#19):** add the target with its own folder, add
-  `Shared/` to its synced groups, and give both targets an App Group. Then build
-  `ServerStore(defaults: UserDefaults(suiteName: "<TEAMID>.group.…"))` and
-  `DeviceTokenStore(accessGroup: "<TEAMID>.…")` so the extension sees the same server
-  and token. That needs a real development team (App Groups don't work with ad-hoc signing).
-- **Server management (#20):** native code can live in `Cabinet/` or a new folder. The
-  app is sandboxed today (network client, user-selected files, Downloads), so starting a
-  server process will need its own helper or a sandbox exception.
+Press ⌥⌘Space while Cabinet is running to open the capture panel. Paste text or a URL, or drop files onto the panel. Add why you saved it and choose a project if you want to file it. Press Return to save or Escape to close. Change the shortcut in **App Settings → Quick capture**.
+
+The menu bar icon shows your Inbox count. Click to capture, right-click to open Cabinet or retry queued captures. You can also drop files or URLs on the menu bar or Dock icon, or select text and choose **Services → Save to Cabinet**. Cabinet keeps queued captures on disk and retries while the app is running, including after relaunch. A saved capture's notification opens the item.
+
+### Share from another app
+
+For Safari, Finder, and Photos, **Share → Cabinet** opens the capture form. The Share extension is included in local builds. To let it access the app’s saved server, queue, and device token, sign both targets with provisioning profiles that authorize the same Apple App Group. Configure the server and token in Cabinet before sharing.
+
+Set these along with `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` when running `scripts/build-dmg.sh`:
+
+- `CABINET_SHARE_GROUP` is the registered App Group identifier shared by both targets.
+- `CABINET_APP_PROFILE` is the name of the installed profile for `io.github.latrael.Cabinet`.
+- `CABINET_SHARE_PROFILE` is the name of the installed profile for `io.github.latrael.Cabinet.Share`.
+
+Ad-hoc builds support the capture panel, shortcuts, drops, and Services. An Apple-provisioned build is needed for the shared Keychain and queue used by the Share extension.
+
+## Manage a local server
+
+Open **Cabinet → App Settings → Local Server**. Choose the library folder, port, prepared Cabinet checkout, and Node executable. Click **Start**, then **Use This Server** to connect the window. Use **Restart** after updating the checkout or rebuilding the web UI. The status checks both the managed process and Cabinet’s health endpoint.
+
+**Start at login** installs a launch agent for the current Mac user. **Stop** stops the current process. Turn off **Start at login** to remove that login job. The app manages its own loopback-only server and leaves separately started Cabinet servers alone. **Open Library in Finder** shows the library folder and **Show Logs** opens `~/Library/Logs/Cabinet`.
+
+A packaging prototype for Apple silicon ran the relocated Node runtime with Cabinet’s production dependencies and built web UI. It served the UI, queried the SQLite index, and generated a thumbnail. The compressed payload was about 91 MB. The prototype did not include optional local model and transcription tools. A bundled release still needs per-architecture packaging and signing of the runtime and native image and PDF libraries.
 
 ## Debugging
 
