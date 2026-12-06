@@ -186,11 +186,23 @@ export function createApp(ctx: ServerContext) {
       offset: Number(q.offset ?? 0),
       excludeTypes: split(q.exclude),
     });
-    if (q.preview !== '1') return c.json(r);
-    // Projects carry a small preview (first material items, counts, next step) so
+    // `?materialCount=1` adds how many items each project gathers (for the sidebar).
+    // `?preview=1` adds a small preview (first material items, counts, next step) so
     // list views don't fetch every project.
-    const previews = ctx.lib.index.projectPreviews(r.items.filter((i) => i.type === 'project').map((i) => i.id));
-    return c.json({ ...r, items: r.items.map((i) => (previews.has(i.id) ? { ...i, preview: previews.get(i.id) } : i)) });
+    const wantCount = q.materialCount === '1';
+    const previews =
+      q.preview === '1' ? ctx.lib.index.projectPreviews(r.items.filter((i) => i.type === 'project').map((i) => i.id)) : null;
+    if (!wantCount && !previews) return c.json(r);
+    return c.json({
+      ...r,
+      items: r.items.map((i) => {
+        if (i.type !== 'project') return i;
+        const out: Record<string, unknown> = { ...i };
+        if (wantCount) out.materialCount = ctx.lib.index.outgoing(i.id).filter((o) => o.kind === 'material').length;
+        if (previews?.has(i.id)) out.preview = previews.get(i.id);
+        return out;
+      }),
+    });
   });
 
   app.get('/api/items/:id', (c) => {
