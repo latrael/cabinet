@@ -8,7 +8,7 @@
 
 [What it is](#what-is-cabinet) · [Why](#why-cabinet) · [How it works](#how-it-works) · [User flow](#user-flow) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [Technical details](#technical-details)
 
-![Cabinet home: a search-and-save bar, your projects, and items to revisit](docs/screenshots/01-home.png)
+![Cabinet home: the sidebar with projects and collections, a search-and-save bar, your projects, and items to revisit](docs/screenshots/01-home.png)
 
 ---
 
@@ -32,7 +32,7 @@ Cabinet intentionally separates **the application** from **your library**:
 
 ```mermaid
 flowchart LR
-    Inputs["Web UI, CLI & Telegram"] --> Server["Cabinet Server"]
+    Inputs["Web UI, Mac app, CLI & Telegram"] --> Server["Cabinet Server"]
     Server <--> Library["Your Library Folder (~/Cabinet)"]
     Server <--> Index["Local SQLite Index (FTS5 + Vectors)"]
     Agents["AI Agents via MCP (stdio / HTTP)"] <--> Server
@@ -40,7 +40,7 @@ flowchart LR
 ```
 
 1. **Your library is just a folder** (`~/Cabinet` by default, outside this repository). Everything you save is stored as human-readable Markdown with YAML frontmatter, `[[wikilinks]]`, and original attachments, versioned automatically in a local Git repository.
-2. **Cabinet runs locally on top of your files.** A single Node process serves the web UI, watches for external edits from any text editor, and maintains a disposable SQLite index (`.cabinet/index.sqlite`) that can be deleted and rebuilt from your Markdown files at any time.
+2. **Cabinet runs locally on top of your files.** A single Node process serves the web UI (also used inside the optional [Mac app](apps/mac/README.md)), watches for external edits from any text editor, and maintains a disposable SQLite index (`.cabinet/index.sqlite`) that can be deleted and rebuilt from your Markdown files at any time.
 3. **Optional layers plug in when you want them.** Core capture, reading, editing, `[[linking]]`, and keyword search work offline with zero AI setup. Add **Ollama** (or your own Anthropic/OpenAI key) for semantic search, library chat, and suggested enrichment; connect **MCP** for AI agents; or pair a **Telegram bot** with local `whisper.cpp` for mobile and voice capture.
 
 ## User flow
@@ -111,15 +111,32 @@ Follow the [Docker setup guide](docs/SETUP.md#docker) to configure `.env`, initi
 
 </details>
 
+<details>
+<summary>Use the Mac app</summary>
+
+`apps/mac` is a thin native wrapper: a SwiftUI window with a `WKWebView` that loads the web UI from a Cabinet server on this Mac or on another machine (LAN or Tailscale). It adds native window chrome, menu shortcuts (⌘N capture, ⌘K palette, ⌘F search), and a clear screen when the server can't be reached. It needs macOS 14+ and Xcode 16+ to build:
+
+```sh
+cd apps/mac
+xcodebuild -project Cabinet.xcodeproj -scheme Cabinet -configuration Release \
+  -derivedDataPath build/DerivedData build
+./scripts/build-dmg.sh   # optional: build/Cabinet-<version>.dmg
+```
+
+For a remote or passphrase-protected server, create a **device token** in **Settings → Devices** and paste it into the app's settings. See the [Mac app guide](apps/mac/README.md) and [device tokens](docs/SETUP.md#device-tokens-native-clients).
+
+</details>
+
 ## Technical details
 
 ### Guides & documentation
 
 | Guide | Covers |
 | --- | --- |
-| [Setup](docs/SETUP.md) | Native install, Docker, macOS `launchd`, Ollama/AI keys, network access, backups, and restore |
+| [Setup](docs/SETUP.md) | Native install, Docker, macOS `launchd`, Ollama/AI keys, network access, device tokens, backups, and restore |
 | [Storage format](docs/STORAGE.md) | Folder layout, YAML frontmatter schema, `[[links]]`, project syntax, Git history, and `.cabinet/` internals |
 | [Agents & MCP](docs/AGENTS-MCP.md) | Local `stdio` and authenticated HTTP `/mcp` setup, agent Git attribution, and full MCP tool reference |
+| [Mac app](apps/mac/README.md) | Building and running the native wrapper, choosing a server, shortcuts, and the `.dmg` workflow |
 | [Telegram & voice](docs/TELEGRAM.md) | Long-polling bot pairing, mobile capture, and local `whisper.cpp` transcription |
 | [Limitations](docs/LIMITATIONS.md) | Current scope, security model, backup caveats, and verification boundaries |
 | [Screenshots](docs/screenshots/README.md) | Complete visual tour of capture, reader, editor, projects, graph, search, Settings, and Telegram |
@@ -131,6 +148,7 @@ cabinet/
   apps/
     web/            React + Vite + Tailwind web client (CodeMirror 6 editor, d3-force graph)
     server/         Hono HTTP API, SSE live updates, capture pipeline, auth, Telegram bot
+    mac/            Native macOS wrapper (SwiftUI + WKWebView) that loads the web UI from a server
     cli/            `cabinet` CLI (`init`, `start`, `mcp`, `path`, `token`, `rebuild`, `export`, `restore`)
   packages/
     core/           Markdown/frontmatter parser, link resolver, node:sqlite FTS5 index, watcher, git
@@ -159,6 +177,8 @@ pnpm build
 pnpm exec playwright install chromium
 pnpm e2e
 ```
+
+The Playwright specs start their own servers on fixed ports, so run `pnpm e2e` from one checkout at a time.
 
 ### License
 
