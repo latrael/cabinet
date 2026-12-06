@@ -1,0 +1,98 @@
+import Foundation
+import Observation
+
+/// App state: which server we talk to and whether it answered.
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        /// First launch, or "Change Server…".
+        case choosing
+        case connecting(URL)
+        case connected(URL)
+        case unreachable(URL, String)
+    }
+
+    private(set) var phase: Phase = .choosing
+    /// The server last connected to, so "Change Server…" can be cancelled.
+    private(set) var server: URL?
+
+    @ObservationIgnored let store: ServerStore
+    @ObservationIgnored let tokens = DeviceTokenStore()
+    @ObservationIgnored let web: WebController
+    @ObservationIgnored private var connectTask: Task<Void, Never>?
+
+    init(store: ServerStore = ServerStore()) {
+        self.store = store
+        self.web = WebController()
+        web.onLoadFailure = { [weak self] error in
+            self?.webViewFailed(error)
+        }
+        if let saved = store.serverURL {
+            connect(to: saved)
+        }
+        #if DEBUG
+        DebugSnapshot.scheduleIfRequested(web: web.webView)
+        #endif
+    }
+
+    static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+    }
+
+    /// Saves the choice and connects.
+    func choose(_ url: URL) {
+        store.serverURL = url
+        connect(to: url)
+    }
+
+    func connect(to url: URL) {
+        connectTask?.cancel()
+        server = url
+        phase = .connecting(url)
+        connectTask = Task { [weak self] in
+            let result = await HealthProbe.probe(url)
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .cabinet:
+                self.phase = .connected(url)
+                self.web.show(server: url)
+            case .notCabinet(let message), .unreachable(let message):
+                self.phase = .unreachable(url, message)
+            }
+        }
+    }
+
+    func retry() {
+        guard let server else { phase = .choosing; return }
+        connect(to: server)
+    }
+
+    func changeServer() {
+        connectTask?.cancel()
+        phase = .choosing
+    }
+
+    /// Leaves the picker without changing anything.
+    func cancelChoosing() {
+        guard let server else { return }
+        connect(to: server)
+    }
+
+    var canCancelChoosing: Bool { server != nil }
+
+    var isConnected: Bool {
+        if case .connected = phase { return true }
+        return false
+    }
+
+    func send(_ command: WebCommand) {
+        guard isConnected else { return }
+        web.run(command)
+    }
+
+    private func webViewFailed(_ error: Error) {
+        guard case .connected(let url) = phase else { return }
+        phase = .unreachable(url, error.localizedDescription)
+    }
+}
