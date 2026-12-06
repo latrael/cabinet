@@ -62,8 +62,13 @@ final class WebController: NSObject {
     }
 
     func zoom(by step: CGFloat?) {
-        guard let step else { webView.pageZoom = 1; return }
-        webView.pageZoom = min(3, max(0.5, webView.pageZoom + step))
+        let command = step.map { $0 > 0 ? "in" : "out" } ?? "reset"
+        let script = "window.dispatchEvent(new CustomEvent('cabinet:board-zoom', { detail: '\(command)', cancelable: true }))"
+        webView.evaluateJavaScript(script) { [weak self] result, _ in
+            guard let self, (result as? Bool) != false else { return }
+            guard let step else { self.webView.pageZoom = 1; return }
+            self.webView.pageZoom = min(3, max(0.5, self.webView.pageZoom + step))
+        }
     }
 
     private func openExternally(_ url: URL) {

@@ -2,11 +2,16 @@ import SwiftUI
 
 @main
 struct CabinetApp: App {
+    @NSApplicationDelegateAdaptor(QuickCaptureDelegate.self) private var quickCapture
+    @Environment(\.openWindow) private var openWindow
     @State private var model = AppModel()
 
     var body: some Scene {
         Window("Cabinet", id: "main") {
             RootView(model: model)
+                .onAppear {
+                    quickCapture.configure(model: model) { openWindow(id: "main") }
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)

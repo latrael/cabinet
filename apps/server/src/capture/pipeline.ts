@@ -20,6 +20,7 @@ import {
 } from './web.ts';
 
 export interface CaptureContext {
+  captureId?: string;
   why?: string;
   tags?: string[];
   collections?: string[];
@@ -121,8 +122,16 @@ export class CapturePipeline {
     return ctx.status ?? (ctx.projectId ? 'library' : 'inbox');
   }
 
+  private previousCapture(ctx: CaptureContext, author: Author): CaptureResult | undefined {
+    if (!ctx.captureId || !this.lib.index.getSummary(ctx.captureId)) return;
+    const item = this.lib.read(ctx.captureId);
+    return { item: this.finish(item, ctx, author), duplicate: true };
+  }
+
   /** Save a link instantly; extraction happens in the background. */
   captureUrl(input: UrlCapture, author: Author = 'you'): CaptureResult {
+    const previous = this.previousCapture(input, author);
+    if (previous) return previous;
     const url = normalizeUrl(input.url);
     const existing = this.findByUrl(url);
     if (existing) {
@@ -139,6 +148,7 @@ export class CapturePipeline {
     }
     const item = this.lib.create(
       {
+        id: input.captureId,
         type: type as any,
         title: input.title?.trim() || p.title || placeholderTitle(url),
         why: input.why,
@@ -266,6 +276,8 @@ export class CapturePipeline {
   }
 
   captureText(input: TextCapture, author: Author = 'you'): CaptureResult {
+    const previous = this.previousCapture(input, author);
+    if (previous) return previous;
     const text = input.text.trim();
     if (!text) throw new Error('Nothing to capture');
     if (looksLikeUrl(text) && input.kind !== 'quote' && input.kind !== 'note') return this.captureUrl({ ...input, url: text }, author);
@@ -285,6 +297,7 @@ export class CapturePipeline {
     }
     const item = this.lib.create(
       {
+        id: input.captureId,
         type: kind === 'note' ? 'note' : kind,
         title,
         body,
@@ -303,6 +316,8 @@ export class CapturePipeline {
   }
 
   captureFile(input: FileCapture, author: Author = 'you'): CaptureResult {
+    const previous = this.previousCapture(input, author);
+    if (previous) return previous;
     const mime = (input.mime ?? '').toLowerCase();
     const name = input.filename || 'file';
     const lower = name.toLowerCase();
@@ -319,6 +334,7 @@ export class CapturePipeline {
     const body = isImage || isAudio ? `![[${rel}]]\n` : '';
     const item = this.lib.create(
       {
+        id: input.captureId,
         type,
         title: input.title?.trim() || (isAudio ? `Voice note ${new Date().toISOString().slice(0, 16).replace('T', ' ')}` : stem),
         why: input.why,

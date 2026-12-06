@@ -550,17 +550,23 @@ export function createApp(ctx: ServerContext) {
     try {
       const ct = c.req.header('content-type') ?? '';
       const author = c.get('author');
+      const key = c.req.header('idempotency-key');
+      if (key && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) {
+        return c.json({ error: 'bad_request', message: 'Idempotency-Key must be a UUID' }, 400);
+      }
+      const captureId = key ? `capture-${key.toLowerCase()}` : undefined;
       if (ct.includes('multipart/form-data')) {
         const form = await c.req.parseBody({ all: true });
         const file = form.file as File | undefined;
         const ctxFields = parseCtxFields(form);
         if (c.get('via') === 'device') ctxFields.via = 'device';
         if (!file || typeof file === 'string') throw new Error('No file');
-        const r = ctx.capture.captureFile({ data: new Uint8Array(await file.arrayBuffer()), filename: file.name, mime: file.type, ...ctxFields }, author);
-        return c.json({ ...itemDetail(ctx, r.item), duplicate: !!r.duplicate }, 201);
+        const r = ctx.capture.captureFile({ data: new Uint8Array(await file.arrayBuffer()), filename: file.name, mime: file.type, ...ctxFields, captureId }, author);
+        return c.json({ ...itemDetail(ctx, r.item), duplicate: !!r.duplicate }, r.duplicate && captureId ? 200 : 201);
       }
       const b = await c.req.json<any>();
       const fields = {
+        captureId,
         why: b.why,
         tags: b.tags,
         collections: b.collections,

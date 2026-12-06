@@ -136,6 +136,25 @@ describe('items API', () => {
 });
 
 describe('capture pipeline', () => {
+  test('a repeated native capture returns the original item after index rebuild', async () => {
+    const key = crypto.randomUUID();
+    const capture = () => {
+      const body = new FormData();
+      body.append('file', new Blob(['example file'], { type: 'application/octet-stream' }), 'retry-example.dat');
+      return api('/api/capture', { method: 'POST', headers: { 'Idempotency-Key': key }, body });
+    };
+    const original = await capture();
+    expect(original.status).toBe(201);
+    expect(original.data.duplicate).toBe(false);
+
+    srv.ctx.lib.rebuild();
+    const replay = await capture();
+    expect(replay.status).toBe(200);
+    expect(replay.data.duplicate).toBe(true);
+    expect(replay.data.item.id).toBe(original.data.item.id);
+    expect(replay.data.item.frontmatter.attachment).toBe(original.data.item.frontmatter.attachment);
+  });
+
   test('article: saved instantly, filled in by the background job', async () => {
     const t = performance.now();
     const r = await api('/api/capture', {
