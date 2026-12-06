@@ -61,7 +61,28 @@ Localhost access from the same computer is trusted. To use another device:
 2. Enable network access there, then restart Cabinet (or start with `--host 0.0.0.0`).
 3. Open the host's LAN/Tailscale address on port 4747 and sign in.
 
-Tailscale does not replace Cabinet's passphrase. Agents use separate bearer tokens from Settings or `pnpm cabinet token <name>`. Changing a passphrase invalidates existing browser sessions. Cabinet supplies HTTP; use a trusted private network or an HTTPS reverse proxy for transport protection. Forwarded headers do not make remote requests local.
+Tailscale does not replace Cabinet's passphrase. Agents use separate bearer tokens from Settings or `pnpm cabinet token <name>`; your own native apps use [device tokens](#device-tokens-native-clients). Changing a passphrase invalidates existing browser sessions. Cabinet supplies HTTP; use a trusted private network or an HTTPS reverse proxy for transport protection. Forwarded headers do not make remote requests local.
+
+### Device tokens (native clients)
+
+Your own apps, such as a Mac quick-capture window or a share extension, use a **device token** instead of a browser session. Create one in **Settings → Devices** with a name for the device. The token (`cabd_…`) is shown once, so paste it into the app straight away. The list shows when each token was last used, and **Revoke** stops it working immediately.
+
+Send it as a bearer token:
+
+```sh
+curl -X POST http://my-server:4747/api/capture \
+  -H 'Authorization: Bearer cabd_…' \
+  -H 'Content-Type: application/json' \
+  -d '{"text": "Something worth keeping", "projectId": "<optional project id>"}'
+```
+
+Captures made with a device token are authored by `you` (not `agent:<name>`) and get `captured_via: device`, so history can still tell them apart from captures made in the browser. A device token can only:
+
+- capture: `POST /api/capture` (JSON or multipart file upload) and `POST /api/capture/preview`;
+- read the project list, `GET /api/items?type=project`, and item counts, `GET /api/counts`, so a capture can be filed into a project;
+- check itself with `GET /api/auth/status` (it reports `via: "device"`).
+
+Everything else returns `403`, including settings, token and passphrase routes, other reads, other writes and `/mcp`. Pairing with a short code or QR is not available yet; for now, paste the token.
 
 You can set/reset a passphrase offline using the CLI (stop/restart a running server so it reloads secrets):
 

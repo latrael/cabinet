@@ -20,6 +20,7 @@ export function settingsRoutes(ctx: ServerContext) {
         telegramToken: !!s.telegramToken,
       },
       tokens: ctx.auth.listTokens(),
+      devices: ctx.auth.listDevices(),
       telegram: ctx.extras.telegram?.status?.() ?? { running: false },
       transcription: ctx.transcriber ? await ctx.transcriber.available() : { ok: false, reason: 'not configured' },
       jobs: { pending: ctx.jobs.pending, failures: ctx.jobs.failures.slice(0, 10) },
@@ -78,6 +79,19 @@ export function settingsRoutes(ctx: ServerContext) {
 
   r.delete('/tokens/:id', async (c) => {
     ctx.auth.revokeToken(c.req.param('id'));
+    return c.json(await view());
+  });
+
+  r.get('/devices', (c) => c.json({ devices: ctx.auth.listDevices() }));
+
+  r.post('/devices', async (c) => {
+    const { name } = await c.req.json<{ name?: string }>().catch(() => ({ name: undefined }));
+    const t = ctx.auth.createDeviceToken(typeof name === 'string' ? name : '');
+    return c.json({ ...t, note: 'Copy this token now. It is shown only once.' });
+  });
+
+  r.delete('/devices/:id', async (c) => {
+    ctx.auth.revokeToken(c.req.param('id'), 'device');
     return c.json(await view());
   });
 

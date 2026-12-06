@@ -9,10 +9,29 @@ const SESSION_DAYS = 30;
 export interface AuthResult {
   ok: boolean;
   author: string;
-  via: 'local' | 'session' | 'token' | 'none';
+  via: 'local' | 'session' | 'token' | 'device' | 'none';
   scopes: string[];
   status?: number;
   reason?: string;
+  /** Set when the request used a device token. */
+  device?: { id: string; name: string };
+}
+
+export type TokenKind = 'agent' | 'device';
+
+/**
+ * What a device token (native clients: Mac quick capture, share extension, iOS) may call.
+ * Captures, plus read access to the project list and counts so a capture can be filed
+ * into a project. No settings, token or passphrase routes, and no other writes.
+ */
+export function deviceAllowed(method: string, path: string, query: Record<string, string | undefined> = {}): boolean {
+  const m = method.toUpperCase();
+  if (m === 'POST') return path === '/api/capture' || path === '/api/capture/preview';
+  if (m === 'GET' || m === 'HEAD') {
+    if (path === '/api/auth/status' || path === '/api/counts') return true;
+    if (path === '/api/items') return query.type === 'project';
+  }
+  return false;
 }
 
 function sha256(s: string) {
@@ -22,7 +41,8 @@ function sha256(s: string) {
 /**
  * Single-user auth.
  * - Loopback requests with a localhost Host header are trusted (DNS-rebinding safe).
- * - Anything else needs a passphrase session cookie or a per-agent bearer token.
+ * - Anything else needs a passphrase session cookie, a per-agent bearer token, or a device token
+ *   (native clients; authored as `you`, limited to capture, see `deviceAllowed`).
  * - Cookie/local mutations must be same-origin (CSRF protection).
  */
 export class Auth {
@@ -106,13 +126,31 @@ export class Auth {
     return { id, token, name: clean, scopes };
   }
 
-  revokeToken(id: string) {
-    this.secrets.tokens = (this.secrets.tokens ?? []).filter((t) => t.id !== id);
+  /** A device token for a native client. Requests made with it are authored by `you` with `via: 'device'`. */
+  createDeviceToken(name: string): { id: string; token: string; name: string; kind: 'device'; created: string } {
+    const clean = name.replace(/\s+/g, ' ').trim().slice(0, 60) || 'Device';
+    const token = 'cabd_' + randomBytes(24).toString('base64url');
+    const id = randomBytes(6).toString('hex');
+    const created = nowIso();
+    this.secrets.tokens = [...(this.secrets.tokens ?? []), { id, name: clean, hash: sha256(token), created, kind: 'device' }];
+    this.save();
+    return { id, token, name: clean, kind: 'device', created };
+  }
+
+  /** Revoke a token of the given kind (agent tokens and device tokens are managed separately). */
+  revokeToken(id: string, kind: TokenKind = 'agent') {
+    this.secrets.tokens = (this.secrets.tokens ?? []).filter((t) => !(t.id === id && (t.kind ?? 'agent') === kind));
     this.save();
   }
 
+  listDevices() {
+    return (this.secrets.tokens ?? [])
+      .filter((t) => t.kind === 'device')
+      .map(({ id, name, created, lastUsed }) => ({ id, name, created, lastUsed }));
+  }
+
   listTokens() {
-    return (this.secrets.tokens ?? []).map(({ id, name, created, lastUsed, scopes }) => ({
+    return (this.secrets.tokens ?? []).filter((t) => (t.kind ?? 'agent') === 'agent').map(({ id, name, created, lastUsed, scopes }) => ({
       id,
       name,
       created,
@@ -121,7 +159,7 @@ export class Auth {
     }));
   }
 
-  verifyToken(token: string): { id: string; name: string; scopes: string[] } | null {
+  verifyToken(token: string): { id: string; name: string; scopes: string[]; kind: TokenKind } | null {
     const h = sha256(token);
     const t = (this.secrets.tokens ?? []).find((x) => {
       const a = Buffer.from(x.hash);
@@ -134,7 +172,7 @@ export class Auth {
       t.lastUsed = now;
       this.save();
     }
-    return { id: t.id, name: t.name, scopes: t.scopes ?? [] };
+    return { id: t.id, name: t.name, scopes: t.scopes ?? [], kind: t.kind ?? 'agent' };
   }
 
   isLocalHost(host: string | undefined): boolean {
@@ -153,6 +191,7 @@ export class Auth {
     const authz = req.headers['authorization'];
     if (authz?.startsWith('Bearer ')) {
       const t = this.verifyToken(authz.slice(7).trim());
+      if (t?.kind === 'device') return { ok: true, author: 'you', via: 'device', scopes: ['capture'], device: { id: t.id, name: t.name } };
       if (t) return { ok: true, author: `agent:${t.name}`, via: 'token', scopes: t.scopes };
       return { ok: false, author: '', via: 'none', scopes: [], status: 401, reason: 'Invalid token' };
     }

@@ -125,7 +125,7 @@ Material entries reference existing items; the content is not duplicated. The te
 | `.cabinet/cache/` | Embedding cache/vector store and cached media | Recomputable/refetchable, sometimes needs models/network | Ignored / excluded |
 | `.cabinet/thumbs/` | Generated thumbnails | Yes | Ignored / excluded |
 | `.cabinet/state.sqlite*` | Chat history, suggestions, digests, opens and Telegram deduplication state | **No**, not byte-for-byte recoverable from Markdown | Ignored / excluded |
-| `.cabinet/secrets.json` | API keys, bot token, pairing code, passphrase hash, session secret and hashed agent tokens | **No**, configure again if lost | Ignored / excluded |
+| `.cabinet/secrets.json` | API keys, bot token, pairing code, passphrase hash, session secret and hashed agent and device tokens | **No**, configure again if lost | Ignored / excluded |
 | `.git/` | Local library history | Keep if you need history | Included in ZIP only with `--git` |
 
 The generated `.gitignore` also excludes temporary/trash directories. The current ZIP exporter includes ordinary files outside its explicit cache/state/secrets exclusions, including trash if present; review what you keep in the library before sharing an export.

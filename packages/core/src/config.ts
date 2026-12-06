@@ -40,7 +40,8 @@ export interface LibrarySecrets {
   openaiKey?: string;
   telegramToken?: string;
   telegramPairing?: { code: string; expires: number };
-  tokens?: Array<{ id: string; name: string; hash: string; created: string; lastUsed?: string; scopes?: string[] }>;
+  /** Bearer tokens. `kind` is absent for agent tokens (older files) and `'device'` for native-client device tokens. */
+  tokens?: Array<{ id: string; name: string; hash: string; created: string; lastUsed?: string; scopes?: string[]; kind?: 'agent' | 'device' }>;
 }
 
 export function defaultConfig(name = 'Cabinet'): LibraryConfig {
