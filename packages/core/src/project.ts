@@ -1,7 +1,7 @@
 // Project body model: `## Material` with `###` sections of `- [[slug]]: context` lines,
 // plus Notes / Questions / Checklist sections. Pure module, shared by server and web.
 import { getSection, setSection, splitSections } from './format.ts';
-import type { ItemSummary, ItemType } from './types.ts';
+import type { BoardPoint, ItemSummary, ItemType, ProjectBoardPositions } from './types.ts';
 
 export interface MaterialEntry {
   kind: 'item';
@@ -98,7 +98,7 @@ export function parseProject(body: string): ProjectModel {
   };
 }
 
-const ORDER = ['Material', 'Notes', 'Questions', 'Checklist'];
+const ORDER = ['Material', 'Notes', 'Questions', 'Checklist', 'Board notes'];
 
 function before(heading: string): string[] {
   return ORDER.slice(ORDER.indexOf(heading) + 1);
@@ -121,6 +121,62 @@ export function writeChecklist(body: string, items: ChecklistItem[]): string {
 
 export function writeNotes(body: string, notes: string): string {
   return setSection(body, 'Notes', notes, { before: before('Notes') });
+}
+
+export interface BoardNote {
+  id: string;
+  text: string;
+}
+
+const BOARD_NOTE = /^- \[([a-zA-Z0-9_-]+)\](?: (.*))?$/;
+
+function boardNoteEntries(lines: string[]) {
+  const entries: Array<BoardNote & { start: number; end: number }> = [];
+  for (let start = 0; start < lines.length; start++) {
+    const match = BOARD_NOTE.exec(lines[start]);
+    if (!match) continue;
+    const text = [match[2] ?? ''];
+    let end = start + 1;
+    while (lines[end]?.startsWith('  ')) text.push(lines[end++].slice(2));
+    entries.push({ id: match[1], text: text.join('\n').trim(), start, end });
+    start = end - 1;
+  }
+  return entries;
+}
+
+export function parseBoardNotes(body: string): BoardNote[] {
+  const notes = boardNoteEntries((getSection(body, 'Board notes') ?? '').split('\n'));
+  return notes.map(({ id, text }) => ({ id, text }));
+}
+
+/** Edit one sticky while preserving the rest of the section, including ordinary Markdown. */
+export function setBoardNote(body: string, id: string, text: string | null): string {
+  const section = getSection(body, 'Board notes');
+  const lines = section ? section.split('\n') : [];
+  const entry = boardNoteEntries(lines).find((e) => e.id === id);
+  if (!entry && text === null) return body;
+  const replacement = text === null ? [] : text.trim().split(/\r?\n/).map((line, i) => (i ? `  ${line}` : `- [${id}] ${line}`));
+  const start = entry?.start ?? lines.length;
+  lines.splice(start, (entry?.end ?? start) - start, ...replacement);
+  return setSection(body, 'Board notes', lines.join('\n').trim() ? lines.join('\n') : null);
+}
+
+/** Read hand-edited positions defensively. Unrecognized layout fields round-trip on edits. */
+export function boardPositions(value: unknown): ProjectBoardPositions {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const board = { ...value } as ProjectBoardPositions;
+  for (const group of ['cards', 'piles', 'stickies'] as const) {
+    const positions = board[group];
+    if (!positions || typeof positions !== 'object' || Array.isArray(positions)) {
+      delete board[group];
+      continue;
+    }
+    board[group] = Object.fromEntries(Object.entries(positions).filter((entry): entry is [string, BoardPoint] => {
+      const [, point] = entry;
+      return Array.isArray(point) && point.length === 2 && point.every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000);
+    }));
+  }
+  return board;
 }
 
 // ---------------------------------------------------------------------------

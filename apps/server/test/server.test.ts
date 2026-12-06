@@ -199,6 +199,9 @@ describe('capture pipeline', () => {
     expect(d.item.frontmatter.attachment).toMatch(/^attachments\/\d{4}\/\d{2}\/.+-primer\.pdf$/);
     expect(d.item.title).toBe('A primer on small-room acoustics');
     expect(d.item.body).toContain('Flutter echo');
+    expect(d.item.frontmatter.page_count).toBeGreaterThan(0);
+    const list = (await api('/api/items?type=pdf')).data;
+    expect(list.items.find((i: { id: string }) => i.id === d.item.id)?.pageCount).toBe(d.item.frontmatter.page_count);
     const file = await api('/files/' + d.item.frontmatter.attachment);
     expect(file.headers.get('content-type')).toBe('application/pdf');
     const thumb = await api('/thumbs?src=' + encodeURIComponent(d.item.frontmatter.attachment));

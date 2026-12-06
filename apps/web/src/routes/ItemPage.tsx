@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useRouter, useRouterState } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, DropdownMenu, Popover } from 'radix-ui';
 import { Archive, Check, Clock, ExternalLink, FileCode, FolderPlus, History, Inbox, Loader2, MoreHorizontal, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
@@ -8,7 +8,7 @@ import { linkKey } from '@cabinet/core/links';
 import { api, fileUrl, type Item, type ItemDetail, type ItemSummary } from '../lib/api.ts';
 import { renderMarkdown } from '../lib/markdown.ts';
 import { host, longDate, relTime, tabPosition, TYPE_LABEL } from '../lib/meta.ts';
-import { toast } from '../lib/store.ts';
+import { getUi, toast } from '../lib/store.ts';
 import { useItem } from '../lib/useItem.ts';
 import { Editor } from '../editor/Editor.tsx';
 import { ConnectionsPanel } from '../components/ConnectionsPanel.tsx';
@@ -74,12 +74,26 @@ export function Markdown({ md, detail, className }: { md: string; detail?: ItemD
 export function ItemPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const it = useItem(id);
+  const router = useRouter();
+  const fromBoard = useRouterState({ select: (state) => (state.location.state as { cabinetBoard?: string }).cabinetBoard });
+  useEffect(() => {
+    if (!fromBoard || fromBoard === id) return;
+    const escape = (event: KeyboardEvent) => {
+      const { capture, palette } = getUi();
+      if (event.key !== 'Escape' || event.defaultPrevented || capture || palette || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+      event.preventDefault();
+      router.history.back();
+    };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [fromBoard, id, router]);
   const d = it.data;
   if (it.query.isError) return <p className="font-serif text-[18px] text-faded">This item isn't in your cabinet. It may have been deleted or renamed.</p>;
   if (!d) return <Loader2 className="animate-spin text-faded" />;
   return (
     <>
-      {d.item.type === 'project' ? <ProjectView it={it} /> : d.item.type === 'collection' ? <CollectionView it={it} /> : <ItemView it={it} />}
+      {d.item.type === 'project' ? <ProjectView key={d.item.id} it={it} /> : d.item.type === 'collection' ? <CollectionView it={it} /> : <ItemView it={it} />}
       <ConflictDialog conflict={it.conflict} onResolve={(c) => void it.resolveConflict(c)} />
     </>
   );

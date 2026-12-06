@@ -14,6 +14,7 @@ import { SearchPage } from './routes/SearchPage.tsx';
 import { GraphPage } from './routes/GraphPage.tsx';
 import { ChatPage } from './routes/Chat.tsx';
 import { SettingsPage } from './routes/Settings.tsx';
+import { installTheme } from './lib/theme.ts';
 import { installPlatform } from './lib/platform.ts';
 
 const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: () => <p className="font-serif text-[18px]">Nothing in this drawer.</p> });
@@ -52,6 +53,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
+installTheme();
 installPlatform({ navigate: (to) => void router.navigate({ to }) });
 
 const queryClient = new QueryClient({

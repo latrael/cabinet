@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ItemSummary } from '../lib/api.ts';
 import { thumbUrl } from '../lib/api.ts';
+import { writeLibraryItemDrag } from '../lib/library-drag.ts';
 import { host, relTime, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 
 function coverSrc(i: ItemSummary): string | undefined {
@@ -34,7 +35,13 @@ export function ItemCard({
   const isQuote = item.type === 'quote';
   const source = item.site ?? host(item.url) ?? (item.type === 'project' ? (item.projectStatus ?? 'active') : undefined);
   return (
-    <article className="item-cell group flex flex-col" data-item={item.slug} data-type={item.type} draggable={draggable}>
+    <article
+      className="item-cell group flex flex-col"
+      data-item={item.slug}
+      data-type={item.type}
+      draggable={draggable}
+      onDragStart={draggable ? (e) => writeLibraryItemDrag(e.dataTransfer, item) : undefined}
+    >
       <Link to="/item/$id" params={{ id: item.id }} className="block" onClick={onClick} draggable={false}>
         <div className="kicker mb-2 flex items-center gap-1.5">
           <Icon size={12} strokeWidth={1.8} aria-hidden />
@@ -71,12 +78,17 @@ export function ItemCard({
 }
 
 /** A dense catalogue row for list views. */
-export function ItemRow({ item, right, onClick }: { item: ItemSummary; right?: React.ReactNode; onClick?: () => void }) {
+export function ItemRow({ item, right, onClick, draggable }: { item: ItemSummary; right?: React.ReactNode; onClick?: () => void; draggable?: boolean }) {
   const Icon = TYPE_ICON[item.type];
   return (
-    <div className="group flex items-center gap-3 border-b border-rule py-2.5 pr-2" data-item={item.slug}>
+    <div
+      className="group flex items-center gap-3 border-b border-rule py-2.5 pr-2"
+      data-item={item.slug}
+      draggable={draggable}
+      onDragStart={draggable ? (e) => writeLibraryItemDrag(e.dataTransfer, item) : undefined}
+    >
       <Icon size={15} strokeWidth={1.7} className="shrink-0 text-faded" aria-hidden />
-      <Link to="/item/$id" params={{ id: item.id }} className="min-w-0 flex-1" onClick={onClick}>
+      <Link to="/item/$id" params={{ id: item.id }} className="min-w-0 flex-1" onClick={onClick} draggable={draggable ? false : undefined}>
         <div className="truncate font-serif text-[15.5px] text-ink">{item.title}</div>
         <div className="truncate text-[12.5px] text-faded">
           {item.why ?? item.excerpt ?? item.site ?? host(item.url) ?? ''}

@@ -46,6 +46,15 @@ export interface MemoryFrontmatter {
   original_text?: string;
 }
 
+export type BoardPoint = [x: number, y: number];
+
+export interface ProjectBoardPositions {
+  cards?: Record<string, BoardPoint>;
+  piles?: Record<string, BoardPoint>;
+  stickies?: Record<string, BoardPoint>;
+  [key: string]: unknown;
+}
+
 /** Frontmatter as stored on disk. Unknown keys are preserved untouched. */
 export interface Frontmatter {
   id: string;
@@ -63,11 +72,14 @@ export interface Frontmatter {
   attachment?: string;
   cover?: string;
   extraction?: Extraction;
+  page_count?: number;
+  duration_seconds?: number;
   // projects
   project_status?: ProjectStatus;
   kind?: ProjectKind;
   intent?: string;
-  view?: 'cards' | 'list';
+  view?: 'cards' | 'list' | 'board' | 'graph';
+  board?: ProjectBoardPositions;
   // memories
   agent?: string;
   memory?: MemoryFrontmatter;
@@ -131,6 +143,8 @@ export interface ItemSummary {
   excerpt?: string;
   extraction?: Extraction;
   projectStatus?: ProjectStatus;
+  pageCount?: number;
+  durationSeconds?: number;
 }
 
 export type LinkKind = 'link' | 'embed' | 'material';

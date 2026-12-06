@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
+import { subscribeTheme } from '../lib/theme.ts';
 import type { ItemSummary } from '../lib/api.ts';
 
 export interface GraphData {
@@ -16,16 +17,15 @@ interface N extends SimulationNodeDatum {
 type L = SimulationLinkDatum<N> & { kind: string };
 
 const COLORS = {
-  note: '#161616',
-  source: '#1d3f6e',
-  project: '#161616',
-  memory: '#8d8b85',
-  collection: '#161616',
+  note: '--color-ink',
+  source: '--color-lamp',
+  project: '--color-ink',
+  memory: '--color-faded',
 };
-function colorFor(t: string) {
-  if (t === 'note') return COLORS.note;
-  if (t === 'project' || t === 'collection') return COLORS.project;
-  if (t === 'memory') return COLORS.memory;
+function colorFor(type: string) {
+  if (type === 'note') return COLORS.note;
+  if (type === 'project' || type === 'collection') return COLORS.project;
+  if (type === 'memory') return COLORS.memory;
   return COLORS.source;
 }
 
@@ -104,6 +104,13 @@ export function GraphCanvas({
       view.current = { k, x: -((Math.max(...xs) + Math.min(...xs)) / 2) * k, y: -((Math.max(...ys) + Math.min(...ys)) / 2) * k };
     };
 
+    const readColors = () => {
+      const style = getComputedStyle(el);
+      return Object.fromEntries(
+        [...new Set([...Object.values(COLORS), '--color-card', '--color-ink-soft'])].map((token) => [token, style.getPropertyValue(token).trim()]),
+      );
+    };
+    let colors = readColors();
     const draw = () => {
       const { x: tx, y: ty, k } = view.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -116,18 +123,20 @@ export function GraphCanvas({
         ctx.beginPath();
         ctx.moveTo(s.x!, s.y!);
         ctx.lineTo(t.x!, t.y!);
-        ctx.strokeStyle = l.kind === 'material' ? 'rgba(22,22,22,0.6)' : 'rgba(22,22,22,0.2)';
+        ctx.strokeStyle = colors[COLORS.note];
+        ctx.globalAlpha = l.kind === 'material' ? 0.6 : 0.24;
         ctx.lineWidth = l.kind === 'material' ? 1.4 / k : 1 / k;
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
       for (const n of nodes) {
         ctx.beginPath();
         ctx.arc(n.x!, n.y!, n.r, 0, Math.PI * 2);
         const c = colorFor(n.item.type);
-        ctx.fillStyle = n.item.type === 'note' || n.item.type === 'memory' ? '#fcfbf8' : c;
+        ctx.fillStyle = n.item.type === 'note' || n.item.type === 'memory' ? colors['--color-card'] : colors[c];
         ctx.fill();
         ctx.lineWidth = (n.id === data.center || n.id === selected ? 2.4 : 1.4) / k;
-        ctx.strokeStyle = n.id === selected ? (c === '#1d3f6e' ? '#161616' : '#1d3f6e') : c;
+        ctx.strokeStyle = colors[n.id === selected ? (c === COLORS.source ? COLORS.note : COLORS.source) : c];
         ctx.stroke();
       }
       if (labels) {
@@ -137,10 +146,12 @@ export function GraphCanvas({
           const important = n.id === data.center || n === hover || n.id === selected || nodes.length < 40;
           if (!important && k < 1.2) continue;
           const label = n.item.title.length > 34 ? n.item.title.slice(0, 32) + '…' : n.item.title;
-          ctx.fillStyle = 'rgba(252,251,248,0.88)';
+          ctx.fillStyle = colors['--color-card'];
+          ctx.globalAlpha = 0.92;
           const w = ctx.measureText(label).width;
           ctx.fillRect(n.x! - w / 2 - 2 / k, n.y! + n.r + 3 / k, w + 4 / k, 15 / k);
-          ctx.fillStyle = n.id === data.center ? '#161616' : '#3b3b39';
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = colors[n.id === data.center ? COLORS.note : '--color-ink-soft'];
           ctx.fillText(label, n.x!, n.y! + n.r + 14 / k);
         }
       }
@@ -172,6 +183,7 @@ export function GraphCanvas({
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       sim.stop();
       for (let i = 0; i < 200; i++) sim.tick();
+      fit();
       draw();
     }
 
@@ -258,7 +270,12 @@ export function GraphCanvas({
       draw();
     });
     ro.observe(el);
+    const unsubscribe = subscribeTheme(() => {
+      colors = readColors();
+      draw();
+    });
     return () => {
+      unsubscribe();
       sim.stop();
       ro.disconnect();
       el.removeEventListener('pointerdown', down);

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, KeyRound, Loader2, RefreshCw, Smartphone, Trash2, Upload } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
+import { setTheme, useTheme, type Theme } from '../lib/theme.ts';
 import { toast } from '../lib/store.ts';
 
 interface SettingsData {
@@ -158,6 +159,7 @@ function DevicesSection({ devices }: { devices: NonNullable<SettingsData['device
 
 export function SettingsPage() {
   const qc = useQueryClient();
+  const theme = useTheme();
   const s = useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsData>('/api/settings') });
   const telegram = useQuery({ queryKey: ['telegram-status'], queryFn: () => api<SettingsData['telegram'] & { allowedChats: number[] }>('/api/settings/telegram'), refetchInterval: 5000 });
   const ai = useQuery({ queryKey: ['ai-status'], queryFn: () => api<any>('/api/ai/status'), refetchInterval: 15_000 });
@@ -204,6 +206,17 @@ export function SettingsPage() {
     <div className="max-w-4xl">
       <h1 className="font-serif text-[30px] leading-tight">Settings</h1>
       <p className="mb-4 text-[14px] text-faded">Cabinet {d.version}. Settings are stored in your library’s .cabinet/config.json; secrets in .cabinet/secrets.json.</p>
+
+      <Block title="Appearance" desc="Applies to this browser or Mac app window.">
+        <Field label="Theme">
+          <select className="field !w-auto" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="catalogue">Card catalogue</option>
+          </select>
+        </Field>
+      </Block>
 
       <Block title="Library" desc="Your Markdown files are the source of truth. The index is disposable and can be rebuilt any time.">
         <Field label="Library folder" hint="Changing it takes effect the next time Cabinet starts.">

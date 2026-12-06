@@ -154,7 +154,7 @@ export function Editor(props: EditorProps) {
     });
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
-    if (props.autoFocus) setTimeout(() => v.focus(), 30);
+    if (props.autoFocus) v.focus();
     return () => v.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

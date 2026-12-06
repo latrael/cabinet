@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { DraggedLibraryItem } from './library-drag.ts';
 
 export interface CaptureSeed {
   url?: string;
@@ -11,6 +12,7 @@ export interface UiState {
   capture: CaptureSeed | null;
   palette: boolean;
   paletteMode: 'search' | 'new-project';
+  newProjectMaterial?: DraggedLibraryItem;
   /** The project currently open, so pastes go straight into it. */
   activeProject: { id: string; title: string; sections: string[] } | null;
   toasts: Array<{ id: number; text: string; tone?: 'ok' | 'error'; action?: { label: string; run: () => void } }>;
@@ -46,4 +48,8 @@ export function toast(text: string, opts: { tone?: 'ok' | 'error'; action?: { la
 
 export function openCapture(seed: CaptureSeed = {}) {
   setUi({ capture: seed, palette: false });
+}
+
+export function openNewProject(material?: DraggedLibraryItem) {
+  setUi({ palette: true, paletteMode: 'new-project', newProjectMaterial: material });
 }

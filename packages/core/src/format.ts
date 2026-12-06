@@ -22,6 +22,7 @@ export const KEY_ORDER = [
   'project_status',
   'intent',
   'view',
+  'board',
   'agent',
   'memory',
 ] as const;
@@ -58,7 +59,7 @@ function clean(value: unknown): unknown {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) return value.filter((v) => v !== undefined && v !== null);
   if (typeof value === 'object') {
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = Object.create(null);
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const c = clean(v);
       if (c !== undefined && c !== '') out[k] = c;

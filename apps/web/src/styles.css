@@ -23,14 +23,19 @@
   --color-paper-deep: #eceae2; /* wells, code, image placeholders */
   --color-card: #fcfbf8; /* floating surfaces: sheets, menus, fields */
   --color-ink: #161616;
+  --color-ink-hover: #30302c;
+  --color-on-ink: #ffffff;
+  --color-on-lamp: #ffffff;
+  --color-on-alert: #ffffff;
   --color-ink-soft: #3b3b39;
-  --color-faded: #6b6a65;
+  --color-faded: #64635e;
   --color-rule: #d9d6cd; /* hairline */
   --color-rule-strong: #aeaba2;
   --color-lamp: #1d3f6e; /* the accent */
   --color-lamp-deep: #142d50;
   --color-lamp-wash: #e4e9f1;
-  --color-brass: #86681f; /* in-progress states */
+  --color-brass: #7b5f1c; /* in-progress states */
+  --color-on-highlight: #161616;
   --color-highlight: #f6e7a1;
   --color-alert: #a3271b;
   --color-alert-wash: #f6e2de;
@@ -69,6 +74,61 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root[data-theme='dark'], :root[data-theme='catalogue'] {
+    color-scheme: dark;
+    --color-paper: #22211e;
+    --color-paper-deep: #302d28;
+    --color-card: #292722;
+    --color-ink: #f6eddf;
+    --color-ink-hover: #fdf8ee;
+    --color-ink-soft: #e0d4c4;
+    --color-faded: #bcb0a0;
+    --color-rule: #554d43;
+    --color-rule-strong: #9a8b76;
+    --color-lamp: #b1c9f1;
+    --color-lamp-deep: #d2e1fc;
+    --color-lamp-wash: #37445a;
+    --color-brass: #e5c887;
+    --color-highlight: #f2d587;
+    --color-alert: #ffb4a6;
+    --color-alert-wash: #542f29;
+    --color-on-ink: #231e18;
+    --color-on-lamp: #162339;
+    --color-on-alert: #38201b;
+    --color-on-highlight: #211d18;
+    --color-sidebar: #27241f;
+    --color-folder-manila: #55442c;
+    --color-folder-manila-back: #665137;
+    --color-folder-sage: #3c493a;
+    --color-folder-sage-back: #4d5a46;
+    --color-folder-grey: #42413d;
+    --color-folder-grey-back: #52514c;
+    --color-label-plate: #363127;
+    --color-label-brass: #d4b76e;
+    --shadow-card: none;
+    --shadow-lift: 0 8px 24px -10px rgb(0 0 0 / 65%);
+    --shadow-sheet: 0 24px 60px -24px rgb(0 0 0 / 85%);
+    --shadow-float: 0 1px 2px rgb(0 0 0 / 45%), 0 6px 18px -6px rgb(0 0 0 / 65%);
+  }
+  :root[data-theme='catalogue'] {
+    --color-paper: #291f19;
+    --color-paper-deep: #3c2c21;
+    --color-card: #36271e;
+    --color-sidebar: #2f2118;
+    --color-rule: #654d3a;
+    --color-lamp: #f1d39c;
+    --color-lamp-deep: #f9e7c3;
+    --color-lamp-wash: #59442d;
+    --color-on-lamp: #2d2115;
+    --catalogue-card: #f1e5cb;
+    --catalogue-card-ink: #3d2a20;
+    --catalogue-card-muted: #654b3d;
+    --catalogue-rule: #d8c6a6;
+    --catalogue-accent: #9b3c32;
+  }
   html {
     background: var(--color-paper);
     color: var(--color-ink);
@@ -82,6 +142,7 @@
   }
   ::selection {
     background: var(--color-highlight);
+    color: var(--color-on-highlight);
   }
   :focus-visible {
     outline: 2px solid var(--color-lamp);
@@ -97,7 +158,7 @@
   }
   mark {
     background: var(--color-highlight);
-    color: inherit;
+    color: var(--color-on-highlight);
     padding: 0 1px;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -252,10 +313,10 @@
   .btn-primary {
     background: var(--color-ink);
     border-color: var(--color-ink);
-    color: #fff;
+    color: var(--color-on-ink);
   }
   .btn-primary:hover {
-    background: #000;
+    background: var(--color-ink-hover);
   }
   .btn-quiet {
     border-color: transparent;
@@ -285,7 +346,7 @@
     color: var(--color-ink);
   }
   .field::placeholder {
-    color: color-mix(in srgb, var(--color-faded) 75%, transparent);
+    color: var(--color-faded);
   }
   .field:focus {
     outline: none;
@@ -307,7 +368,7 @@
   .chip-active {
     background: var(--color-ink);
     border-color: var(--color-ink);
-    color: #fff;
+    color: var(--color-on-ink);
   }
   .label {
     font-family: var(--font-sans);
@@ -421,6 +482,15 @@
   font-size: 16.5px;
   background: transparent;
 }
+.cm-editor .cm-selectionLayer .cm-selectionBackground,
+.cm-editor .cm-content ::selection {
+  background: var(--color-lamp-wash);
+}
+.cm-editor .cm-gutters {
+  background: var(--color-paper-deep);
+  color: var(--color-faded);
+  border-color: var(--color-rule);
+}
 .cm-editor.cm-focused {
   outline: none;
 }
@@ -445,7 +515,7 @@
 }
 .cm-tooltip-autocomplete ul li[aria-selected] {
   background: var(--color-lamp) !important;
-  color: #fff !important;
+  color: var(--color-on-lamp) !important;
 }
 .cm-completionDetail {
   color: var(--color-faded);
@@ -453,7 +523,7 @@
   margin-left: 8px;
 }
 .cm-placeholder {
-  color: color-mix(in srgb, var(--color-faded) 70%, transparent);
+  color: var(--color-faded);
   font-style: italic;
 }
 .cm-wikilink {

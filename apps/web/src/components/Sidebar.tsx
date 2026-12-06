@@ -19,8 +19,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { api, thumbUrl, type ItemSummary } from '../lib/api.ts';
+import { acceptLibraryItemDrag, readLibraryItemDrag } from '../lib/library-drag.ts';
 import { MOD } from '../lib/meta.ts';
-import { openCapture, setUi, useUi } from '../lib/store.ts';
+import { openCapture, openNewProject, setUi, useUi } from '../lib/store.ts';
 import './sidebar.css';
 
 /** Below this width the sidebar is a drawer behind a menu button. Keep in step with sidebar.css. */
@@ -181,7 +182,20 @@ function SidebarBody({ collapsed, onToggleCollapsed, drawer, onClose }: { collap
           to="/projects"
           testId="sidebar-projects"
           action={
-            <button type="button" className="sb-add" onClick={() => setUi({ palette: true, paletteMode: 'new-project' })} aria-label="New project" title="New project" data-testid="sidebar-new-project">
+            <button
+              type="button"
+              className="sb-add"
+              onClick={() => openNewProject()}
+              onDragOver={acceptLibraryItemDrag}
+              onDrop={(e) => {
+                if (!acceptLibraryItemDrag(e)) return;
+                const item = readLibraryItemDrag(e.dataTransfer);
+                if (item) openNewProject(item);
+              }}
+              aria-label="New project"
+              title="New project"
+              data-testid="sidebar-new-project"
+            >
               <Plus size={14} strokeWidth={2} aria-hidden />
             </button>
           }
