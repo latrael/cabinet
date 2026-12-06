@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
 import {
@@ -17,7 +17,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Check, ClipboardPaste, GripVertical, ImageIcon, LayoutGrid, List, PanelRightOpen, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, ClipboardPaste, GripVertical, ImageIcon, PanelRightOpen, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { linkKey } from '@cabinet/core/links';
 import {
   addEntry,
@@ -37,8 +37,11 @@ import {
 import { PROJECT_KINDS, PROJECT_STATUSES } from '@cabinet/core/types';
 import { api, thumbUrl, type ItemSummary } from '../lib/api.ts';
 import { host, MOD, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
+import { applyBoardChange } from '../lib/project-board.ts';
 import { openCapture, setUi, toast } from '../lib/store.ts';
 import type { useItem } from '../lib/useItem.ts';
+import { GraphCanvas, type GraphData } from '../components/GraphCanvas.tsx';
+import { ProjectBoard } from '../components/ProjectBoard.tsx';
 import { Editor } from '../editor/Editor.tsx';
 import { ItemMenu } from './ItemPage.tsx';
 
@@ -54,12 +57,15 @@ const parseEntryId = (id: string) => {
 export function ProjectView({ it }: { it: It }) {
   const detail = it.data!;
   const { item } = detail;
-  const fm = item.frontmatter as any;
+  const fm = item.frontmatter;
   const model = useMemo(() => parseProject(item.body), [item.body]);
   const [panel, setPanel] = useState(false);
   const [gather, setGather] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
-  const view: 'cards' | 'list' = fm.view === 'list' ? 'list' : 'cards';
+  const [rail, setRail] = useState(true);
+  const sectionsView = useRef(fm.view === 'list' ? 'list' as const : 'cards' as const);
+  const mode = fm.view === 'board' || fm.view === 'graph' ? fm.view : 'sections';
+  const view = mode === 'sections' && fm.view === 'list' ? 'list' : sectionsView.current;
 
   // Pastes and drops while this project is open go straight into it.
   useEffect(() => {
@@ -82,6 +88,15 @@ export function ProjectView({ it }: { it: It }) {
 
   const sections = model.material.length ? model.material : [];
   const hasUnsorted = sections.some((s) => s.name === UNSORTED);
+  const excluded = new Set([...byKey.values()].map((i) => i.id).concat(item.id));
+  const switchView = (next: 'sections' | 'board' | 'graph') => {
+    if (next === mode) return;
+    if (mode === 'sections') sectionsView.current = view;
+    void it.mutate((cur) => {
+      const layout = next === 'board' ? applyBoardChange(cur, { kind: 'initialize' }).frontmatter.board : undefined;
+      return { frontmatter: { view: next === 'sections' ? sectionsView.current : next, ...(layout ? { board: layout } : {}) } };
+    }).catch((e) => toast(e instanceof Error ? e.message : 'Could not save the project view', { tone: 'error' }));
+  };
 
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null);
@@ -116,7 +131,7 @@ export function ProjectView({ it }: { it: It }) {
   const draggingItem = dragging ? (dragging.startsWith('lib::') ? null : byKey.get(linkKey(parseEntryId(dragging).target))) : null;
 
   return (
-    <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
+    <div className={`grid gap-10 ${rail ? 'xl:grid-cols-[minmax(0,1fr)_260px]' : ''}`}>
       <div className="min-w-0">
         <ProjectHeader it={it} onPickCover={() => undefined} />
         <div className="mt-8 mb-3 flex flex-wrap items-center gap-2 border-t-2 border-ink pt-2.5">
@@ -127,19 +142,22 @@ export function ProjectView({ it }: { it: It }) {
           <button className="btn btn-sm" onClick={() => openCapture({})}>
             <ClipboardPaste size={13} /> Save new into project
           </button>
-          <NewSection onAdd={(name) => void mat((m) => addSection(m, name))} />
-          <div className="ml-auto flex items-center gap-1">
-            <button className={`btn btn-sm btn-quiet ${view === 'cards' ? '!bg-paper-deep' : ''}`} onClick={() => void it.mutate(() => ({ frontmatter: { view: 'cards' } }))} aria-label="Cards" aria-pressed={view === 'cards'}>
-              <LayoutGrid size={14} />
-            </button>
-            <button className={`btn btn-sm btn-quiet ${view === 'list' ? '!bg-paper-deep' : ''}`} onClick={() => void it.mutate(() => ({ frontmatter: { view: 'list' } }))} aria-label="List" aria-pressed={view === 'list'}>
-              <List size={14} />
-            </button>
-            <button className={`btn btn-sm btn-quiet ${panel ? '!bg-paper-deep' : ''}`} onClick={() => setPanel(!panel)} aria-label="Show library panel" aria-pressed={panel} data-testid="toggle-library-panel">
-              <PanelRightOpen size={14} />
-            </button>
+          {mode === 'sections' && <NewSection onAdd={(name) => void mat((m) => addSection(m, name))} />}
+          <div className="ml-auto flex flex-wrap items-center gap-1" role="group" aria-label="Project view">
+            {([['sections', 'Sections'], ['board', 'Board'], ['graph', 'Graph']] as const).map(([option, label]) => (
+              <button key={option} className={`btn btn-sm btn-quiet ${mode === option ? '!bg-paper-deep font-semibold' : ''}`} onClick={() => switchView(option)} aria-pressed={mode === option}>{label}</button>
+            ))}
+            {mode !== 'graph' && (
+              <button className={`btn btn-sm btn-quiet ${panel ? '!bg-paper-deep' : ''}`} onClick={() => setPanel(!panel)} aria-label="Show library panel" aria-pressed={panel} data-testid="toggle-library-panel">
+                <PanelRightOpen size={14} />
+              </button>
+            )}
+            <button className="btn btn-sm btn-quiet" onClick={() => setRail(!rail)} aria-expanded={rail} aria-controls="project-rail">{rail ? 'Hide details' : 'Show details'}</button>
           </div>
         </div>
+        {mode === 'board' && <ProjectBoard it={it} byKey={byKey} panel={panel} />}
+        {mode === 'graph' && <ProjectGraph id={item.id} />}
+        {mode === 'sections' && <>
         <p className="mb-5 text-[12.5px] text-faded">
           Paste a link or drop a file anywhere on this page to save it here. Drag cards to reorder or move them between sections. <span className="kbd">{MOD} V</span>
         </p>
@@ -157,20 +175,50 @@ export function ProjectView({ it }: { it: It }) {
                 <SectionBlock key={s.name || '__unsorted'} name={s.name} entries={s.lines.filter((l): l is MaterialEntry => l.kind === 'item')} byKey={byKey} view={view} mat={mat} />
               ))}
             </div>
-            {panel && <LibraryPanel exclude={new Set([...byKey.values()].map((i) => i.id).concat(item.id))} />}
+            {panel && <LibraryPanel exclude={excluded} />}
           </div>
           <DragOverlay>{draggingItem ? <div className="card rotate-1 px-3 py-2 font-serif text-[14px] shadow-[var(--shadow-lift)]">{draggingItem.title}</div> : null}</DragOverlay>
         </DndContext>
+        </>}
       </div>
 
-      <aside className="flex min-w-0 flex-col gap-7">
+      {rail && <aside className="flex min-w-0 flex-col gap-7" id="project-rail" aria-label="Project details">
         <Checklist it={it} items={model.checklist} />
         <Questions it={it} items={model.questions} />
+        <ProjectMemories id={item.id} />
         <ProjectNotes it={it} notes={model.notes} />
-      </aside>
-      <GatherDialog open={gather} onOpenChange={setGather} sections={sections.map((s) => s.name).filter(Boolean)} exclude={new Set([...byKey.values()].map((i) => i.id).concat(item.id))} onAdd={(slugs, section) => mat((m) => slugs.reduce((acc, slug) => addEntry(acc, slug, { section }), m))} />
+      </aside>}
+      <GatherDialog open={gather} onOpenChange={setGather} sections={sections.map((s) => s.name).filter(Boolean)} exclude={excluded} onAdd={(slugs, section) => mat((m) => slugs.reduce((acc, slug) => addEntry(acc, slug, { section }), m))} />
     </div>
   );
+}
+
+function ProjectGraph({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const graph = useQuery({ queryKey: ['project-graph', id], queryFn: () => api<GraphData>(`/api/items/${id}/graph?depth=1`) });
+  if (graph.isError) return <p className="text-faded">Could not load the project graph.</p>;
+  return <div className="card overflow-hidden">
+    <GraphCanvas data={graph.data} onOpen={(id) => void navigate({ to: '/item/$id', params: { id } })} />
+    <Link className="btn btn-sm btn-quiet m-2" to="/graph" search={{ focus: id }}>Open full graph</Link>
+  </div>;
+}
+
+function ProjectMemories({ id }: { id: string }) {
+  const memory = useQuery({
+    queryKey: ['project-memories', id],
+    queryFn: () => api<{ proposals: Array<{ id: string; title: string; text: string }>; total: number }>(`/api/memory/proposals?project=${id}&status=approved&limit=4`),
+  });
+  return <section>
+    <h2 className="section-title mb-2">Memories {memory.data && memory.data.total > 0 && <span className="font-sans text-xs text-faded">{memory.data.total}</span>}</h2>
+    {memory.isError && <p className="text-sm text-faded">Could not load memories.</p>}
+    {memory.data?.total === 0 && <p className="text-sm text-faded">No approved memories for this project.</p>}
+    {memory.data && memory.data.total > 0 && <ul className="grid gap-2">
+      {memory.data.proposals.map((proposal) => <li key={proposal.id} className="border-b border-rule pb-2">
+        <Link to="/item/$id" params={{ id: proposal.id }} className="font-serif text-lamp hover:underline">{proposal.title}</Link>
+        <p className="line-clamp-2 font-serif text-sm text-ink-soft">{proposal.text}</p>
+      </li>)}
+    </ul>}
+  </section>;
 }
 
 // ------------------------------------------------------------------ header
@@ -204,7 +252,7 @@ function ProjectHeader({ it }: { it: It; onPickCover: () => void }) {
                   key={s}
                   role="radio"
                   aria-checked={(fm.project_status ?? 'active') === s}
-                  className={`px-2.5 py-1 ${(fm.project_status ?? 'active') === s ? 'bg-ink text-white' : 'text-ink-soft hover:bg-paper'}`}
+                  className={`px-2.5 py-1 ${(fm.project_status ?? 'active') === s ? 'bg-ink text-on-ink' : 'text-ink-soft hover:bg-paper'}`}
                   onClick={() => void it.mutate(() => ({ frontmatter: { project_status: s } }))}
                 >
                   {s}

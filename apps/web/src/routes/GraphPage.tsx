@@ -107,7 +107,7 @@ export function GraphPage() {
           <ul className="mt-5 flex flex-col gap-1.5 text-[13px] text-ink-soft">
             {GRAPH_LEGEND.map((l) => (
               <li key={l.label} className="flex items-center gap-2">
-                <span className="inline-block h-3 w-3 rounded-full border-[1.5px]" style={{ borderColor: l.color, background: l.hollow ? '#fcfbf8' : l.color }} />
+                <span className="inline-block h-3 w-3 rounded-full border-[1.5px]" style={{ borderColor: `var(${l.color})`, background: l.hollow ? 'var(--color-card)' : `var(${l.color})` }} />
                 {l.label}
               </li>
             ))}

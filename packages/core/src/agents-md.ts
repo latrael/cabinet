@@ -37,7 +37,8 @@ cover: attachments/2026/11/abc-cover.jpg
 extraction: ok        # ok | failed | manual
 \`\`\`
 
-Projects add \`kind\` (hobby | learning | writing | build), \`intent\`, \`project_status\` (active | paused | done) and \`view\` (cards | list).
+Projects add \`kind\` (hobby | learning | writing | build), \`intent\`, \`project_status\` (active | paused | done) and \`view\` (cards | list | board | graph).
+The optional \`board\` mapping stores display positions as \`[x, y]\` pairs. Its \`cards\` are keyed by material target, \`piles\` by section name, and \`stickies\` by note ID. Leave these layout fields alone when adding material.
 Memories add \`agent\` (who remembered it) and a \`memory\` proposal block (\`lifecycle: proposed | active | rejected\`, \`proposed_by\`, \`proposed_at\`, optional \`thread_id\`, \`project_ids\`, \`sources\`, and \`decided_by\`/\`decided_at\` once reviewed).
 
 ## Body
@@ -49,6 +50,7 @@ Memories add \`agent\` (who remembered it) and a \`memory\` proposal block (\`li
 - Projects keep their material under \`## Material\`. Each \`### Heading\` is a section the owner named; each line is
   \`- [[slug]]: why this matters to this project\`. Then \`## Notes\`, \`## Questions\` and \`## Checklist\` (\`- [ ] task\`).
   Never copy an item's content into a project — reference it.
+- Project board notes live under \`## Board notes\` as \`- [note-id] Text\` entries. Indent continuation lines by two spaces.
 
 ## Rules for agents
 

@@ -179,6 +179,7 @@ export class CapturePipeline {
           if (titleIsPlaceholder && o.title) fm.title = o.title;
           source.author ??= o.author_name;
           source.site = o.provider_name ?? source.site;
+          if (typeof o.duration === 'number' && Number.isFinite(o.duration) && o.duration > 0) fm.duration_seconds = o.duration;
           if (!item.frontmatter.cover && o.thumbnail_url) fm.cover = o.thumbnail_url;
           ok = true;
         } else if (video.provider === 'youtube') {
@@ -192,7 +193,8 @@ export class CapturePipeline {
         if (kind === 'pdf') {
           const name = decodeURIComponent(new URL(r.url).pathname.split('/').pop() || 'document.pdf');
           const rel = this.lib.saveAttachment(r.data, name.endsWith('.pdf') ? name : name + '.pdf', author);
-          const [{ text }, meta] = await Promise.all([pdfText(r.data), pdfMeta(r.data)]);
+          const [{ text, pages }, meta] = await Promise.all([pdfText(r.data), pdfMeta(r.data)]);
+          fm.page_count = pages;
           fm.type = 'pdf';
           fm.attachment = rel;
           if (titleIsPlaceholder && meta.title) fm.title = meta.title;
@@ -345,14 +347,16 @@ export class CapturePipeline {
     const rel = item.frontmatter.attachment as string;
     const data = readFileSync(this.lib.abs(rel));
     let content = '';
+    let pages: number | undefined;
     let meta: { title?: string; author?: string } = {};
     try {
-      [{ text: content }, meta] = await Promise.all([pdfText(data), pdfMeta(data)]);
+      [{ text: content, pages }, meta] = await Promise.all([pdfText(data), pdfMeta(data)]);
     } catch (e) {
       this.lib.emit('error-log', e);
     }
     const cur = this.lib.read(id);
     const fm: Record<string, unknown> = { extraction: content.trim() ? 'ok' : 'failed' };
+    if (pages !== undefined) fm.page_count = pages;
     if (meta.title && cur.title === item.title && meta.title.length > 3) fm.title = meta.title;
     if (meta.author) fm.source = { ...((cur.frontmatter.source as object) ?? {}), author: meta.author };
     const body = content.trim() ? setSection(cur.body, 'Content', content.trim()) : cur.body;

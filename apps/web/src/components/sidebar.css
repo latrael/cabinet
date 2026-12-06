@@ -1,14 +1,13 @@
 /* The app shell's left sidebar (issue #9). Kept out of styles.css so the design
-   tokens can change there independently; every token has a fallback so this
-   works before and after they land. The drawer breakpoint (899px) matches
+   tokens can change there independently. The drawer breakpoint (899px) matches
    DRAWER_QUERY in Sidebar.tsx. */
 
 .app-shell {
   --sb-width: 252px;
   --sb-rail: 60px;
-  --sb-bg: var(--color-sidebar, var(--color-paper-deep, #eceae2));
-  --sb-line: var(--color-rule, #d9d6cd);
-  --sb-hover: color-mix(in srgb, var(--color-ink, #161616) 6%, transparent);
+  --sb-bg: var(--color-sidebar);
+  --sb-line: var(--color-rule);
+  --sb-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --sb-radius: var(--radius-md, 7px);
   --sb-motion: 180ms ease;
   display: flex;
@@ -37,7 +36,7 @@
   background: var(--sb-bg);
   border-right: 1px solid var(--sb-line);
   font-family: var(--font-sans, 'Libre Franklin Variable', ui-sans-serif, system-ui, sans-serif);
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
   transition: width var(--sb-motion);
   z-index: 30;
 }
@@ -66,7 +65,7 @@ html.cabinet-mac .sb-topbar {
   line-height: 1;
   letter-spacing: -0.015em;
   font-variation-settings: 'opsz' 48;
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
   border-radius: 4px;
 }
 .sb-wordmark-short {
@@ -81,11 +80,11 @@ html.cabinet-mac .sb-topbar {
   width: 32px;
   height: 32px;
   border-radius: var(--sb-radius);
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
 }
 .sb-iconbtn:hover {
   background: var(--sb-hover);
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
 }
 
 .sb-save {
@@ -96,14 +95,14 @@ html.cabinet-mac .sb-topbar {
   height: 32px;
   padding: 0 12px;
   border-radius: var(--sb-radius);
-  background: var(--color-ink, #161616);
-  color: #fff;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
 .sb-save:hover {
-  background: #000;
+  background: var(--color-ink-hover);
 }
 .sb-save .sb-label {
   flex: none;
@@ -112,7 +111,7 @@ html.cabinet-mac .sb-topbar {
 .sb-search:focus-visible,
 .sb-iconbtn:focus-visible,
 .sb-add:focus-visible {
-  outline: 2px solid var(--color-lamp, #1d3f6e);
+  outline: 2px solid var(--color-lamp);
   outline-offset: 2px;
 }
 
@@ -124,13 +123,13 @@ html.cabinet-mac .sb-topbar {
   padding: 0 10px;
   border-radius: var(--sb-radius);
   border: 1px solid var(--sb-line);
-  background: var(--color-card, #fcfbf8);
-  color: var(--color-faded, #6b6a65);
+  background: var(--color-card);
+  color: var(--color-faded);
   font-size: 13px;
   text-align: left;
 }
 .sb-search:hover {
-  border-color: var(--color-rule-strong, #aeaba2);
+  border-color: var(--color-rule-strong);
 }
 .sb-search .sb-label {
   flex: 1;
@@ -138,7 +137,7 @@ html.cabinet-mac .sb-topbar {
 .sb-kbd {
   font-family: inherit;
   font-size: 11px;
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
 }
 
 /* ------------------------------------------------------------ lists */
@@ -169,12 +168,12 @@ html.cabinet-mac .sb-topbar {
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
   border-radius: 3px;
 }
 .sb-group-title:hover,
 .sb-group-title[data-status='active'] {
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
 }
 .sb-add {
   display: inline-flex;
@@ -183,11 +182,11 @@ html.cabinet-mac .sb-topbar {
   width: 22px;
   height: 22px;
   border-radius: 5px;
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
 }
 .sb-add:hover {
   background: var(--sb-hover);
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
 }
 
 .sb-link {
@@ -197,25 +196,25 @@ html.cabinet-mac .sb-topbar {
   min-height: 32px;
   padding: 0 10px;
   border-radius: var(--sb-radius);
-  color: var(--color-ink-soft, #3b3b39);
+  color: var(--color-ink-soft);
   font-size: 13.5px;
   line-height: 1.25;
 }
 .sb-link:hover {
   background: var(--sb-hover);
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
 }
 .sb-link[data-status='active'],
 .sb-link[data-current] {
-  background: var(--color-card, #fcfbf8);
+  background: var(--color-card);
   box-shadow: 0 0 0 1px var(--sb-line);
-  color: var(--color-ink, #161616);
+  color: var(--color-ink);
   font-weight: 600;
 }
 .sb-link:focus-visible,
 .sb-group-title:focus-visible,
 .sb-wordmark:focus-visible {
-  outline: 2px solid var(--color-lamp, #1d3f6e);
+  outline: 2px solid var(--color-lamp);
   outline-offset: -2px;
 }
 .sb-icon {
@@ -232,11 +231,11 @@ html.cabinet-mac .sb-topbar {
   flex: none;
   font-size: 12px;
   font-weight: 450;
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
   font-variant-numeric: tabular-nums;
 }
 .sb-count-accent {
-  color: var(--color-lamp, #1d3f6e);
+  color: var(--color-lamp);
   font-weight: 650;
 }
 .sb-thumb {
@@ -248,8 +247,8 @@ html.cabinet-mac .sb-topbar {
   height: 18px;
   overflow: hidden;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--color-ink, #161616) 8%, transparent);
-  color: var(--color-faded, #6b6a65);
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: var(--color-faded);
 }
 .sb-thumb img {
   width: 100%;
@@ -257,7 +256,7 @@ html.cabinet-mac .sb-topbar {
   object-fit: cover;
 }
 .sb-project[data-paused] {
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
 }
 .sb-project[data-paused] .sb-thumb {
   filter: grayscale(1);
@@ -265,13 +264,13 @@ html.cabinet-mac .sb-topbar {
 }
 .sb-collapse {
   width: 100%;
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
   font-size: 12.5px;
 }
 .sb-empty {
   padding: 4px 10px;
   font-size: 12.5px;
-  color: var(--color-faded, #6b6a65);
+  color: var(--color-faded);
 }
 
 .sb-footer {
@@ -404,4 +403,27 @@ html.cabinet-mac .sb-topbar {
     z-index: 40;
     background: rgba(0, 0, 0, 0.22);
   }
+}
+
+/* Drawer fronts and label plates for the catalogue appearance. */
+[data-theme='catalogue'] .sidebar nav[aria-label='Main'] .sb-link {
+  min-height: 38px;
+  background: var(--color-paper-deep);
+  border: 1px solid var(--color-rule);
+  box-shadow: inset 0 -3px var(--color-sidebar);
+  transition: transform var(--motion-fast) ease;
+}
+[data-theme='catalogue'] .sidebar nav[aria-label='Main'] .sb-link:hover,
+[data-theme='catalogue'] .sidebar nav[aria-label='Main'] .sb-link[data-status='active'] {
+  background: var(--color-lamp-wash);
+  border-color: var(--color-label-brass);
+  transform: translateX(2px);
+}
+[data-theme='catalogue'] .sidebar:not([data-collapsed]) nav[aria-label='Main'] .sb-link > .sb-label {
+  padding: 2px 6px;
+  border: 1px solid var(--color-label-brass);
+  color: var(--color-brass);
+  background: var(--color-label-plate);
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
 }

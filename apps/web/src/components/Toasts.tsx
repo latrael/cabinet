@@ -8,13 +8,13 @@ export function Toasts() {
         <div
           key={t.id}
           className={`pointer-events-auto flex items-center gap-3 px-4 py-2.5 text-[13.5px] shadow-[var(--shadow-lift)] ${
-            t.tone === 'error' ? 'bg-alert text-white' : 'bg-ink text-white'
+            t.tone === 'error' ? 'bg-alert text-on-alert' : 'bg-ink text-on-ink'
           }`}
         >
           <span>{t.text}</span>
           {t.action && (
             <button
-              className="font-semibold text-highlight underline-offset-2 hover:underline"
+              className="font-semibold underline underline-offset-2"
               onClick={() => {
                 t.action!.run();
                 setUi((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) }));

@@ -165,7 +165,7 @@ export function ChatPage() {
           )}
           {msgs.map((m, i) =>
             m.role === 'user' ? (
-              <div key={i} className="self-end bg-ink px-4 py-2.5 text-[15px] text-white shadow-[var(--shadow-card)]">
+              <div key={i} className="self-end bg-ink px-4 py-2.5 text-[15px] text-on-ink shadow-[var(--shadow-card)]">
                 {m.content}
               </div>
             ) : (

@@ -4,9 +4,10 @@ import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderKanban, Inbox, Library, Link2, MessageCircle, NotebookPen, Quote, Search, Settings, Share2, type LucideIcon } from 'lucide-react';
 import { PROJECT_KINDS } from '@cabinet/core/types';
+import { addEntry, writeMaterial } from '@cabinet/core/project';
 import { api, type ItemDetail, type ItemSummary } from '../lib/api.ts';
 import { TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
-import { openCapture, setUi, toast, useUi } from '../lib/store.ts';
+import { openCapture, openNewProject, setUi, toast, useUi } from '../lib/store.ts';
 import { isUrl } from './CaptureSheet.tsx';
 
 interface Action {
@@ -21,7 +22,7 @@ export function CommandPalette() {
   const open = useUi((s) => s.palette);
   const mode = useUi((s) => s.paletteMode);
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => setUi({ palette: o, paletteMode: 'search' })}>
+    <Dialog.Root open={open} onOpenChange={(o) => setUi({ palette: o, paletteMode: 'search', newProjectMaterial: undefined })}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.22)]" />
         <Dialog.Content
@@ -57,7 +58,7 @@ function PaletteSearch() {
     if (t && isUrl(t)) a.push({ id: 'save-url', label: `Save link ${t.slice(0, 50)}`, icon: Link2, run: () => openCapture({ url: t }) });
     a.push(
       { id: 'new-note', label: t && !isUrl(t) ? `New note “${t}”` : 'New note', icon: NotebookPen, run: () => void createNote(t && !isUrl(t) ? t : 'Untitled note') },
-      { id: 'new-project', label: 'New project', icon: FolderKanban, run: () => setUi({ paletteMode: 'new-project' }) },
+      { id: 'new-project', label: 'New project', icon: FolderKanban, run: () => openNewProject() },
       { id: 'capture', label: t && !isUrl(t) ? `Save “${t.slice(0, 40)}” as a quote` : 'Save a quote or snippet', icon: Quote, run: () => openCapture({ text: t && !isUrl(t) ? t : '', kind: 'quote' }) },
     );
     if (t) a.push({ id: 'search', label: `Search for “${t}”`, icon: Search, run: () => (close(), navigate({ to: '/search', search: { q: t } as any })) });
@@ -126,13 +127,13 @@ function PaletteSearch() {
           return (
             <li key={r.kind === 'item' ? r.item.id : r.action.id} role="option" aria-selected={i === sel}>
               <button
-                className={`flex w-full items-center gap-3 px-4 py-2 text-left text-[14.5px] ${i === sel ? 'bg-ink text-white' : 'text-ink'}`}
+                className={`flex w-full items-center gap-3 px-4 py-2 text-left text-[14.5px] ${i === sel ? 'bg-ink text-on-ink' : 'text-ink'}`}
                 onMouseEnter={() => setSel(i)}
                 onClick={() => run(i)}
               >
                 <Icon size={15} strokeWidth={1.7} className={i === sel ? '' : 'text-faded'} />
                 <span className={`flex-1 truncate ${r.kind === 'item' ? 'font-serif' : ''}`}>{r.kind === 'item' ? r.item.title : r.action.label}</span>
-                {r.kind === 'item' && <span className={`text-[12px] ${i === sel ? 'text-white' : 'text-faded'}`}>{TYPE_LABEL[r.item.type]}</span>}
+                {r.kind === 'item' && <span className={`text-[12px] ${i === sel ? 'text-on-ink' : 'text-faded'}`}>{TYPE_LABEL[r.item.type]}</span>}
               </button>
             </li>
           );
@@ -145,6 +146,7 @@ function PaletteSearch() {
 function NewProjectForm() {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const material = useUi((s) => s.newProjectMaterial);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<string>('');
   const [intent, setIntent] = useState('');
@@ -155,9 +157,14 @@ function NewProjectForm() {
     try {
       const d = await api<ItemDetail>('/api/items', {
         method: 'POST',
-        json: { type: 'project', title: title.trim(), frontmatter: { kind: kind || undefined, intent: intent.trim() || undefined, project_status: 'active', view: 'cards' }, body: '## Material\n' },
+        json: {
+          type: 'project',
+          title: title.trim(),
+          frontmatter: { kind: kind || undefined, intent: intent.trim() || undefined, project_status: 'active', view: 'cards' },
+          body: material ? writeMaterial('', addEntry([], material.id)) : '## Material\n',
+        },
       });
-      setUi({ palette: false, paletteMode: 'search' });
+      setUi({ palette: false, paletteMode: 'search', newProjectMaterial: undefined });
       qc.invalidateQueries();
       toast(`Created ${d.item.title}`, { tone: 'ok' });
       navigate({ to: '/item/$id', params: { id: d.item.id } });
@@ -191,8 +198,9 @@ function NewProjectForm() {
         Intent (optional)
       </label>
       <textarea id="np-intent" className="field mb-5 min-h-[64px] font-serif" value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="What are you trying to make or learn?" />
+      {material && <p className="mb-4 text-[13px] text-ink-soft">Includes <span className="font-serif">{material.title}</span></p>}
       <div className="flex justify-end gap-2">
-        <button type="button" className="btn" onClick={() => setUi({ paletteMode: 'search' })}>
+        <button type="button" className="btn" onClick={() => setUi({ paletteMode: 'search', newProjectMaterial: undefined })}>
           Back
         </button>
         <button className="btn btn-primary" disabled={!title.trim() || busy}>

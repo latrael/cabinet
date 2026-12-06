@@ -174,10 +174,11 @@ export function createApp(ctx: ServerContext) {
   );
 
   // ------------------------------------------------------------ items
-  app.get('/api/items', (c) => {
-    const q = c.req.query();
+  function listItems(q: Record<string, string>, max = 500) {
     const split = (v?: string) => (v ? v.split(',').filter(Boolean) : undefined);
-    const r = ctx.lib.index.list({
+    const limit = Number(q.limit ?? 60);
+    const offset = Number(q.offset ?? 0);
+    return ctx.lib.index.list({
       type: split(q.type),
       status: split(q.status),
       tag: q.tag,
@@ -185,10 +186,21 @@ export function createApp(ctx: ServerContext) {
       q: q.q,
       sort: (q.sort as any) ?? 'created',
       order: q.order as any,
-      limit: Math.min(Number(q.limit ?? 60), 500),
-      offset: Number(q.offset ?? 0),
+      limit: Number.isSafeInteger(limit) && limit >= 0 ? Math.min(limit, max) : 60,
+      offset: Number.isSafeInteger(offset) && offset >= 0 ? offset : 0,
       excludeTypes: split(q.exclude),
     });
+  }
+
+  app.get('/api/library/graph', (c) => {
+    const { items: nodes, total } = listItems(c.req.query(), 200);
+    const edges = ctx.lib.index.edges(new Set(nodes.map((item) => item.id)));
+    return c.json({ center: edges[0]?.source ?? nodes[0]?.id ?? '', nodes, edges, total });
+  });
+
+  app.get('/api/items', (c) => {
+    const q = c.req.query();
+    const r = listItems(q);
     // `?materialCount=1` adds how many items each project gathers (for the sidebar).
     // `?preview=1` adds a small preview (first material items, counts, next step) so
     // list views don't fetch every project.

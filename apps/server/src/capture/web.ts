@@ -130,6 +130,7 @@ export interface OEmbed {
   author_name?: string;
   provider_name?: string;
   thumbnail_url?: string;
+  duration?: number;
 }
 
 export async function fetchOEmbed(v: VideoRef, url: string, timeoutMs = 6000): Promise<OEmbed | null> {

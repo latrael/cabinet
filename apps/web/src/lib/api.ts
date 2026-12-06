@@ -112,3 +112,8 @@ export async function fetchProjectPreviews(opts: { sort?: 'created' | 'updated' 
     ),
   };
 }
+
+export const projectPreviewsQuery = {
+  queryKey: ['items', 'projects', 'previews'],
+  queryFn: () => fetchProjectPreviews(),
+};

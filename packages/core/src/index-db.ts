@@ -6,7 +6,7 @@ import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit } from './types.ts';
 
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '4';
 
 export interface ListQuery {
   type?: string | string[];
@@ -49,7 +49,7 @@ export interface SearchOptions {
 type Row = Record<string, any>;
 
 const SUMMARY_COLS =
-  'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status';
+  'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status, page_count, duration_seconds';
 
 export function rowToSummary(r: Row): ItemSummary {
   return {
@@ -71,6 +71,8 @@ export function rowToSummary(r: Row): ItemSummary {
     excerpt: r.excerpt ?? undefined,
     extraction: r.extraction ?? undefined,
     projectStatus: r.project_status ?? undefined,
+    pageCount: r.page_count ?? undefined,
+    durationSeconds: r.duration_seconds ?? undefined,
   };
 }
 
@@ -133,7 +135,7 @@ export class LibraryIndex {
         created TEXT, updated TEXT, why TEXT,
         tags TEXT, collections TEXT,
         url TEXT, site TEXT, cover TEXT, attachment TEXT,
-        excerpt TEXT, extraction TEXT, project_status TEXT,
+        excerpt TEXT, extraction TEXT, project_status TEXT, page_count INTEGER, duration_seconds REAL,
         hash TEXT NOT NULL, mtime REAL,
         notes TEXT, content TEXT
       );
@@ -200,20 +202,20 @@ export class LibraryIndex {
       s.id, s.path, s.slug, s.type, s.title, s.status, s.created, s.updated, s.why ?? null,
       JSON.stringify(s.tags), JSON.stringify(s.collections), s.url ?? null, s.site ?? null, s.cover ?? null,
       s.attachment ?? null, s.excerpt ?? null, s.extraction ?? null, s.projectStatus ?? null,
-      rec.item.hash, mtime, rec.notes, rec.content,
+      s.pageCount ?? null, s.durationSeconds ?? null, rec.item.hash, mtime, rec.notes, rec.content,
     ];
     let n: number;
     if (existing) {
       n = existing.n;
       this.stmt(
         `UPDATE items SET id=?, path=?, slug=?, type=?, title=?, status=?, created=?, updated=?, why=?, tags=?, collections=?,
-         url=?, site=?, cover=?, attachment=?, excerpt=?, extraction=?, project_status=?, hash=?, mtime=?, notes=?, content=? WHERE n=?`,
+         url=?, site=?, cover=?, attachment=?, excerpt=?, extraction=?, project_status=?, page_count=?, duration_seconds=?, hash=?, mtime=?, notes=?, content=? WHERE n=?`,
       ).run(...(values as any[]), n);
       this.stmt('DELETE FROM fts WHERE rowid = ?').run(n);
     } else {
       const r = this.stmt(
         `INSERT INTO items (id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover,
-         attachment, excerpt, extraction, project_status, hash, mtime, notes, content) VALUES (${values.map(() => '?').join(',')})`,
+         attachment, excerpt, extraction, project_status, page_count, duration_seconds, hash, mtime, notes, content) VALUES (${values.map(() => '?').join(',')})`,
       ).run(...(values as any[]));
       n = Number(r.lastInsertRowid);
     }
@@ -315,7 +317,7 @@ export class LibraryIndex {
       }
     }
     const sort = q.sort === 'title' ? 'i.title COLLATE NOCASE' : q.sort === 'updated' ? 'i.updated' : 'i.created';
-    const order = q.order ?? (q.sort === 'title' ? 'asc' : 'desc');
+    const order = q.order === 'asc' || q.order === 'desc' ? q.order : q.sort === 'title' ? 'asc' : 'desc';
     const total = (this.db.prepare(`SELECT count(*) c FROM items i ${where}`).get(...(params as any[])) as Row).c;
     const rows = this.db
       .prepare(`SELECT ${SUMMARY_COLS.split(', ').map((c) => 'i.' + c).join(', ')} FROM items i ${where} ORDER BY ${sort} ${order}, i.id ${order} LIMIT ? OFFSET ?`)
@@ -382,15 +384,17 @@ export class LibraryIndex {
     return out;
   }
 
-  /** All resolved edges between items. */
-  edges(): Array<{ source: string; target: string; kind: LinkKind }> {
-    const rows = this.stmt(
-      `SELECT l.src source, (SELECT item_id FROM keys k WHERE k.key = l.target_key ORDER BY priority LIMIT 1) target, l.kind kind FROM links l`,
-    ).all() as Row[];
+  /** Resolved edges, optionally limited to a set of items at both ends. */
+  edges(ids?: Set<string>): Array<{ source: string; target: string; kind: LinkKind }> {
+    if (ids?.size === 0) return [];
+    const sql = `SELECT l.src source, (SELECT item_id FROM keys k WHERE k.key = l.target_key ORDER BY priority LIMIT 1) target, l.kind kind FROM links l`;
+    const rows = (ids
+      ? this.db.prepare(`${sql} WHERE l.src IN (${Array.from(ids, () => '?').join(',')})`).all(...ids)
+      : this.stmt(sql).all()) as Row[];
     const seen = new Set<string>();
     const out: Array<{ source: string; target: string; kind: LinkKind }> = [];
     for (const r of rows) {
-      if (!r.target || r.target === r.source) continue;
+      if (!r.target || r.target === r.source || (ids && !ids.has(r.target))) continue;
       const k = r.source + '>' + r.target;
       if (seen.has(k)) continue;
       seen.add(k);
