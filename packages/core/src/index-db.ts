@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { IndexRecord } from './item.ts';
 import { linkKey } from './links.ts';
+import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit } from './types.ts';
 
 const SCHEMA_VERSION = '3';
@@ -436,6 +437,30 @@ export class LibraryIndex {
     return this.backlinks(id)
       .filter((b) => b.kind === 'material')
       .map((b) => ({ projectId: b.sourceId, section: b.section, context: b.context }));
+  }
+
+  /**
+   * Previews for project ids in one pass over the index: one query for the
+   * bodies (the indexed notes keep Material/Questions/Checklist), then each
+   * material target is resolved once and its summary fetched once.
+   */
+  projectPreviews(ids: string[], opts: { limit?: number } = {}): Map<string, ProjectPreview> {
+    const out = new Map<string, ProjectPreview>();
+    if (!ids.length) return out;
+    const rows = this.db
+      .prepare(`SELECT id, notes FROM items WHERE type = 'project' AND id IN (${ids.map(() => '?').join(',')})`)
+      .all(...ids) as Row[];
+    const byTarget = new Map<string, ItemSummary | undefined>();
+    const resolveItem = (target: string) => {
+      const key = linkKey(target);
+      if (!byTarget.has(key)) {
+        const id = this.resolve(target);
+        byTarget.set(key, id ? this.getSummary(id) : undefined);
+      }
+      return byTarget.get(key);
+    };
+    for (const r of rows) out.set(r.id, projectPreview(r.notes ?? '', resolveItem, opts));
+    return out;
   }
 
   // ---------------------------------------------------------------- search

@@ -1,6 +1,7 @@
 // Project body model: `## Material` with `###` sections of `- [[slug]]: context` lines,
 // plus Notes / Questions / Checklist sections. Pure module, shared by server and web.
 import { getSection, setSection, splitSections } from './format.ts';
+import type { ItemSummary, ItemType } from './types.ts';
 
 export interface MaterialEntry {
   kind: 'item';
@@ -252,4 +253,108 @@ export function moveEntry(sections: MaterialSection[], target: string, toSection
 /** True when the body has a Material section at all (used to decide where to insert). */
 export function hasMaterial(body: string): boolean {
   return splitSections(body).sections.some((s) => s.heading.toLowerCase() === 'material');
+}
+
+// ---------------------------------------------------------------------------
+// Project previews: a small digest of a project body for list views (Projects
+// folder cards, Home "Continue" cards). Pure; the caller supplies a resolver
+// from a material target to the item it points at.
+
+export interface ProjectProgress {
+  done: number;
+  total: number;
+}
+
+export interface ProjectNextStep {
+  kind: 'question' | 'checklist';
+  text: string;
+}
+
+/** A material entry with the section it sits in. */
+export interface MaterialRef extends MaterialEntry {
+  section: string;
+}
+
+export interface ProjectDigest {
+  entries: MaterialRef[];
+  checklist: ProjectProgress;
+  nextStep: ProjectNextStep | null;
+}
+
+export interface ProjectPreviewEntry {
+  id: string;
+  slug: string;
+  title: string;
+  type: ItemType;
+  section: string;
+  /** Why it matters to this project (the entry's context), else the item's saved why. */
+  why?: string;
+  excerpt?: string;
+  /** Thumbnail source (library-relative path or remote URL) for `/thumbs?src=`. */
+  cover?: string;
+}
+
+export interface ProjectPreview {
+  entries: ProjectPreviewEntry[];
+  /** Every material entry, including ones whose target is missing. */
+  itemCount: number;
+  checklist: ProjectProgress;
+  nextStep: ProjectNextStep | null;
+}
+
+/** Material entries in document order, flattened across `###` sections. */
+export function materialRefs(sections: MaterialSection[]): MaterialRef[] {
+  return sections.flatMap((s) => s.lines.filter((l): l is MaterialEntry => l.kind === 'item').map((l) => ({ ...l, section: s.name })));
+}
+
+export function checklistProgress(items: ChecklistItem[]): ProjectProgress {
+  return { done: items.filter((i) => i.done).length, total: items.length };
+}
+
+/** First open question, else the first unchecked checklist item, else null. */
+export function nextStep(model: Pick<ProjectModel, 'questions' | 'checklist'>): ProjectNextStep | null {
+  const q = model.questions.find((x) => x.trim());
+  if (q) return { kind: 'question', text: q.trim() };
+  const c = model.checklist.find((x) => !x.done && x.text.trim());
+  if (c) return { kind: 'checklist', text: c.text.trim() };
+  return null;
+}
+
+export function projectDigest(body: string): ProjectDigest {
+  const model = parseProject(body.replace(/\r\n?/g, '\n'));
+  return { entries: materialRefs(model.material), checklist: checklistProgress(model.checklist), nextStep: nextStep(model) };
+}
+
+/** The image to show for an item in a preview: its cover, else an image or PDF attachment. */
+export function itemThumb(item: Pick<ItemSummary, 'type' | 'cover' | 'attachment'>): string | undefined {
+  return item.cover ?? (item.type === 'image' || item.type === 'pdf' ? item.attachment : undefined);
+}
+
+/**
+ * Build a project's preview from its body. `resolve` maps a material target to
+ * the item it links to (undefined when missing). The first `limit` resolvable
+ * entries become preview sheets; missing targets still count in `itemCount`.
+ */
+export function projectPreview(body: string, resolve: (target: string) => ItemSummary | undefined, opts: { limit?: number } = {}): ProjectPreview {
+  const limit = opts.limit ?? 2;
+  const digest = projectDigest(body);
+  const entries: ProjectPreviewEntry[] = [];
+  const seen = new Set<string>();
+  for (const e of digest.entries) {
+    if (entries.length >= limit) break;
+    const item = resolve(e.target);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    entries.push({
+      id: item.id,
+      slug: item.slug,
+      title: item.title,
+      type: item.type,
+      section: e.section,
+      why: e.context ?? item.why,
+      excerpt: item.excerpt,
+      cover: itemThumb(item),
+    });
+  }
+  return { entries, itemCount: digest.entries.length, checklist: digest.checklist, nextStep: digest.nextStep };
 }
