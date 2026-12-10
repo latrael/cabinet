@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouter, useRouterState } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog, DropdownMenu, Popover } from 'radix-ui';
-import { Archive, Check, Clock, ExternalLink, FileCode, FolderPlus, History, Inbox, Loader2, MoreHorizontal, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
-import { getSection, setSection, splitSections } from '@cabinet/core/format';
-import { linkKey } from '@cabinet/core/links';
-import { api, fileUrl, type Item, type ItemDetail, type ItemSummary } from '../lib/api.ts';
-import { renderMarkdown } from '../lib/markdown.ts';
-import { host, longDate, relTime, tabPosition, TYPE_LABEL } from '../lib/meta.ts';
+import { Archive, Check, Clock, FileCode, FolderPlus, History, Inbox, Loader2, MoreHorizontal, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { getSection, setSection } from '@cabinet/core/format';
+import { api, type Item, type ItemSummary } from '../lib/api.ts';
+import { relTime, tabPosition, TYPE_LABEL } from '../lib/meta.ts';
 import { getUi, toast } from '../lib/store.ts';
 import { useItem } from '../lib/useItem.ts';
 import { Editor } from '../editor/Editor.tsx';
@@ -15,59 +13,9 @@ import { ConnectionsPanel } from '../components/ConnectionsPanel.tsx';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { TagInput } from '../components/TagInput.tsx';
 import { AddToPicker } from '../components/AddToPicker.tsx';
+import { AttachmentMedia, composeBody, contentHeading, ItemSourceLine, Markdown, splitBody, VideoPlayer, videoIds } from '../components/ItemContent.tsx';
 import { ProjectView } from './ProjectView.tsx';
 import { CollectionView } from './Collections.tsx';
-
-// ------------------------------------------------------------------ body helpers
-
-const CONTENT_SECTIONS = new Set(['content', 'timestamps']);
-
-export function splitBody(body: string, type: string): { notes: string; rest: string } {
-  if (type === 'note' || type === 'memory') return { notes: body.replace(/\s+$/, ''), rest: '' };
-  const { sections, preambleEnd } = splitSections(body);
-  let notes = body.slice(0, preambleEnd);
-  let rest = '';
-  for (const s of sections) {
-    const chunk = body.slice(s.start, s.end);
-    if (CONTENT_SECTIONS.has(s.heading.toLowerCase())) rest += chunk.replace(/\s+$/, '') + '\n\n';
-    else notes += chunk;
-  }
-  return { notes: notes.replace(/\s+$/, ''), rest: rest.trim() };
-}
-
-export function composeBody(notes: string, rest: string): string {
-  return [notes.trim(), rest.trim()].filter(Boolean).join('\n\n') + '\n';
-}
-
-function useResolver(detail: ItemDetail | undefined) {
-  return useMemo(() => {
-    const map = new Map<string, ItemSummary>();
-    for (const o of detail?.outgoing ?? []) if (o.item) map.set(linkKey(o.target), o.item);
-    return (target: string) => {
-      const i = map.get(linkKey(target));
-      return i ? { id: i.id, title: i.title } : null;
-    };
-  }, [detail]);
-}
-
-/** Handle clicks on rendered wikilinks with the router. */
-function useLinkClicks(onUnresolved?: (target: string) => void) {
-  const navigate = useNavigate();
-  return (e: React.MouseEvent) => {
-    const a = (e.target as HTMLElement).closest('a.wikilink') as HTMLAnchorElement | null;
-    if (!a) return;
-    e.preventDefault();
-    if (a.dataset.id) navigate({ to: '/item/$id', params: { id: a.dataset.id } });
-    else if (a.dataset.target) onUnresolved?.(a.dataset.target);
-  };
-}
-
-export function Markdown({ md, detail, className }: { md: string; detail?: ItemDetail; className?: string }) {
-  const resolve = useResolver(detail);
-  const onClick = useLinkClicks();
-  const html = useMemo(() => renderMarkdown(md, resolve), [md, resolve]);
-  return <div className={`prose-cabinet ${className ?? ''}`} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />;
-}
 
 // ------------------------------------------------------------------ page
 
@@ -256,22 +204,11 @@ function TitleInput({ it, className }: { it: It; className?: string }) {
 
 // ------------------------------------------------------------------ media
 
-const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([\w-]{6,})/;
-const VIMEO = /vimeo\.com\/(\d+)/;
-
 function VideoBlock({ item, it }: { item: Item; it: It }) {
   const url = (item.frontmatter.source as any)?.url as string | undefined;
-  const yt = url ? YT.exec(url)?.[1] : undefined;
-  const vm = url ? VIMEO.exec(url)?.[1] : undefined;
-  const [start, setStart] = useState<number | undefined>(undefined);
+  const { yt, vm } = videoIds(url);
   const [t, setT] = useState('');
   const [note, setNote] = useState('');
-  const stamps = (getSection(item.body, 'Timestamps') ?? '')
-    .split('\n')
-    .map((l) => /^\s*-\s*\[([\d:]+)\]\(([^)]+)\)\s*(.*)$/.exec(l))
-    .filter((m): m is RegExpExecArray => !!m)
-    .map((m) => ({ label: m[1], url: m[2], note: m[3], sec: m[1].split(':').reduce((a, b) => a * 60 + Number(b), 0) }));
-  const src = yt ? `https://www.youtube-nocookie.com/embed/${yt}?rel=0${start !== undefined ? `&start=${start}&autoplay=1` : ''}` : vm ? `https://player.vimeo.com/video/${vm}${start !== undefined ? `#t=${start}s` : ''}` : null;
   const add = async () => {
     const parts = t.trim().split(':').map(Number);
     if (!parts.length || parts.some(Number.isNaN)) return;
@@ -291,42 +228,21 @@ function VideoBlock({ item, it }: { item: Item; it: It }) {
     setNote('');
   };
   return (
-    <div>
-      {src ? (
-        <div className="aspect-video w-full overflow-hidden bg-ink shadow-[var(--shadow-card)]">
-          <iframe key={src} src={src} title={item.title} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" />
-        </div>
-      ) : null}
-      <div className="mt-4">
-        <h2 className="mb-2 font-sans text-[13px] font-semibold text-ink-soft">Timestamps</h2>
-        <ul className="flex flex-col" data-testid="timestamps">
-          {stamps.map((s, i) => (
-            <li key={i} className="flex gap-3 border-b border-rule py-1.5 text-[14.5px]">
-              <button className="w-14 shrink-0 text-left font-semibold text-lamp tabular-nums hover:underline" onClick={() => setStart(s.sec)}>
-                {s.label}
-              </button>
-              <span className="font-serif">{s.note}</span>
-              <a href={s.url} target="_blank" rel="noreferrer" className="ml-auto text-faded hover:text-lamp" aria-label="Open at this time">
-                <ExternalLink size={13} />
-              </a>
-            </li>
-          ))}
-        </ul>
-        <form
-          className="mt-2 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void add();
-          }}
-        >
-          <input className="field !w-24 text-[13.5px] tabular-nums" placeholder="04:12" value={t} onChange={(e) => setT(e.target.value)} aria-label="Time" />
-          <input className="field text-[13.5px]" placeholder="What happens here" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Timestamp note" />
-          <button className="btn" disabled={!t.trim()}>
-            <Clock size={13} /> Add
-          </button>
-        </form>
-      </div>
-    </div>
+    <VideoPlayer item={item}>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void add();
+        }}
+      >
+        <input className="field !w-24 text-[13.5px] tabular-nums" placeholder="04:12" value={t} onChange={(e) => setT(e.target.value)} aria-label="Time" />
+        <input className="field text-[13.5px]" placeholder="What happens here" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Timestamp note" />
+        <button className="btn" disabled={!t.trim()}>
+          <Clock size={13} /> Add
+        </button>
+      </form>
+    </VideoPlayer>
   );
 }
 
@@ -465,22 +381,7 @@ function ItemView({ it }: { it: It }) {
         </div>
 
         <TitleInput it={it} />
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-faded">
-          {src.url && (
-            <a href={src.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-lamp hover:underline" data-testid="source-link">
-              {src.site ?? host(src.url)} <ExternalLink size={11} />
-            </a>
-          )}
-          {src.author && <span>{src.author}</span>}
-          {src.published && <span>published {longDate(src.published)}</span>}
-          <span>saved {longDate(item.created)}</span>
-          {fm.captured_via && fm.captured_via !== 'web' && <span>via {fm.captured_via}</span>}
-          {fm.extraction === 'pending' && (
-            <span className="inline-flex items-center gap-1 text-brass">
-              <Loader2 size={12} className="animate-spin" /> reading the page
-            </span>
-          )}
-        </div>
+        <ItemSourceLine item={item} className="mt-2" />
 
         {!isNoteLike && (
           <div className="mt-5">
@@ -514,17 +415,7 @@ function ItemView({ it }: { it: It }) {
         {/* Media */}
         <div className="mt-6">
           {item.type === 'video' && <VideoBlock item={item} it={it} />}
-          {item.type === 'image' && fm.attachment && (
-            <a href={fileUrl(fm.attachment)} target="_blank" rel="noreferrer">
-              <img src={fileUrl(fm.attachment)} alt={item.title} className="max-h-[70vh] shadow-[var(--shadow-lift)]" />
-            </a>
-          )}
-          {item.type === 'pdf' && fm.attachment && (
-            <div className="overflow-hidden border border-rule bg-card shadow-[var(--shadow-card)]">
-              <iframe src={fileUrl(fm.attachment)} title={item.title} className="h-[72vh] w-full" data-testid="pdf-viewer" />
-            </div>
-          )}
-          {item.type === 'audio' && fm.attachment && <audio controls src={fileUrl(fm.attachment)} className="w-full" />}
+          {item.type !== 'video' && <AttachmentMedia item={item} />}
         </div>
 
         {/* Notes */}
@@ -555,7 +446,7 @@ function ItemView({ it }: { it: It }) {
         {/* Extracted content */}
         {item.type === 'quote' && !content ? null : content && item.type !== 'video' ? (
           <section className="mt-10 border-t border-rule pt-6" data-testid="reader">
-            <h2 className="mb-3 font-sans text-[13px] font-semibold text-ink-soft">{item.type === 'pdf' ? 'Text from the PDF' : item.type === 'audio' ? 'Transcript' : 'Saved content'}</h2>
+            <h2 className="mb-3 font-sans text-[13px] font-semibold text-ink-soft">{contentHeading(item.type)}</h2>
             <Markdown md={content} detail={detail} />
           </section>
         ) : null}

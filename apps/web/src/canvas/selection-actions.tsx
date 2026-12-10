@@ -1,7 +1,7 @@
 // The selection bar's buttons, in order. Each card or arrow feature adds its action here:
 
 import type { ReactNode } from 'react';
-import { ExternalLink, Palette, Spline, Trash2, type LucideIcon } from 'lucide-react';
+import { BookOpen, ExternalLink, Palette, Spline, Trash2, type LucideIcon } from 'lucide-react';
 import type { CanvasFileRef, CanvasNode } from '@cabinet/core/canvas';
 import { ColorPicker } from './ColorPicker.tsx';
 import { canvasColorName } from './colors.ts';
@@ -21,6 +21,8 @@ export interface SelectionContext {
   announce?: (message: string) => void;
   /** Start an arrow from this card: click (or choose with the arrow keys) a target to finish. */
   connect?: (node: CanvasNode) => void;
+  /** Open this library card's item in the reader panel beside the canvas (#43). */
+  read?: (node: CanvasNode) => void;
 }
 
 export interface SelectionAction {
@@ -52,6 +54,13 @@ export const SELECTION_ACTIONS: SelectionAction[] = [
     icon: ExternalLink,
     when: (ctx) => single(ctx) && !!openTarget(ctx.nodes[0], ctx.itemFor(ctx.nodes[0])),
     run: (ctx) => ctx.open(ctx.nodes[0]),
+  },
+  {
+    id: 'read',
+    label: 'Read',
+    icon: BookOpen,
+    when: (ctx) => single(ctx) && !!ctx.read && openTarget(ctx.nodes[0], ctx.itemFor(ctx.nodes[0]))?.kind === 'item',
+    run: (ctx) => ctx.read?.(ctx.nodes[0]),
   },
   {
     id: 'connect',

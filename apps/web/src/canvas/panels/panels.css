@@ -1,0 +1,449 @@
+/* The canvas side panels (#43 reader, #44 Ask): columns beside the canvas area, which shrinks
+   to make room. Full-screen sheets below 900px, like the library drawer's sheet. */
+
+.cv-shell {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-paper);
+}
+.cv-shell > .cv-root {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cv-panel {
+  position: relative;
+  z-index: 25;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+.cv-panel[hidden] {
+  display: none;
+}
+.cv-panel[data-side='left'] {
+  order: -1;
+  border-right: 1px solid var(--color-rule);
+}
+.cv-panel[data-side='right'] {
+  order: 1;
+  border-left: 1px solid var(--color-rule);
+}
+
+/* The resize edge faces the canvas. */
+.cv-panel-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.cv-panel[data-side='left'] .cv-panel-resize {
+  right: -5px;
+}
+.cv-panel[data-side='right'] .cv-panel-resize {
+  left: -5px;
+}
+.cv-panel-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background var(--motion-fast) ease-out;
+}
+.cv-panel-resize:hover::after,
+.cv-panel[data-dragging] .cv-panel-resize::after {
+  width: 2px;
+  left: 3.5px;
+  background: var(--color-lamp);
+}
+.cv-panel-resize:focus-visible::after {
+  width: 3px;
+  left: 3px;
+  background: var(--color-lamp);
+}
+.cv-shell:has(.cv-panel[data-dragging]) {
+  cursor: col-resize;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---- header */
+.cv-panel-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.cv-panel-icon {
+  flex: none;
+  color: var(--color-ink-soft);
+}
+.cv-panel-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cv-panel-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--color-ink-soft);
+}
+.cv-panel-btn:hover:not(:disabled) {
+  background: var(--color-paper-deep);
+  color: var(--color-ink);
+}
+.cv-panel-btn:disabled {
+  opacity: 0.4;
+}
+.cv-panel-btn:focus-visible,
+.cv-ask-scope-btn:focus-visible,
+.cv-ask-source:focus-visible,
+.cv-ask-add:focus-visible,
+.cv-ask-send:focus-visible {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 1px;
+}
+html.cabinet-mac .cv-panel-head {
+  padding-top: 30px;
+}
+
+.cv-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+.cv-panel-note {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--color-faded);
+}
+
+/* ---- reader */
+.cv-reader-body {
+  padding: 22px 28px 48px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.cv-reader-body:focus-visible {
+  box-shadow: inset 0 2px 0 var(--color-lamp);
+}
+.cv-reader-body .prose-cabinet {
+  max-width: none;
+}
+.cv-reader-body img {
+  max-width: 100%;
+}
+
+/* ---- Ask */
+.cv-ask-scope {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin: 10px 16px 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--color-paper-deep);
+}
+.cv-ask-scope-btn {
+  flex: 1;
+  height: 30px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+}
+.cv-ask-scope-btn[aria-checked='true'] {
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-card);
+}
+
+.cv-ask-log {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 18px 24px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.cv-ask-empty,
+.cv-ask-callout {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-faded);
+}
+.cv-ask-empty-title {
+  margin-bottom: 4px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+.cv-ask-callout {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+}
+.cv-ask-link {
+  justify-self: start;
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--color-lamp);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cv-ask-question {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 9px 13px;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--color-ink);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--color-on-ink);
+  white-space: pre-wrap;
+}
+.cv-ask-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.cv-ask-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  color: var(--color-faded);
+}
+.cv-ask-tools li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cv-ask-text {
+  max-width: none;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.cv-ask-text a.wikilink[data-on-canvas] {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--color-lamp-wash);
+  text-decoration: none;
+}
+.cv-ask-error {
+  font-size: 13.5px;
+  color: var(--color-alert);
+}
+.cv-ask-sources {
+  width: 100%;
+}
+.cv-ask-sources-head {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-faded);
+}
+.cv-ask-sources ul {
+  display: grid;
+  gap: 2px;
+}
+.cv-ask-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  text-align: left;
+  color: var(--color-ink);
+}
+.cv-ask-source svg {
+  flex: none;
+  color: var(--color-lamp);
+}
+.cv-ask-source:not([data-on-canvas]) svg {
+  color: var(--color-faded);
+}
+.cv-ask-source:hover {
+  background: var(--color-paper-deep);
+}
+.cv-ask-source-note {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-faded);
+}
+.cv-ask-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+}
+.cv-ask-add:hover {
+  background: var(--color-paper-deep);
+  color: var(--color-ink);
+}
+
+.cv-ask-form {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 14px 14px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 12px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.cv-ask-form:focus-within {
+  border-color: var(--color-ink);
+}
+.cv-ask-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.4;
+  color: var(--color-ink);
+  resize: none;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.cv-ask-input::placeholder {
+  color: var(--color-faded);
+}
+.cv-ask-send {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.cv-ask-send:disabled {
+  opacity: 0.35;
+}
+
+/* ---- a narrow canvas area beside the panels: the controls take their phone places */
+@media (min-width: 900px) {
+  .cv-shell[data-compact] .cv-top-left {
+    max-width: calc(100% - 32px);
+  }
+  .cv-shell[data-compact] .cv-toolbar {
+    top: auto;
+    bottom: 72px;
+  }
+  .cv-shell[data-compact] .cv-toolbar .cv-divider,
+  .cv-shell[data-compact] .cv-tool[data-wide] {
+    display: none;
+  }
+  .cv-shell[data-compact] .cv-library-btn {
+    top: auto;
+    bottom: 16px;
+  }
+  /* Icons only; the words stay as each button's name. */
+  .cv-shell[data-compact] .cv-bar-btn {
+    gap: 0;
+    padding: 0 9px;
+    font-size: 0;
+  }
+  .cv-shell[data-compact] .cv-zoom-fit,
+  .cv-shell[data-compact] .cv-zoom-fit-divider,
+  .cv-shell[data-compact] .cv-zoom-chevron {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ phone: full-screen sheets */
+@media (max-width: 899px) {
+  .cv-panel {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    width: auto !important;
+    border: 0 !important;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .cv-panel-resize {
+    display: none;
+  }
+  .cv-panel-head {
+    min-height: 60px;
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+  .cv-panel-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .cv-reader-body {
+    padding: 18px 18px 40px;
+  }
+  .cv-ask-input {
+    font-size: 16px; /* no zoom on focus in iOS Safari */
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cv-panel:not([hidden]) {
+      animation: cv-sheet-in var(--motion-fast) ease-out;
+    }
+  }
+}
+@keyframes cv-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}

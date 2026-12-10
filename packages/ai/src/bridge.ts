@@ -36,6 +36,24 @@ export interface RelatedHit {
 
 const RRF_K = 60;
 
+/** Ask narrowed to some items, e.g. the cards on a canvas (#44). */
+export interface ChatScopeInput {
+  ids?: unknown;
+  label?: unknown;
+  notes?: unknown;
+}
+
+interface ChatScope {
+  ids: Set<string>;
+  items: ItemSummary[];
+  label: string;
+  notes: string[];
+}
+
+/** Most scoped items listed in the prompt, and most text from the canvas's own cards. */
+const SCOPE_LIST_MAX = 40;
+const SCOPE_NOTES_MAX = 4000;
+
 function stripThink(s: string): string {
   return s.replace(/<think>[\s\S]*?<\/think>\s*/g, '').replace(/^<think>[\s\S]*$/, '');
 }
@@ -505,24 +523,51 @@ ${part
 
   // ------------------------------------------------------------------ chat
 
-  private chatTools(seen: Map<string, { id: string; title: string; type: string }>) {
+  /** Resolve a client's scope to library items; null for the whole library. */
+  private chatScope(input: ChatScopeInput | undefined): ChatScope | null {
+    if (!input || !Array.isArray(input.ids)) return null;
+    const items = [...new Set(input.ids.filter((x): x is string => typeof x === 'string'))]
+      .map((id) => this.lib.index.getSummary(id))
+      .filter((x): x is ItemSummary => !!x);
+    const notes: string[] = [];
+    let room = SCOPE_NOTES_MAX;
+    for (const n of Array.isArray(input.notes) ? input.notes : []) {
+      if (typeof n !== 'string' || !n.trim() || room <= 0) continue;
+      const text = n.trim().slice(0, room);
+      notes.push(text);
+      room -= text.length;
+    }
+    const label = typeof input.label === 'string' && input.label.trim() ? input.label.trim().slice(0, 120) : 'this canvas';
+    return { ids: new Set(items.map((i) => i.id)), items, label, notes };
+  }
+
+  /** Search, keeping only hits inside the scope when there is one. */
+  private async scopedSearch(query: string, opts: { type?: string; limit: number }, scope: ChatScope | null): Promise<SearchHit[]> {
+    if (!scope) return (await this.search(query, opts)).hits;
+    const { hits } = await this.search(query, { type: opts.type, limit: 60 });
+    return hits.filter((h) => scope.ids.has(h.item.id)).slice(0, opts.limit);
+  }
+
+  private chatTools(seen: Map<string, { id: string; title: string; type: string }>, scope: ChatScope | null = null) {
     const lib = this.lib;
     const note = (i: ItemSummary) => {
       seen.set(i.slug, { id: i.id, title: i.title, type: i.type });
       return i;
     };
-    return {
+    const all = {
       search: tool({
-        description: 'Search the library by words and meaning. Returns matching items with a snippet and where it matched.',
+        description: scope
+          ? `Search the items on ${scope.label} by words and meaning. Only items on it are returned.`
+          : 'Search the library by words and meaning. Returns matching items with a snippet and where it matched.',
         inputSchema: z.object({
           query: z.string().describe('A few keywords or a short phrase'),
           type: z.string().optional().describe('Only when the owner asks for one kind of item (note, article, video, pdf, project…). Usually omit.'),
         }),
         execute: async ({ query, type }) => {
-          let { hits } = await this.search(query, { type: type || undefined, limit: 8 });
+          let hits = await this.scopedSearch(query, { type: type || undefined, limit: 8 }, scope);
           if (type && hits.length < 4) {
             // A type filter is advisory: widen the search when it finds little.
-            const more = (await this.search(query, { limit: 8 })).hits.filter((h) => !hits.some((x) => x.item.id === h.item.id));
+            const more = (await this.scopedSearch(query, { limit: 8 }, scope)).filter((h) => !hits.some((x) => x.item.id === h.item.id));
             hits = [...hits, ...more].slice(0, 8);
           }
           return hits.map((h) => ({
@@ -542,6 +587,7 @@ ${part
         execute: async ({ ref }) => {
           const item = lib.find(ref.replace(/^\[\[|\]\]$/g, ''));
           if (!item) return { error: `No item called ${ref}` };
+          if (scope && !scope.ids.has(item.id)) return { error: `${ref} is not on ${scope.label}. Answer from the items on it.` };
           note(lib.index.getSummary(item.id)!);
           const { notes, content } = splitNotesAndContent(item.body);
           const backlinks = lib.index.backlinks(item.id).map((b) => lib.index.getSummary(b.sourceId)).filter((x): x is ItemSummary => !!x).map((x) => note(x).slug);
@@ -572,10 +618,13 @@ ${part
         execute: async ({ limit }) => lib.index.list({ limit: limit ?? 10, sort: 'created', excludeTypes: ['collection'] }).items.map((i) => ({ slug: note(i).slug, title: i.title, type: i.type, created: i.created, why: i.why })),
       }),
     };
+    // Narrowed to a canvas: no tools that reach the rest of the library.
+    if (scope) return { search: all.search, get_item: all.get_item };
+    return all;
   }
 
   /** Tool-using chat over the library. Streams NDJSON events. */
-  async chat(input: { messages: Array<{ role: 'user' | 'assistant'; content: string }>; chatId?: string }): Promise<Response> {
+  async chat(input: { messages: Array<{ role: 'user' | 'assistant'; content: string }>; chatId?: string; scope?: ChatScopeInput }): Promise<Response> {
     const status = await this.providers.status();
     const model = this.providers.chatModel();
     const enc = new TextEncoder();
@@ -590,21 +639,33 @@ ${part
     const today = new Date().toISOString().slice(0, 10);
     // Retrieve up front so even small local models start from the right material.
     const question = [...input.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-    const pre = question ? (await this.search(question, { limit: 6 })).hits : [];
+    const scope = this.chatScope(input.scope);
+    const pre = question ? await this.scopedSearch(question, { limit: 6 }, scope) : [];
     for (const h of pre) seen.set(h.item.slug, { id: h.item.id, title: h.item.title, type: h.item.type });
-    const context = pre.length
-      ? `\n\nPossibly relevant items found for the latest question (read them with get_item for detail):\n${pre
-          .map((h) => `- [[${h.item.slug}]] ${h.item.title} (${h.item.type})${h.item.why ? ` — why saved: ${h.item.why}` : ''}${h.item.excerpt ? `\n  ${h.item.excerpt.slice(0, 280)}` : ''}`)
-          .join('\n')}`
-      : '';
+    const line = (i: ItemSummary) => `- [[${i.slug}]] ${i.title} (${i.type})${i.why ? ` — why saved: ${i.why}` : ''}${i.excerpt ? `\n  ${i.excerpt.slice(0, 280)}` : ''}`;
+    let context = pre.length ? `\n\nPossibly relevant items found for the latest question (read them with get_item for detail):\n${pre.map((h) => line(h.item)).join('\n')}` : '';
+    let task = `Answer from the library. First search broadly (try two or three phrasings, without a type filter), then read the two to four most relevant items with get_item, and only then answer.
+Cite every item you use as [[slug]] (the slug from the tools), inline where it supports the point.
+If the library doesn't contain the answer, say so plainly and suggest what to save.`;
+    if (scope) {
+      // The canvas narrows the context: its items are listed up front and the tools only reach them.
+      for (const i of scope.items) seen.set(i.slug, { id: i.id, title: i.title, type: i.type });
+      const listed = scope.items.slice(0, SCOPE_LIST_MAX);
+      const rest = scope.items.length - listed.length;
+      context =
+        `\n\nThe items on ${scope.label} (${scope.items.length}):\n${listed.map(line).join('\n') || '(none yet)'}${rest > 0 ? `\n…and ${rest} more; find them with search.` : ''}` +
+        (scope.notes.length ? `\n\nText written on ${scope.label} itself:\n${scope.notes.map((n) => `- ${n.replace(/\n+/g, ' ')}`).join('\n')}` : '') +
+        (pre.length ? `\n\nThe best matches on it for the latest question: ${pre.map((h) => `[[${h.item.slug}]]`).join(', ')}.` : '');
+      task = `The owner is asking from their canvas “${scope.label}”. Answer only from the items on it (listed below) and the text written on it. Read the most relevant items with get_item before answering.
+Cite every item you use as [[slug]] (the slug from the list or the tools), inline where it supports the point.
+If the canvas doesn't hold the answer, say so plainly and suggest asking the whole library instead.`;
+    }
     const result = streamText({
       model,
       instructions: `You are the assistant inside Cabinet, the owner's personal library of notes, saved sources and hobby projects. Today is ${today}.
-Answer from the library. First search broadly (try two or three phrasings, without a type filter), then read the two to four most relevant items with get_item, and only then answer.
-Cite every item you use as [[slug]] (the slug from the tools), inline where it supports the point.
-If the library doesn't contain the answer, say so plainly and suggest what to save. Keep answers concise and warm; use short paragraphs or lists.${context}${this.hint()}`,
+${task} Keep answers concise and warm; use short paragraphs or lists.${context}${this.hint()}`,
       messages,
-      tools: this.chatTools(seen),
+      tools: this.chatTools(seen, scope),
       stopWhen: isStepCount(6),
       maxRetries: 1,
     });

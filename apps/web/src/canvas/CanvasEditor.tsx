@@ -71,6 +71,40 @@ export interface CanvasEditorSlots {
   selectionActions?: SelectionAction[];
   /** Screen-space decorations around the single selected node, e.g. connection dots (#35). */
   selectionDecorations?: (node: CanvasNode) => ReactNode;
+  /** Side panels beside the canvas area, which shrinks to make room: the reader (#43) and Ask (#44). */
+  panels?: (props: PanelsProps) => ReactNode;
+}
+
+/** What the side panels may do on the canvas. */
+export interface PanelCommands {
+  /** Open a library card's item in the reader. */
+  read?: (nodeId: string) => void;
+}
+
+export interface PanelsProps {
+  /** The canvas area. The panels render it between them. */
+  children: ReactNode;
+  name: string;
+  store: CanvasStore;
+  items: Record<string, CanvasFileRef>;
+  itemFor: (node: CanvasNode) => CanvasFileRef | undefined;
+  /** Select a card and bring it into view. */
+  revealCard: (id: string) => void;
+  /** Give the keyboard back to a card without moving the camera. */
+  focusCard: (id: string) => void;
+  /** The middle of what is visible, in world coordinates. */
+  viewCentre: () => Point;
+  /** Open an item's full page; Back returns to this canvas and these cards. */
+  openItem: (itemId: string, nodeIds?: string[]) => void;
+  libraryOpen: boolean;
+  setLibraryOpen: (open: boolean) => void;
+  /** The canvas area's element (`.cv-root`), for keyboard scope. */
+  root: RefObject<HTMLDivElement | null>;
+  announce: (text: string) => void;
+  /** True while something modal is open on the canvas page. */
+  blocked: () => boolean;
+  /** Filled in by the panels: what the selection bar can ask of them. */
+  commands: { current: PanelCommands };
 }
 
 /** A library item as the canvas needs it; the optional fields fill in the card before the next save. */
@@ -145,6 +179,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
   const plane = useRef<HTMLDivElement>(null);
   const pointer = useRef<{ client: Point; inside: boolean }>({ client: [0, 0], inside: false });
   const instructions = useId();
+  const panelCommands = useRef<PanelCommands>({});
 
   const announce = useCallback((text: string) => {
     setMessage('');
@@ -580,6 +615,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     remove: removeSelected,
     announce,
     connect: (n) => arrows.startConnect(n.id),
+    read: slots.panels ? (n) => panelCommands.current.read?.(n.id) : undefined,
   };
 
   const cursor = spaceHeld || tool === 'pan' ? 'grab' : tool === 'select' ? undefined : 'crosshair';
@@ -588,7 +624,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
   const dotOpacity = camera.scale >= 0.3 ? 1 : Math.max(0, (camera.scale - 0.15) / 0.15);
   const dotRadius = Math.max(0.6, Math.min(1.1, 1.1 * Math.sqrt(camera.scale)));
 
-  return (
+  const canvasArea = (
     <NodeEventsContext.Provider value={nodeEvents}>
       <LinkTitlesContext.Provider value={linkTitles}>
         <div ref={root} className="cv-root" data-testid="canvas" data-tool={tool} data-gesture={moving ? 'move' : resize ? 'resize' : marquee ? 'marquee' : undefined}>
@@ -705,6 +741,29 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
       </LinkTitlesContext.Provider>
     </NodeEventsContext.Provider>
   );
+  if (!slots.panels) return canvasArea;
+  return slots.panels({
+    children: canvasArea,
+    name,
+    store,
+    items,
+    itemFor,
+    revealCard: (id) => {
+      const n = store.doc.nodes.find((x) => x.id === id);
+      if (!n) return;
+      store.select([id]);
+      revealNode(n);
+    },
+    focusCard: focusQuietly,
+    viewCentre: () => world(center()),
+    openItem,
+    libraryOpen,
+    setLibraryOpen,
+    root,
+    announce,
+    blocked: () => !!autosave.conflict,
+    commands: panelCommands,
+  });
 }
 
 /** A group's name tab sticks out above its frame: keep the selection bar clear of it so the tab can still be dragged. */
