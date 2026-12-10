@@ -259,3 +259,80 @@ describe('canvas watcher', () => {
     expect(events.slice(before).map((e) => `${e.origin}:${e.data.change}`)).toEqual(['app:updated', 'app:renamed', 'app:deleted']);
   });
 });
+
+describe('item → canvases index', () => {
+  const on = (lib: Library, path: string) => lib.canvases.forItem(path).map((c) => `${c.slug}:${c.name}:${c.nodeIds.join(',')}`);
+
+  test('is built on open from the canvas files', async () => {
+    const t = tempSample();
+    cleanups.push(t.cleanup);
+    writeFileSync(join(t.dir, 'canvases', 'broken.canvas'), '{ not json');
+    writeFileSync(
+      join(t.dir, 'canvases', 'Board from Obsidian.canvas'),
+      serializeCanvas({ nodes: [card('o1', 'notes/what-makes-a-room-calm.md'), card('o2', 'notes/what-makes-a-room-calm.md', 300)], edges: [] }),
+    );
+    const lib = await Library.open(t.dir, { git: false });
+    cleanups.push(() => lib.close());
+    const mainId = lib.canvases.get('main').doc.nodes.find((n) => n.type === 'file' && n.file === 'notes/what-makes-a-room-calm.md')!.id;
+    // sorted by name, every node for the path, the broken file left out
+    expect(on(lib, 'notes/what-makes-a-room-calm.md')).toEqual(['Board from Obsidian:Board from Obsidian:o1,o2', `main:Main:${mainId}`]);
+    expect(lib.canvases.forItem('notes/vinyl-care.md')).toEqual([]);
+    expect(lib.canvases.forItem('notes/what-makes-a-room-calm.md')[1]).toEqual({ slug: 'main', name: 'Main', path: 'canvases/main.canvas', nodeIds: [mainId] });
+  });
+
+  test('follows creates, saves, canvas renames, duplicates and deletes', async () => {
+    const lib = await openSample();
+    const a = lib.canvases.create('Listening room', 'you', { nodes: [card('n1', 'notes/vinyl-care.md')], edges: [] });
+    expect(on(lib, 'notes/vinyl-care.md')).toEqual(['listening-room:Listening room:n1']);
+
+    const saved = lib.canvases.save(a.slug, { nodes: [card('n2', 'sources/japanese-listening-rooms.md')], edges: [] }, { baseHash: a.hash }).canvas;
+    expect(on(lib, 'notes/vinyl-care.md')).toEqual([]);
+    expect(on(lib, 'sources/japanese-listening-rooms.md')).toEqual(['listening-room:Listening room:n2']);
+
+    lib.canvases.rename(saved.slug, 'Quiet rooms');
+    expect(on(lib, 'sources/japanese-listening-rooms.md')).toEqual(['quiet-rooms:Quiet rooms:n2']);
+    lib.canvases.rename('quiet-rooms', 'Quiet Rooms'); // same slug, new name
+    expect(on(lib, 'sources/japanese-listening-rooms.md')).toEqual(['quiet-rooms:Quiet Rooms:n2']);
+
+    lib.canvases.duplicate('quiet-rooms');
+    expect(on(lib, 'sources/japanese-listening-rooms.md')).toEqual(['quiet-rooms:Quiet Rooms:n2', 'quiet-rooms-copy:Quiet Rooms copy:n2']);
+
+    lib.canvases.delete('quiet-rooms');
+    lib.canvases.delete('quiet-rooms-copy');
+    expect(on(lib, 'sources/japanese-listening-rooms.md')).toEqual([]);
+  });
+
+  test('follows item renames; an item delete leaves its card, so the path stays indexed', async () => {
+    const lib = await openSample();
+    const rooms = lib.find('japanese-listening-rooms')!;
+    lib.canvases.create('A', 'you', { nodes: [card('n1', rooms.path)], edges: [] });
+    const renamed = lib.rename(rooms.id, 'Listening rooms of Japan');
+    expect(on(lib, rooms.path)).toEqual([]);
+    expect(on(lib, renamed.path)).toEqual(['a:A:n1']);
+
+    // The card stays on the canvas (shown as missing); an item saved again at that path is on it again.
+    lib.delete(renamed.id);
+    expect(on(lib, renamed.path)).toEqual(['a:A:n1']);
+  });
+
+  test('follows edits, creates and deletes made outside the app, through the watcher', async () => {
+    const lib = await openSample({ git: false, watch: true });
+    const c = lib.canvases.create('Watched', 'you', { nodes: [card('n1', 'notes/vinyl-care.md')], edges: [] });
+    const p = join(lib.root, c.path);
+    const doc = JSON.parse(readFileSync(p, 'utf8'));
+    doc.nodes.push(card('x', 'notes/what-makes-a-room-calm.md'));
+    writeFileSync(p, JSON.stringify(doc, null, '\t'));
+    await waitFor(() => lib.canvases.forItem('notes/what-makes-a-room-calm.md').length);
+    expect(on(lib, 'notes/what-makes-a-room-calm.md')).toEqual(['watched:Watched:x']);
+
+    writeFileSync(join(lib.root, 'canvases/elsewhere.canvas'), JSON.stringify({ nodes: [card('e1', 'notes/vinyl-care.md')], edges: [] }));
+    await waitFor(() => lib.canvases.forItem('notes/vinyl-care.md').length === 2);
+
+    writeFileSync(join(lib.root, 'canvases/elsewhere.canvas'), '{ broken');
+    await waitFor(() => lib.canvases.forItem('notes/vinyl-care.md').length === 1);
+
+    rmSync(p);
+    await waitFor(() => !lib.canvases.forItem('notes/vinyl-care.md').length);
+    expect(lib.canvases.forItem('notes/what-makes-a-room-calm.md')).toEqual([]);
+  });
+});

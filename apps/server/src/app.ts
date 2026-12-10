@@ -408,6 +408,17 @@ export function createApp(ctx: ServerContext) {
     }
   });
 
+  /** The canvases that show this item, from the canvas store's index (no canvas files are read). */
+  app.get('/api/items/:id/canvases', (c) => {
+    try {
+      const item = ctx.lib.find(c.req.param('id'));
+      if (!item) return c.json({ error: 'not_found' }, 404);
+      return c.json({ canvases: ctx.lib.canvases.forItem(item.path) });
+    } catch (e) {
+      return errorResponse(c, e);
+    }
+  });
+
   app.get('/api/items/:id/history', async (c) => {
     const path = ctx.lib.index.pathForId(c.req.param('id'));
     if (!path || !ctx.lib.git) return c.json({ commits: [] });

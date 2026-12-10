@@ -1,6 +1,6 @@
 import type { Item, ItemSummary, LinkKind, SearchHit } from '@cabinet/core/types';
 import type { ProjectPreview, ProjectPreviewEntry } from '@cabinet/core/project';
-import type { CanvasDetail, CanvasDocument, CanvasErrorCode, CanvasSummary } from '@cabinet/core/canvas';
+import type { CanvasDetail, CanvasDocument, CanvasErrorCode, CanvasSummary, ItemCanvasRef } from '@cabinet/core/canvas';
 
 export class ApiError extends Error {
   status: number;
@@ -132,6 +132,7 @@ export type {
   CanvasNode,
   CanvasPreview,
   CanvasSummary,
+  ItemCanvasRef,
 } from '@cabinet/core/canvas';
 
 /** `PUT /api/canvases/:slug` response: the saved canvas plus edges the server dropped (their nodes were gone). */
@@ -202,15 +203,27 @@ export function isCanvasConflict(e: unknown): e is ApiError & { data: CanvasConf
   return e instanceof ApiError && e.status === 409 && e.data?.error === 'conflict' && !!e.data?.current;
 }
 
+/** The canvases that show an item (`id` or slug), sorted by name, with the ids of its cards on each. */
+export async function itemCanvases(id: string): Promise<ItemCanvasRef[]> {
+  return (await api<{ canvases: ItemCanvasRef[] }>(`/api/items/${encodeURIComponent(id)}/canvases`)).canvases;
+}
+
 /**
- * Query keys. `canvasKeys.list` is refreshed by the global event stream. `canvasKeys.detail`
+ * Query keys. `canvasKeys.list` and `canvasKeys.forItem` are refreshed by the global event stream. `canvasKeys.detail`
  * is not (like `item-edit`), so an open canvas with unsaved changes is never replaced behind
  * its back: the canvas page listens with `onCanvasEvent` and decides itself.
  */
 export const canvasKeys = {
   list: ['canvases'] as const,
   detail: (slug: string) => ['canvas-edit', slug] as const,
+  /** "On canvases" on an item page. */
+  forItem: (id: string) => ['item-canvases', id] as const,
 };
+
+export const itemCanvasesQuery = (id: string) => ({
+  queryKey: canvasKeys.forItem(id),
+  queryFn: () => itemCanvases(id),
+});
 
 export const canvasesQuery = {
   queryKey: canvasKeys.list,

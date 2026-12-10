@@ -210,6 +210,16 @@ export interface CanvasSummary {
   preview: CanvasPreview;
 }
 
+/** A canvas that shows a library item, as served by `GET /api/items/:id/canvases`. */
+export interface ItemCanvasRef {
+  slug: string;
+  name: string;
+  /** Library-relative path of the canvas file. */
+  path: string;
+  /** Ids of the `file` nodes that point at the item, in node order. */
+  nodeIds: string[];
+}
+
 /** `data` of a `LibraryEvent` with `kind: 'canvas'`. */
 export interface CanvasEventData {
   change: 'created' | 'updated' | 'deleted' | 'renamed';
@@ -480,6 +490,18 @@ export function canvasFilePaths(doc: CanvasDocument): string[] {
   const seen = new Set<string>();
   for (const n of doc.nodes) if (isKnownCanvasNode(n) && n.type === 'file' && typeof n.file === 'string') seen.add(n.file);
   return [...seen];
+}
+
+/** Ids of the `file` nodes for each path the canvas shows, in node order. */
+export function canvasFileNodes(doc: CanvasDocument): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const n of doc.nodes) {
+    if (!isKnownCanvasNode(n) || n.type !== 'file' || typeof n.file !== 'string') continue;
+    const ids = out.get(n.file);
+    if (ids) ids.push(n.id);
+    else out.set(n.file, [n.id]);
+  }
+  return out;
 }
 
 /** Point every `file` node at `from` to `to`. Returns the number of nodes changed; mutates `doc`. */
