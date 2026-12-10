@@ -107,7 +107,8 @@ test('resize with the handles snaps and respects the minimum size; undo restores
   await dragBy(page, h.x + h.width / 2, h.y + h.height / 2, 50, 30);
   await expect.poll(() => [nodeIn('n-rooms')!.width, nodeIn('n-rooms')!.height]).toEqual([312, 176]);
   const w = (await page.locator('[data-handle="w"]').boundingBox())!;
-  await dragBy(page, w.x + w.width / 2, w.y + w.height / 2, 600, 0);
+  // The middle of the side is the connection dot (#35), so grab the strip above it.
+  await dragBy(page, w.x + w.width / 2, w.y + 16, 600, 0);
   await expect.poll(() => nodeIn('n-rooms')!.width).toBe(160);
   await page.keyboard.press('ControlOrMeta+z');
   await page.keyboard.press('ControlOrMeta+z');
@@ -119,7 +120,7 @@ test('select, shift-click, marquee, select all, nudge, keyboard resize, delete a
   await card(page, 'n-rooms').click();
   await expect(card(page, 'n-rooms')).toHaveAttribute('aria-pressed', 'true');
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Colour', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Connect', 'Colour', 'Remove']);
   await card(page, 'n-primer').click({ modifiers: ['Shift'] });
   await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(2);
   await expect(bar.getByRole('button')).toHaveText(['Colour', 'Remove']);

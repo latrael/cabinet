@@ -39,6 +39,19 @@ function isTyping(el: EventTarget | null) {
   return !!e && (e.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.tagName) || !!e.closest?.('[contenteditable="true"], .cm-editor'));
 }
 
+/**
+ * Should a key or clipboard event act on the canvas? Not while typing, while a dialog, menu or
+ * sheet is open, or when focus is outside the canvas. Shared with the arrow keys (useArrows).
+ */
+export function inCanvasScope(e: Event, root: HTMLElement | null, blocked: boolean): boolean {
+  if (blocked || isTyping(e.target)) return false;
+  const ui = getUi();
+  if (ui.palette || ui.capture || ui.canvasDialog) return false;
+  const t = e.target as Node | null;
+  if (t instanceof Element && t.closest('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper]')) return false;
+  return (t as unknown) === document || t === document.body || t === document.documentElement || !!(t && root?.contains(t));
+}
+
 export function useCanvasKeys(apiValue: KeysApi) {
   const api = useRef(apiValue);
   api.current = apiValue;
@@ -46,15 +59,7 @@ export function useCanvasKeys(apiValue: KeysApi) {
   const clipboard = useRef<{ fragment: CanvasFragment; text: string; pastes: number } | null>(null);
 
   useEffect(() => {
-    const inScope = (e: Event) => {
-      const a = api.current;
-      if (a.blocked() || isTyping(e.target)) return false;
-      const ui = getUi();
-      if (ui.palette || ui.capture || ui.canvasDialog) return false;
-      const t = e.target as Node | null;
-      if (t instanceof Element && t.closest('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper]')) return false;
-      return (t as unknown) === document || t === document.body || t === document.documentElement || !!(t && a.root.current?.contains(t));
-    };
+    const inScope = (e: Event) => inCanvasScope(e, api.current.root.current, api.current.blocked());
 
     const keydown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !inScope(e)) return;

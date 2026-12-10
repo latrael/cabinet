@@ -1,0 +1,182 @@
+/* Making and editing arrows (#35, mockups 01 and 05). Screen space, above the cards. */
+
+.cv-arrow-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cv-root[data-gesture] .cv-dot,
+.cv-root[data-gesture] .cv-end-handle {
+  display: none;
+}
+
+/* Connection dots: 13px, white with an accent outline, on the middle of each side. */
+.cv-dot,
+.cv-end-handle {
+  position: absolute;
+  z-index: 1;
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--color-lamp);
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+/* A slightly larger invisible target for the mouse; 24px on touch screens. */
+.cv-dot::after,
+.cv-end-handle::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+.cv-dot:hover,
+.cv-dot[data-active] {
+  background: var(--color-lamp);
+}
+.cv-end-handle {
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  background: var(--color-lamp);
+  border-color: var(--color-card);
+  box-shadow: 0 0 0 1.5px var(--color-lamp);
+  cursor: grab;
+}
+@media (pointer: coarse) {
+  .cv-dot::after,
+  .cv-end-handle::after {
+    inset: -6px;
+  }
+  .cv-dot::after {
+    inset: calc((24px - 13px) / -2);
+  }
+}
+
+/* The dashed accent line that follows the pointer, and the ring on the card it would join. */
+.cv-connect-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.cv-connect-line {
+  fill: none;
+  stroke: var(--color-lamp);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+}
+.cv-connect-end {
+  fill: var(--color-lamp);
+  stroke: var(--color-card);
+  stroke-width: 1.5;
+}
+.cv-connect-target {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--color-lamp);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-lamp) 22%, transparent);
+  pointer-events: none;
+}
+
+/* The arrow editor: label, suggestions, direction, colour, delete. */
+.cv-float.cv-arrow-editor {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  width: 340px;
+  max-width: calc(100% - 24px);
+  padding: 12px;
+  border-radius: 14px;
+  font-family: var(--font-sans);
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+.cv-arrow-label-input {
+  height: 38px;
+  padding: 0 12px;
+  border: 1.5px solid var(--color-lamp);
+  border-radius: 9px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.cv-arrow-label-input::placeholder {
+  color: var(--color-faded);
+}
+.cv-arrow-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cv-chip {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 999px;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cv-chip:hover {
+  border-color: var(--color-ink-soft);
+  color: var(--color-ink);
+}
+.cv-chip[aria-pressed='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.cv-arrow-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+.cv-arrow-directions {
+  display: flex;
+  gap: 2px;
+  margin-right: auto;
+}
+.cv-arrow-dir,
+.cv-arrow-delete {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+.cv-arrow-dir:hover,
+.cv-arrow-delete:hover {
+  background: var(--color-paper-deep);
+}
+.cv-arrow-dir[aria-checked='true'] {
+  background: var(--color-lamp-wash);
+  color: var(--color-lamp);
+}
+.cv-arrow-delete {
+  margin-left: 4px;
+  color: var(--color-alert);
+}
+.cv-chip:focus-visible,
+.cv-arrow-dir:focus-visible,
+.cv-arrow-delete:focus-visible {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 1px;
+}

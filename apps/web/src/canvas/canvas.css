@@ -507,9 +507,16 @@
   overflow: visible;
   pointer-events: none;
 }
+/* Ink at #3b3b39, 1.6px; selected: accent, 1.8px. A preset colour sets `color` inline. */
+.cv-edge {
+  color: var(--color-ink-soft);
+}
+.cv-edge[data-selected] {
+  color: var(--color-lamp);
+}
 .cv-edge-line {
   fill: none;
-  stroke: var(--color-ink-soft);
+  stroke: currentColor;
   stroke-width: 1.6;
 }
 .cv-edge-hit {
@@ -517,29 +524,34 @@
   stroke: transparent;
   stroke-width: 14;
   pointer-events: stroke;
+  cursor: pointer;
 }
 .cv-edge[data-selected] .cv-edge-line {
-  stroke: var(--color-lamp);
-  stroke-width: 2;
+  stroke-width: 1.8;
 }
 .cv-edge[data-moving] {
   transform: translate(var(--drag-dx), var(--drag-dy));
 }
 .cv-arrowhead {
-  fill: var(--color-ink-soft);
+  fill: currentColor;
 }
-.cv-arrowhead-selected {
-  fill: var(--color-lamp);
-}
+/* The label: a pill on the paper colour with a hairline border, never rotated. */
 .cv-edge-label rect {
-  fill: var(--color-card);
+  fill: var(--color-paper);
   stroke: var(--color-rule-strong);
+  stroke-width: 1;
+  pointer-events: all;
+  cursor: pointer;
 }
 .cv-edge-label text {
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  fill: var(--color-ink-soft);
+  fill: var(--color-ink);
+  pointer-events: none;
+}
+.cv-edge[data-colored] .cv-edge-label text {
+  fill: currentColor;
 }
 .cv-edge[data-selected] .cv-edge-label rect {
   stroke: var(--color-lamp);

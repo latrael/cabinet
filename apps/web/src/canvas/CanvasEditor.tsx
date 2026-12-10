@@ -10,6 +10,8 @@ import { onCapturePlaced, openCanvasDialog, provideCapturePlacement, toast } fro
 import { useBoardCamera } from '../lib/useBoardCamera.ts';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { useCanvasActions } from './actions.ts';
+import { ArrowEditorHost } from './ArrowEditor.tsx';
+import { ArrowOverlay } from './ArrowOverlay.tsx';
 import { useCanvasAutosave } from './autosave.ts';
 import { cards, createNode, editText, groupSelection, placeItem, removeSelection, renameGroup, type CreateKind } from './commands.ts';
 import { nodeBox, updateNodes } from './doc-ops.ts';
@@ -18,13 +20,14 @@ import { EmptyHint } from './EmptyHint.tsx';
 import { DOT_SPACING, grow, IMAGE_COVER_MAX, intersects, snap, VIRTUALIZE_ABOVE, type Box, type Point } from './geometry.ts';
 import { NameChip } from './NameChip.tsx';
 import { NodeEventsContext, NodeView, type NodeEvents } from './NodeView.tsx';
-import { isBackLayer, isEditable, openTarget } from './nodes/index.tsx';
+import { isBackLayer, isEditable, nodeRenderer, openTarget } from './nodes/index.tsx';
 import { SelectionBar } from './SelectionBar.tsx';
 import { SelectionOverlay } from './SelectionOverlay.tsx';
 import type { SelectionAction, SelectionContext } from './selection-actions.tsx';
 import { CanvasStore } from './store.ts';
 import { Toolbar, type Tool, type ToolId } from './Toolbar.tsx';
-import { Signal, useCanvas } from './useCanvas.ts';
+import { useArrows } from './useArrows.ts';
+import { Signal, useCanvas, useSignal } from './useCanvas.ts';
 import { useCanvasGestures } from './useCanvasGestures.ts';
 import { useCanvasKeys } from './useCanvasKeys.ts';
 import { ZoomControl } from './ZoomControl.tsx';
@@ -366,6 +369,24 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
         .catch(() => toast('Could not follow that link', { tone: 'error' }));
   };
 
+  // Arrows (#35): connection dots, Connect, the C key and the arrow editor.
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const arrows = useArrows({
+    store,
+    viewport,
+    root,
+    clientToWorld,
+    getNodes: () => nodesRef.current,
+    nodeName: (n) => nodeRenderer(n).label(n, itemFor(n)).replace(/^Open /, ''),
+    announce,
+    getTool: () => tool,
+    blocked: () => !!autosave.conflict,
+    // Open the new connected text card for typing once the pointer gesture is over.
+    editNode: (id) => requestAnimationFrame(() => setEditing(id)),
+  });
+  const hiddenEdge = useSignal(arrows.controller.hidden);
+
   const nodeEvents = useMemo<NodeEvents>(
     () => ({
       focus: (id) => {
@@ -524,6 +545,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     open: (n) => open(n.id),
     remove: removeSelected,
     announce,
+    connect: (n) => arrows.startConnect(n.id),
   };
 
   const cursor = spaceHeld || tool === 'pan' ? 'grab' : tool === 'select' ? undefined : 'crosshair';
@@ -558,7 +580,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
                 <NodeView key={n.id} node={n} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} />
               ))}
             </div>
-            <EdgeLayer edges={shownEdges} nodes={nodeById} selected={edgeSelection} moving={moving} drag={drag} />
+            <EdgeLayer edges={shownEdges} nodes={nodeById} selected={edgeSelection} moving={moving} drag={drag} hidden={hiddenEdge} />
             <div className="cv-layer cv-layer-front">
               {shownNodes
                 .filter((n) => !isBackLayer(n))
@@ -570,6 +592,17 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
           <SelectionOverlay handlesFor={single ? { id: single.id, box: toScreen(single) } : null} marquee={marquee ? toScreen(marquee) : null}>
             {single && slots.selectionDecorations?.(single)}
           </SelectionOverlay>
+          <ArrowOverlay
+            controller={arrows.controller}
+            camera={camera}
+            nodes={nodeById}
+            edges={doc.edges}
+            selection={selection}
+            edgeSelection={edgeSelection}
+            busy={!!moving || !!resize || !!marquee || spaceHeld || tool !== 'select'}
+            onDotDown={arrows.beginDotDrag}
+            onEndDown={arrows.beginEndDrag}
+          />
         </div>
 
         {doc.nodes.length === 0 && <EmptyHint />}
@@ -611,10 +644,21 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
         </button>
         <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} />
         {selectionBox && selectedNodes.length > 0 && <SelectionBar box={barBox(toScreen(selectionBox), selectionBox, selectedNodes)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
+        <ArrowEditorHost
+          controller={arrows.controller}
+          store={store}
+          edges={doc.edges}
+          nodes={nodeById}
+          camera={camera}
+          viewport={size}
+          onClose={() => arrows.closeEditor()}
+          announce={announce}
+        />
         {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, registerItems, clientToWorld, viewport, camera, setCamera, announce })}
 
         <p id={instructions} className="sr-only">
-          Arrow keys move the selected card. Enter opens it. On a text card or a group name, Enter edits it in place. Alt with an arrow key resizes it. Delete removes it from the canvas.
+          Arrow keys move the selected card. Enter opens it. On a text card or a group name, Enter edits it in place. Alt with an arrow key resizes it. Delete removes it from the canvas. C connects it to
+          another card with an arrow. Enter on a selected arrow edits its label.
           {` This canvas has ${plural(doc.nodes.length, 'card')} and ${plural(doc.edges.length, 'arrow')}.`}
         </p>
         <div className="sr-only" aria-live="polite" data-testid="canvas-announcer">
