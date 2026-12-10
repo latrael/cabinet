@@ -45,7 +45,7 @@ export type CanvasColor = string;
 
 interface CanvasNodeBase {
   id: string;
-  type: CanvasNodeType;
+  type: string;
   x: number;
   y: number;
   width: number;
@@ -83,7 +83,38 @@ export interface CanvasGroupNode extends CanvasNodeBase {
   backgroundStyle?: CanvasBackgroundStyle;
 }
 
-export type CanvasNode = CanvasTextNode | CanvasFileNode | CanvasLinkNode | CanvasGroupNode;
+/** The four node types JSON Canvas 1.0 defines. */
+export type CanvasKnownNode = CanvasTextNode | CanvasFileNode | CanvasLinkNode | CanvasGroupNode;
+
+/**
+ * A node whose `type` is not one JSON Canvas 1.0 defines (written by another tool or a newer
+ * spec). It is kept exactly as it was; the page shows it as a plain card. Only `id`, `x`, `y`,
+ * `width` and `height` are checked.
+ */
+export interface CanvasUnknownNode {
+  id: string;
+  type: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Everything else, untouched (including `color`, which is not checked here). */
+  [key: string]: unknown;
+}
+
+/**
+ * Any node. Because `CanvasUnknownNode.type` is a plain string, comparing `node.type` does not
+ * narrow the union: use `isKnownCanvasNode(node)` first, then switch on `node.type`.
+ */
+export type CanvasNode = CanvasKnownNode | CanvasUnknownNode;
+
+export function isKnownCanvasNode(node: CanvasNode): node is CanvasKnownNode {
+  return (CANVAS_NODE_TYPES as readonly string[]).includes(node.type);
+}
+
+export function isUnknownCanvasNode(node: CanvasNode): node is CanvasUnknownNode {
+  return !isKnownCanvasNode(node);
+}
 
 /** An arrow between two nodes. `toEnd` defaults to `arrow` and `fromEnd` to `none`. */
 export interface CanvasEdge {
@@ -163,7 +194,8 @@ export interface CanvasDetail extends CanvasMeta {
 export interface CanvasPreview {
   /** Bounding box of all nodes, or null for an empty canvas. */
   bounds: { x: number; y: number; width: number; height: number } | null;
-  nodes: Array<{ id: string; type: CanvasNodeType; x: number; y: number; width: number; height: number; color?: CanvasColor }>;
+  /** `type` may be one Cabinet does not know (see `CanvasUnknownNode`). */
+  nodes: Array<{ id: string; type: string; x: number; y: number; width: number; height: number; color?: CanvasColor }>;
   edges: Array<{ fromNode: string; toNode: string }>;
 }
 
@@ -313,11 +345,14 @@ export function validateCanvas(value: unknown): ValidateCanvasResult {
     if (typeof id !== 'string' || !id) issues.push(`${where} needs a non-empty string "id"`);
     else if (nodeIds.has(id)) issues.push(`Duplicate node id "${id}"`);
     else nodeIds.add(id);
-    if (!oneOf(CANVAS_NODE_TYPES, raw.type)) issues.push(`${label} has unknown type ${JSON.stringify(raw.type)} (expected text, file, link or group)`);
+    if (typeof raw.type !== 'string' || !raw.type) issues.push(`${label} needs a non-empty string "type"`);
     for (const k of ['x', 'y', 'width', 'height'] as const) {
       if (typeof raw[k] !== 'number' || !Number.isFinite(raw[k])) issues.push(`${label} needs a number "${k}"`);
     }
-    if (raw.color !== undefined && typeof raw.color !== 'string') issues.push(`${label} "color" must be a string`);
+    // Unknown node types (other tools, newer spec versions) are kept as they are; only the
+    // geometry above is checked so the page can draw them as plain cards.
+    const known = oneOf(CANVAS_NODE_TYPES, raw.type);
+    if (known && raw.color !== undefined && typeof raw.color !== 'string') issues.push(`${label} "color" must be a string`);
     switch (raw.type) {
       case 'text':
         if (typeof raw.text !== 'string') issues.push(`${label} needs a string "text"`);
@@ -442,7 +477,7 @@ export function serializeCanvasChecked(doc: CanvasDocument): string {
 /** Distinct `file` paths referenced by the canvas, in node order. */
 export function canvasFilePaths(doc: CanvasDocument): string[] {
   const seen = new Set<string>();
-  for (const n of doc.nodes) if (n.type === 'file' && typeof n.file === 'string') seen.add(n.file);
+  for (const n of doc.nodes) if (isKnownCanvasNode(n) && n.type === 'file' && typeof n.file === 'string') seen.add(n.file);
   return [...seen];
 }
 
@@ -450,7 +485,7 @@ export function canvasFilePaths(doc: CanvasDocument): string[] {
 export function rewriteCanvasFilePaths(doc: CanvasDocument, from: string, to: string): number {
   let n = 0;
   for (const node of doc.nodes) {
-    if (node.type === 'file' && node.file === from) {
+    if (isKnownCanvasNode(node) && node.type === 'file' && node.file === from) {
       node.file = to;
       n++;
     }

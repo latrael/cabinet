@@ -143,7 +143,7 @@ Each canvas is a [JSON Canvas 1.0](https://jsoncanvas.org) file, `canvases/<slug
 | Unsaved URL | `link` node |
 | Arrow | edge with `fromNode`, `toNode`, sides, ends, `color` and `label` |
 
-`cabinetStyle` and the top-level `cabinetName` (the display name; without it the name comes from the file name) are Cabinet extensions that other tools ignore. Properties Cabinet does not know, on the document, nodes and edges, are kept exactly when Cabinet saves. Pan and zoom are kept in the browser, not in the file, so moving around never creates a commit.
+`cabinetStyle` and the top-level `cabinetName` (the display name; without it the name comes from the file name) are Cabinet extensions that other tools ignore. Properties Cabinet does not know, on the document, nodes and edges, are kept exactly when Cabinet saves. Nodes of a type other than `text`, `file`, `link` or `group` (from another tool) are kept as they are too; only their `id`, position and size are checked. Pan and zoom are kept in the browser, not in the file, so moving around never creates a commit.
 
 Cabinet writes canvases with two-space indentation, a fixed key order and a trailing newline so git diffs stay small. Nodes stay in their array order (the drawing order). A save is refused, and nothing is written, when the JSON is malformed, a `file` path is absolute or contains `..`, ids repeat, the file would exceed 2 MB or it has more than 5,000 nodes. Edges whose nodes do not exist are dropped.
 

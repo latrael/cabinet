@@ -6,9 +6,12 @@ import {
   assertCanvasSlug,
   canvasName,
   canvasNameFromSlug,
+  canvasFilePaths,
   canvasPreview,
   canvasSlugFromPath,
   isCanvasPath,
+  isKnownCanvasNode,
+  isUnknownCanvasNode,
   parseCanvas,
   rewriteCanvasFilePaths,
   serializeCanvas,
@@ -42,7 +45,7 @@ describe('parse and round-trip', () => {
     expect(Object.keys(parsed.nodes[1])).toEqual(['id', 'type', 'text', 'x', 'y', 'width', 'height', 'color', 'cabinetStyle']);
     expect(Object.keys(parsed.edges[0])).toEqual(['id', 'fromNode', 'fromSide', 'toNode', 'toSide', 'toEnd', 'label', 'obsidianCurve']);
     // node order is kept (z-order / creation order)
-    expect(parsed.nodes.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
+    expect(parsed.nodes.map((n: { id: string }) => n.id)).toEqual(['n1', 'n2', 'n3', 'n4', 'n5']);
   });
 
   test('empty text and missing arrays are an empty canvas', () => {
@@ -91,7 +94,7 @@ describe('validate', () => {
         nodes: [
           { id: 'a', type: 'text', x: 0, y: 0, width: 1, height: 1 },
           { id: 'b', type: 'file', x: 0, y: '1', width: 1, height: 1, file: 'notes/x.md' },
-          { id: 'c', type: 'blob', x: 0, y: 0, width: 1, height: 1 },
+          { id: 'c', x: 0, y: 0, width: 1, height: 1 },
           node('d', { cabinetStyle: 'fancy' }),
         ],
       }),
@@ -100,9 +103,31 @@ describe('validate', () => {
     expect(r.issues).toEqual([
       'node "a" needs a string "text"',
       'node "b" needs a number "y"',
-      'node "c" has unknown type "blob" (expected text, file, link or group)',
+      'node "c" needs a non-empty string "type"',
       'node "d" has unknown cabinetStyle "fancy"',
     ]);
+  });
+
+  test('keeps nodes of unknown types exactly, checking only their geometry', () => {
+    const embed = { payload: { deep: [1, { a: null }] }, id: 'u', type: 'future-thing', x: 1.5, y: -2, width: 10, height: 20, color: { r: 1 }, file: '../not-a-file-node.md' };
+    const { doc } = validateCanvas({ nodes: [embed, node('t')], edges: [{ id: 'e', fromNode: 'u', toNode: 't' }] });
+    expect(doc.nodes[0]).toEqual(embed);
+    expect(isKnownCanvasNode(doc.nodes[0])).toBe(false);
+    expect(isUnknownCanvasNode(doc.nodes[0])).toBe(true);
+    expect(isKnownCanvasNode(doc.nodes[1])).toBe(true);
+    // edges to unknown nodes are kept
+    expect(doc.edges).toHaveLength(1);
+    // an unknown node is never treated as a file node
+    expect(canvasFilePaths(doc)).toEqual([]);
+    expect(rewriteCanvasFilePaths(doc, '../not-a-file-node.md', 'x.md')).toBe(0);
+    // byte-for-byte stable through parse and serialise
+    const text = serializeCanvas(doc);
+    expect(serializeCanvas(parseCanvas(text).doc)).toBe(text);
+    expect(JSON.parse(text).nodes[0]).toEqual(embed);
+    // geometry and id are still required
+    const r = codeOf(() => validateCanvas({ nodes: [{ id: 'u', type: 'future-thing', x: 0, y: 0, width: 'wide' }] }));
+    expect(r.issues).toEqual(['node "u" needs a number "width"', 'node "u" needs a number "height"']);
+    expect(codeOf(() => validateCanvas({ nodes: [{ type: 'future-thing', x: 0, y: 0, width: 1, height: 1 }] })).issues).toEqual(['nodes[0] needs a non-empty string "id"']);
   });
 
   test('rejects file nodes that point outside the library', () => {
@@ -181,7 +206,8 @@ describe('paths, names and helpers', () => {
     const { doc } = parseCanvas(FOREIGN_CANVAS);
     const p = canvasPreview(doc);
     expect(p.bounds).toEqual({ x: 0, y: 0, width: 962, height: 462 });
-    expect(p.nodes).toHaveLength(4);
+    expect(p.nodes).toHaveLength(5);
+    expect(p.nodes[4]).toEqual({ id: 'n5', type: 'knovum-embed', x: 10, y: 20, width: 300, height: 200 });
     expect(p.nodes[1]).toEqual({ id: 'n2', type: 'text', x: 84, y: 62, width: 420, height: 60, color: '4' });
     expect(p.edges).toEqual([{ fromNode: 'n1', toNode: 'n2' }]);
     expect(canvasPreview({ nodes: [], edges: [] })).toEqual({ bounds: null, nodes: [], edges: [] });
