@@ -27,7 +27,7 @@ async function putCanvas(slug: string, doc: CanvasDocument) {
 test.beforeAll(async () => {
   lib = tempLibrary();
   srv = await startCabinet(lib.dir, PORT);
-  await api('/api/canvases'); // seeds Main
+  await api('/api/canvases'); // Main comes with the sample library; seeded if not
   await api('/api/canvases', 'POST', { name: 'Foreign' });
 });
 
@@ -183,9 +183,11 @@ test('text cards edit in place, render Markdown, grow to fit and save', async ({
   await expect.poll(() => nodeIn(added.id)!.width).toBe(120);
 });
 
-test('a [[link]] in a text card opens the item and Back returns', async ({ page }) => {
+test('a [[link]] in a text card shows the item title, opens the item and Back returns', async ({ page }) => {
   await open(page);
-  await expect(card(page, 't-card').locator('a')).toHaveText('japanese listening rooms');
+  // Resolved: the item's title, linking to it by id. A link to nothing reads as words.
+  await expect(card(page, 't-card').locator('a')).toHaveText('Japanese listening rooms');
+  await expect(card(page, 't-card').locator('a')).toHaveAttribute('data-id', /.+/);
   await card(page, 't-card').locator('a').click();
   await expect(page.getByTestId('item-title')).toHaveValue('Japanese listening rooms');
   await page.goBack();
@@ -246,7 +248,7 @@ test('colours: the six presets on cards and groups, stored as JSON Canvas preset
   // Every preset keeps its number, so Obsidian shows the same hue.
   const presets: Array<[string, string, string]> = [
     ['Orange', '2', 'rgb(168, 86, 26)'],
-    ['Yellow', '3', 'rgb(138, 109, 0)'],
+    ['Yellow', '3', 'rgb(131, 104, 0)'],
     ['Green', '4', 'rgb(47, 107, 74)'],
     ['Cyan', '5', 'rgb(31, 111, 120)'],
     ['Purple', '6', 'rgb(91, 63, 122)'],

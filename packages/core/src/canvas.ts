@@ -5,6 +5,7 @@
 // edges, are kept exactly as they were, so a canvas edited in Obsidian or Knovum loses nothing
 // when Cabinet saves it.
 
+import { rewriteLinks } from './links.ts';
 import type { ItemType, Status } from './types.ts';
 
 // ------------------------------------------------------------------ limits and folder
@@ -488,6 +489,23 @@ export function rewriteCanvasFilePaths(doc: CanvasDocument, from: string, to: st
     if (isKnownCanvasNode(node) && node.type === 'file' && node.file === from) {
       node.file = to;
       n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Point `[[links]]` in text nodes that name one of `fromKeys` (an item's old slug or title) at
+ * `toSlug`, keeping headings and aliases. Returns the number of links changed; mutates `doc`.
+ */
+export function rewriteCanvasLinks(doc: CanvasDocument, fromKeys: string[], toSlug: string): number {
+  let n = 0;
+  for (const node of doc.nodes) {
+    if (!isKnownCanvasNode(node) || node.type !== 'text' || typeof node.text !== 'string' || !node.text.includes('[[')) continue;
+    const r = rewriteLinks(node.text, fromKeys, toSlug);
+    if (r.count) {
+      node.text = r.text;
+      n += r.count;
     }
   }
   return n;

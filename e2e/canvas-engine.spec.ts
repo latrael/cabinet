@@ -21,7 +21,7 @@ const api = async (path: string, method = 'GET', body?: unknown) => {
 test.beforeAll(async () => {
   lib = tempLibrary();
   srv = await startCabinet(lib.dir, PORT);
-  await api('/api/canvases'); // seeds Main
+  await api('/api/canvases'); // Main comes with the sample library; seeded if not
 });
 
 test.afterAll(async () => {
@@ -372,20 +372,19 @@ test('touch: one finger pans the empty canvas, two fingers pinch', async ({ page
   await expect(page.getByTestId('zoom-level')).toHaveText('200%');
 });
 
-test('performance: 1,000 cards render only near the viewport; dragging 500 cards with 800 arrows stays smooth', async ({ page }) => {
+test('performance: 1,000 cards render only near the viewport; dragging all 1,000 with 1,600 arrows stays within the frame budget', async ({ page }) => {
   await api('/api/canvases', 'POST', { name: 'Large', doc: largeCanvas(1000, 1600) });
   await open(page, 'large');
   await page.keyboard.press('ControlOrMeta+0');
   const rendered = await page.locator('[data-node-id]').count();
   expect(rendered).toBeLessThan(200); // virtualised above 300 nodes
+  // Zoomed to fit, every card and arrow is on screen: the worst case for a drag.
   await page.getByRole('button', { name: 'Zoom to fit' }).click();
   await expect.poll(() => page.locator('[data-node-id]').count()).toBe(1000);
-
-  await api('/api/canvases', 'POST', { name: 'Five hundred', doc: largeCanvas(500, 800) });
-  await open(page, 'five-hundred');
   await page.keyboard.press('ControlOrMeta+a');
-  await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(500);
-  const first = (await card(page, 'n0').boundingBox())!;
+  await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(1000);
+  // Grab a card in the middle (the top-left one sits under the name chip when fitted). n528 is at (5120, 3200).
+  const first = (await card(page, 'n528').boundingBox())!;
   await page.evaluate(() => {
     const w = window as unknown as { __frames: number[]; __stop: boolean };
     w.__frames = [];
@@ -398,9 +397,9 @@ test('performance: 1,000 cards render only near the viewport; dragging 500 cards
     };
     requestAnimationFrame(tick);
   });
-  await page.mouse.move(first.x + 20, first.y + 20);
+  await page.mouse.move(first.x + 4, first.y + 4);
   await page.mouse.down();
-  for (let i = 1; i <= 60; i++) await page.mouse.move(first.x + 20 + i * 3, first.y + 20 + i * 2);
+  for (let i = 1; i <= 60; i++) await page.mouse.move(first.x + 4 + i * 3, first.y + 4 + i * 2);
   await page.mouse.up();
   const frames: number[] = await page.evaluate(() => {
     const w = window as unknown as { __frames: number[]; __stop: boolean };
@@ -409,9 +408,12 @@ test('performance: 1,000 cards render only near the viewport; dragging 500 cards
   });
   frames.sort((a, b) => a - b);
   const median = frames[Math.floor(frames.length / 2)];
-  test.info().annotations.push({ type: 'drag frame time (median ms)', description: median.toFixed(1) });
-  expect(median).toBeLessThan(1000 / 50);
+  const p90 = frames[Math.floor(frames.length * 0.9)];
+  test.info().annotations.push({ type: 'drag frame time, 1,000 cards (median / p90 ms)', description: `${median.toFixed(1)} / ${p90.toFixed(1)}` });
+  expect(median).toBeLessThan(1000 / 50); // 50 fps or better
   const k = await page.getByTestId('canvas-plane').evaluate((el) => Number(/scale\(([-\d.]+)\)/.exec(el.style.transform)![1]));
-  await expect.poll(() => Math.abs(nodeIn('n0', 'five-hundred')!.x - 180 / k)).toBeLessThanOrEqual(8);
-  expect(nodeIn('n0', 'five-hundred')!.x % 8).toBe(0);
+  await expect.poll(() => Math.abs(nodeIn('n528', 'large')!.x - (5120 + 180 / k))).toBeLessThanOrEqual(8);
+  expect(nodeIn('n528', 'large')!.x % 8).toBe(0);
+  expect(nodeIn('n528', 'large')!.x - 5120).toBe(nodeIn('n0', 'large')!.x); // every card moved together
+  expect(file('large').nodes).toHaveLength(1000);
 });

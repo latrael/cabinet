@@ -1,5 +1,7 @@
 // Small text helpers for canvases. Pure.
 
+import { shortDate } from '../lib/dates.ts';
+
 export const NEW_CANVAS_NAME = 'Untitled canvas';
 
 /** `name`, or `name 2`, `name 3`… when another canvas already has that name (case-insensitive). */
@@ -28,8 +30,7 @@ export function editedAgo(iso: string, now = Date.now()): string {
   if (days < 7) return `${plural(days, 'day')} ago`;
   const weeks = Math.floor(days / 7);
   if (weeks < 5) return `${plural(weeks, 'week')} ago`;
-  const d = new Date(iso);
-  return `on ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' })}`;
+  return `on ${shortDate(iso, now)}`;
 }
 
 /** "9 items · 4 arrows · edited 2 hours ago" */

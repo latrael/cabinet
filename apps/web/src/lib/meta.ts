@@ -1,4 +1,5 @@
 import type { ItemType } from '@cabinet/core/types';
+import { shortDate } from './dates.ts';
 import {
   AudioLines,
   BookOpen,
@@ -75,6 +76,8 @@ export function tabPosition(type: ItemType): string {
 
 export const SOURCE_FILTERS: ItemType[] = ['note', 'article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio', 'memory'];
 
+export { shortDate };
+
 export function relTime(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -83,7 +86,7 @@ export function relTime(iso?: string): string {
   if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
   if (diff < 86400) return `${Math.floor(diff / 3600)} h ago`;
   if (diff < 86400 * 7) return `${Math.floor(diff / 86400)} d ago`;
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return shortDate(iso);
 }
 
 export function longDate(iso?: string): string {

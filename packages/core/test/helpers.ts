@@ -4,11 +4,15 @@ import { join } from 'node:path';
 
 export const SAMPLE = new URL('../../../sample-library', import.meta.url).pathname;
 
-/** Copy the sample library into a fresh temp dir. */
-export function tempSample(): { dir: string; cleanup: () => void } {
+/**
+ * Copy the sample library into a fresh temp dir. `canvases: false` leaves out the sample's
+ * `canvases/` folder, for tests that start from a library with no canvases.
+ */
+export function tempSample(opts: { canvases?: boolean } = {}): { dir: string; cleanup: () => void } {
   const base = mkdtempSync(join(tmpdir(), 'cabinet-test-'));
   const dir = join(base, 'lib');
   cpSync(SAMPLE, dir, { recursive: true });
+  if (opts.canvases === false) rmSync(join(dir, 'canvases'), { recursive: true, force: true });
   return { dir, cleanup: () => rmSync(base, { recursive: true, force: true }) };
 }
 

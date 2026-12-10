@@ -23,7 +23,7 @@ export function ColorPicker({ value, onChange }: Props) {
           key={p.id}
           type="button"
           className="cv-swatch"
-          style={{ ['--swatch' as string]: p.hex }}
+          style={{ ['--swatch' as string]: p.css }}
           aria-label={p.name}
           aria-pressed={value === p.id}
           data-color={p.id}

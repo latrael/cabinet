@@ -117,6 +117,14 @@ describe('items API', () => {
   test('autocomplete and resolve', async () => {
     const s = await api('/api/suggest?q=warm');
     expect(s.data.items.map((i: any) => i.slug)).toContain('warm-light');
+    // Pages follow the same ranking with no repeats, and `more` says when a page follows.
+    const all = (await api('/api/suggest?q=light&limit=50')).data;
+    expect(all.more).toBe(false);
+    expect(all.items.length).toBeGreaterThan(3);
+    const first = (await api('/api/suggest?q=light&limit=2')).data;
+    const second = (await api('/api/suggest?q=light&limit=2&offset=2')).data;
+    expect(first.more).toBe(true);
+    expect([...first.items, ...second.items].map((i: any) => i.id)).toEqual(all.items.slice(0, 4).map((i: any) => i.id));
     const r = await api('/api/resolve?ref=' + encodeURIComponent('Reading corner'));
     expect(r.data.item.slug).toBe('reading-corner');
   });

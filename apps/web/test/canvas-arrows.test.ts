@@ -6,7 +6,7 @@ import { parseCanvas, serializeCanvas, type CanvasDocument, type CanvasEdge, typ
 import { CANVAS_COLOR_PRESETS, resolveCanvasColor } from '../src/canvas/colors.ts';
 import { connectSides, DEFAULT_LABELS, directionPatch, edgeDirection, labelSuggestions, makeEdge, nearestNode, neighbourInDirection, nodeAt } from '../src/canvas/connect.ts';
 import { copyFragment, instantiateFragment, updateEdges } from '../src/canvas/doc-ops.ts';
-import { arrowheadPath, bezierMidpoint, controlDistance, curvePoints, edgeGeometry, nearestSide } from '../src/canvas/edges.ts';
+import { arrowDescriptions, arrowheadPath, bezierMidpoint, controlDistance, curvePoints, edgeGeometry, nearestSide } from '../src/canvas/edges.ts';
 import { CanvasStore } from '../src/canvas/store.ts';
 import { duplicateSelection, pasteFragment } from '../src/canvas/commands.ts';
 
@@ -136,7 +136,7 @@ describe('labels and direction', () => {
 
   test('colours: presets resolve to hex, hex passes through, anything else is ignored', () => {
     expect(CANVAS_COLOR_PRESETS.map((p) => p.id)).toEqual(['1', '2', '3', '4', '5', '6']);
-    expect(resolveCanvasColor('5')).toBe('#1f6f78');
+    expect(resolveCanvasColor('5')).toBe('var(--color-canvas-5, #1f6f78)');
     expect(resolveCanvasColor('#abc')).toBe('#abc');
     expect(resolveCanvasColor('#A3271B')).toBe('#A3271B');
     expect(resolveCanvasColor('7')).toBeUndefined();
@@ -188,5 +188,22 @@ describe('rules', () => {
     pasteFragment(t, frag);
     expect(t.doc.edges).toHaveLength(4);
     expect(instantiateFragment(frag, 0, 0).edges[0].id).not.toBe('e3');
+  });
+});
+
+describe('arrows for screen readers', () => {
+  test('each card lists its arrows with label, direction and the other card', () => {
+    const names: Record<string, string> = { a: 'Rooms', b: 'Bulbs', c: 'Calm' };
+    const edges: CanvasEdge[] = [
+      { id: 'e1', fromNode: 'a', toNode: 'b', label: 'Supports' },
+      { id: 'e2', fromNode: 'c', toNode: 'a', fromEnd: 'arrow', toEnd: 'arrow' },
+      { id: 'e3', fromNode: 'b', toNode: 'c', fromEnd: 'arrow', toEnd: 'none', label: ' Informs ' },
+      { id: 'e4', fromNode: 'a', toNode: 'gone' },
+    ];
+    const d = arrowDescriptions(edges, (id) => names[id] ?? null);
+    expect(d.get('a')).toBe('2 arrows: Supports to Bulbs; with Calm.');
+    expect(d.get('b')).toBe('2 arrows: Supports from Rooms; Informs from Calm.');
+    expect(d.get('c')).toBe('2 arrows: with Rooms; Informs to Bulbs.');
+    expect(arrowDescriptions([edges[0]], (id) => names[id]).get('b')).toBe('Arrow: Supports from Rooms.');
   });
 });

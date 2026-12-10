@@ -22,7 +22,7 @@ const api = async (path: string, method = 'GET', body?: unknown) => {
 test.beforeAll(async () => {
   lib = tempLibrary();
   srv = await startCabinet(lib.dir, PORT);
-  await api('/api/canvases'); // seeds Main
+  await api('/api/canvases'); // Main comes with the sample library; seeded if not
 });
 
 test.afterAll(async () => {
