@@ -14,6 +14,8 @@ import { SearchPage } from './routes/SearchPage.tsx';
 import { GraphPage } from './routes/GraphPage.tsx';
 import { ChatPage } from './routes/Chat.tsx';
 import { SettingsPage } from './routes/Settings.tsx';
+import { CanvasesPage } from './routes/CanvasesPage.tsx';
+import { CanvasPage } from './routes/CanvasPage.tsx';
 import { installTheme } from './lib/theme.ts';
 import { installPlatform } from './lib/platform.ts';
 
@@ -32,6 +34,8 @@ const routeTree = rootRoute.addChildren([
   }),
   createRoute({ getParentRoute: parent, path: '/item/$id', component: ItemPage, validateSearch: (s: Record<string, unknown>) => ({ edit: s.edit ? 1 : undefined }) }),
   createRoute({ getParentRoute: parent, path: '/projects', component: ProjectsPage }),
+  createRoute({ getParentRoute: parent, path: '/canvases', component: CanvasesPage }),
+  createRoute({ getParentRoute: parent, path: '/canvases/$slug', component: CanvasPage, staticData: { fullBleed: true } }),
   createRoute({ getParentRoute: parent, path: '/collections', component: CollectionsPage }),
   createRoute({ getParentRoute: parent, path: '/collections/$name', component: CollectionPage }),
   createRoute({ getParentRoute: parent, path: '/search', component: SearchPage, validateSearch: (s: Record<string, unknown>) => ({ q: str(s.q), type: str(s.type) }) }),

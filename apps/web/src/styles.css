@@ -41,6 +41,7 @@
   --color-alert-wash: #f6e2de;
 
   --color-sidebar: #eceae2; /* the sidebar surface; same value as paper-deep */
+  --color-canvas-dot: #c9c5ba; /* the canvas dot grid */
 
   /* Filing folders for project cards. Each folder has a front panel and a slightly
      darker back panel and tab. Manila is the default; sage and grey tell folders
@@ -100,6 +101,7 @@
     --color-on-alert: #38201b;
     --color-on-highlight: #211d18;
     --color-sidebar: #27241f;
+    --color-canvas-dot: #4d473e;
     --color-folder-manila: #55442c;
     --color-folder-manila-back: #665137;
     --color-folder-sage: #3c493a;

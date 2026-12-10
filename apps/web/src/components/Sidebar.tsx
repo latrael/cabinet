@@ -3,6 +3,7 @@ import { Link, useRouterState } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   FolderKanban,
+  Frame,
   Home,
   Inbox,
   Library,
@@ -18,14 +19,17 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { api, thumbUrl, type ItemSummary } from '../lib/api.ts';
+import { api, canvasesQuery, thumbUrl, type ItemSummary } from '../lib/api.ts';
+import { byRecent } from '../canvas/actions.ts';
 import { acceptLibraryItemDrag, readLibraryItemDrag } from '../lib/library-drag.ts';
 import { MOD } from '../lib/meta.ts';
-import { openCapture, openNewProject, setUi, useUi } from '../lib/store.ts';
+import { openCanvasDialog, openCapture, openNewProject, setUi, useUi } from '../lib/store.ts';
 import './sidebar.css';
 
 /** Below this width the sidebar is a drawer behind a menu button. Keep in step with sidebar.css. */
 const DRAWER_QUERY = '(max-width: 899px)';
+/** Canvases listed in the sidebar before "All canvases". */
+const SIDEBAR_CANVASES = 6;
 const COLLAPSED_KEY = 'cabinet.sidebar.collapsed';
 
 type SidebarProject = ItemSummary & { materialCount?: number };
@@ -131,6 +135,8 @@ function SidebarBody({ collapsed, onToggleCollapsed, drawer, onClose }: { collap
     queryFn: () => api<{ items: SidebarProject[] }>('/api/items?type=project&sort=updated&limit=200&materialCount=1'),
   });
   const collections = useQuery({ queryKey: ['collections'], queryFn: () => api<{ collections: SidebarCollection[] }>('/api/collections') });
+  const canvases = useQuery(canvasesQuery);
+  const recentCanvases = canvases.data ? byRecent(canvases.data) : [];
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const activeProjectId = useUi((s) => s.activeProject?.id);
 
@@ -204,6 +210,39 @@ function SidebarBody({ collapsed, onToggleCollapsed, drawer, onClose }: { collap
             <ProjectLink key={p.id} project={p} current={openId === p.id || openId === p.slug || activeProjectId === p.id} />
           ))}
           {projects.isSuccess && listed.length === 0 && <span className="sb-empty">No projects yet</span>}
+        </Group>
+
+        <Group
+          label="Canvases"
+          to="/canvases"
+          testId="sidebar-canvases"
+          action={
+            !collapsed && (
+              <button type="button" className="sb-add" onClick={() => openCanvasDialog({ kind: 'new' })} aria-label="New canvas" title="New canvas" data-testid="sidebar-new-canvas">
+                <Plus size={14} strokeWidth={2} aria-hidden />
+              </button>
+            )
+          }
+        >
+          {collapsed ? (
+            <NavItem to="/canvases" icon={Frame} label="Canvases" />
+          ) : (
+            <>
+              {recentCanvases.slice(0, SIDEBAR_CANVASES).map((c) => (
+                <Link key={c.slug} to="/canvases/$slug" params={{ slug: c.slug }} className="sb-link" title={c.name} data-canvas={c.slug}>
+                  <Frame className="sb-icon" size={15} strokeWidth={1.8} aria-hidden />
+                  <span className="sb-label">{c.name}</span>
+                </Link>
+              ))}
+              {recentCanvases.length > SIDEBAR_CANVASES && (
+                <Link to="/canvases" activeOptions={{ exact: true }} className="sb-link sb-more" data-testid="sidebar-all-canvases">
+                  <span className="sb-label">All canvases</span>
+                  <span className="sb-count">{recentCanvases.length}</span>
+                </Link>
+              )}
+              {canvases.isSuccess && recentCanvases.length === 0 && <span className="sb-empty">No canvases yet</span>}
+            </>
+          )}
         </Group>
 
         <Group label="Collections" to="/collections" testId="sidebar-collections">

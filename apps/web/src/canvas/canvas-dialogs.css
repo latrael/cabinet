@@ -1,0 +1,76 @@
+/* Small dialogs for canvases (new, rename, delete). */
+.cv-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.28);
+}
+.cv-dialog {
+  position: fixed;
+  top: 18vh;
+  left: 50%;
+  z-index: 50;
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  transform: translateX(-50%);
+  box-shadow: var(--shadow-sheet);
+}
+.cv-dialog:focus {
+  outline: none;
+}
+.cv-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.cv-dialog-danger {
+  background: var(--color-alert);
+  border-color: var(--color-alert);
+  color: var(--color-on-alert);
+}
+.cv-dialog-danger:hover {
+  background: color-mix(in srgb, var(--color-alert) 85%, black);
+}
+
+/* Dropdown menus on the canvas page and the list (Radix DropdownMenu). */
+.cv-menu {
+  z-index: 60;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-float);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  color: var(--color-ink);
+}
+.cv-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 7px;
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+.cv-menu-item[data-highlighted] {
+  background: var(--color-paper-deep);
+}
+.cv-menu-item:focus-visible {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: -2px;
+}
+.cv-menu-danger {
+  color: var(--color-alert);
+}
+.cv-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--color-rule);
+}
