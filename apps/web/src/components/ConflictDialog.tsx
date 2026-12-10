@@ -1,7 +1,17 @@
 import { Dialog } from 'radix-ui';
-import type { ConflictState } from '../lib/useItem.ts';
-
-export function ConflictDialog({ conflict, onResolve }: { conflict: ConflictState | null; onResolve: (c: 'mine' | 'disk' | 'copy') => void }) {
+/**
+ * "This changed while you were editing": keep mine, take theirs, or save mine as a copy.
+ * Used by the item editor (`useItem`) and the canvas page (`useCanvasAutosave`).
+ */
+export function ConflictDialog({
+  conflict,
+  onResolve,
+  theirsLabel = 'Take the version on disk',
+}: {
+  conflict: { current: { title: string } } | null;
+  onResolve: (c: 'mine' | 'disk' | 'copy') => void;
+  theirsLabel?: string;
+}) {
   return (
     <Dialog.Root open={!!conflict}>
       <Dialog.Portal>
@@ -16,7 +26,7 @@ export function ConflictDialog({ conflict, onResolve }: { conflict: ConflictStat
               Keep mine
             </button>
             <button className="btn justify-center" onClick={() => onResolve('disk')}>
-              Take the version on disk
+              {theirsLabel}
             </button>
             <button className="btn justify-center" onClick={() => onResolve('copy')}>
               Save mine as a copy

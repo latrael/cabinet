@@ -6,7 +6,7 @@ import { Check, FileText, FolderKanban, Image as ImageIcon, Link2, Loader2, Plus
 import { extractLinks } from '@cabinet/core/links';
 import { api, thumbUrl, type ItemDetail, type ItemSummary, type RelatedHit } from '../lib/api.ts';
 import { host, MOD, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
-import { setUi, toast, useUi, type CaptureSeed } from '../lib/store.ts';
+import { notifyCapturePlaced, setUi, toast, useUi, type CaptureSeed } from '../lib/store.ts';
 import { Editor } from '../editor/Editor.tsx';
 import { TagInput } from './TagInput.tsx';
 import { AddToPicker, type AddTarget } from './AddToPicker.tsx';
@@ -158,6 +158,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
       const ms = Math.round(performance.now() - startedAt.current);
       (window as any).__lastCaptureMs = ms;
       setUi({ capture: null });
+      if (seed.placement) notifyCapturePlaced(result.item, seed.placement);
       qc.invalidateQueries();
       const where = project ? `to ${project.title}` : result.item.status === 'inbox' ? 'to your inbox' : '';
       if (result.duplicate) toast('Already in your library', { action: { label: 'Open', run: () => navigate({ to: '/item/$id', params: { id: result.item.id } }) } });

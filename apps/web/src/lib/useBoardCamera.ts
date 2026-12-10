@@ -1,36 +1,56 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { BoardPoint } from '@cabinet/core/types';
-import { CARD_HEIGHT, CARD_WIDTH, PILE_WIDTH, type BoardLayout } from './project-board.ts';
+import {
+  DEFAULT_CAMERA,
+  fitCamera,
+  memoryCameraStorage,
+  revealBox,
+  screenToWorld,
+  stepScale,
+  zoomAt,
+  type Box,
+  type Camera,
+  type CameraStorage,
+  type Point,
+  type ZoomStep,
+} from './camera.ts';
 
-interface Camera { x: number; y: number; scale: number }
-const DEFAULT_CAMERA: Camera = { x: 0, y: 0, scale: 1 };
-const cameras = new Map<string, Camera>();
+export type { Box, Camera, Point } from './camera.ts';
 
-function zoomAt(camera: Camera, scale: number, [x, y]: BoardPoint): Camera {
-  const nextScale = Math.max(0.12, Math.min(3, scale));
-  const ratio = nextScale / camera.scale;
-  return { x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio, scale: nextScale };
+/** Project boards keep their camera for the page's lifetime (returning through history restores it). */
+const boardCameras = memoryCameraStorage();
+
+export interface CameraOptions {
+  /** Where the camera is remembered. Default: in memory for this page. */
+  storage?: CameraStorage;
+  /** How zoom buttons and ⌘ + / − step. Default `ratio` (×1.25). */
+  step?: ZoomStep;
+  /** Padding around content when fitting. Default 48. */
+  padding?: number;
+  /** Elements that scroll themselves under the wheel instead of panning the camera. */
+  scrollSelector?: string;
 }
 
-export function useBoardCamera(id: string, layout: BoardLayout) {
+const DEFAULT_SCROLLERS = '.project-board-note-text, [data-wheel-scroll]';
+
+/**
+ * Pan and zoom for a DOM plane: wheel pan, ⌘/Ctrl wheel zoom, trackpad pinch (including
+ * Safari gesture events), ⌘ 0 / + / −, and the Mac app's `cabinet:board-zoom` event.
+ * `boxes` is the content in world coordinates, used by `fit` and for the first open.
+ */
+export function useBoardCamera(id: string, boxes: readonly Box[], opts: CameraOptions = {}) {
+  const storage = opts.storage ?? boardCameras;
+  const step = opts.step ?? 'ratio';
+  const padding = opts.padding ?? 48;
+  const scrollers = opts.scrollSelector ?? DEFAULT_SCROLLERS;
   const viewport = useRef<HTMLDivElement>(null);
-  const [camera, setCamera] = useState(() => cameras.get(id) ?? DEFAULT_CAMERA);
-  const firstFit = useRef(!cameras.has(id));
+  const [camera, setCamera] = useState<Camera>(() => storage.get(id) ?? DEFAULT_CAMERA);
+  const firstFit = useRef(!storage.get(id));
 
   const fit = useCallback(() => {
     const el = viewport.current;
     if (!el) return;
-    const boxes = [
-      ...layout.piles.map(({ point, height }) => ({ point, width: PILE_WIDTH, height })),
-      ...[...layout.cards, ...layout.notes].map(({ point }) => ({ point, width: CARD_WIDTH, height: CARD_HEIGHT })),
-    ];
-    const left = Math.min(...boxes.map((box) => box.point[0]));
-    const top = Math.min(...boxes.map((box) => box.point[1]));
-    const width = Math.max(...boxes.map((box) => box.point[0] + box.width)) - left;
-    const height = Math.max(...boxes.map((box) => box.point[1] + box.height)) - top;
-    const scale = Math.max(0.12, Math.min(1, (el.clientWidth - 48) / width, (el.clientHeight - 48) / height));
-    setCamera({ x: (el.clientWidth - width * scale) / 2 - left * scale, y: (el.clientHeight - height * scale) / 2 - top * scale, scale });
-  }, [layout]);
+    setCamera(fitCamera(boxes, el.clientWidth, el.clientHeight, padding));
+  }, [boxes, padding]);
 
   useLayoutEffect(() => {
     if (!firstFit.current) return;
@@ -38,52 +58,45 @@ export function useBoardCamera(id: string, layout: BoardLayout) {
     fit();
   }, [fit]);
   useEffect(() => {
-    // Keep the viewport when opening a card and returning through history.
-    cameras.delete(id);
-    cameras.set(id, camera);
-    if (cameras.size > 40) cameras.delete(cameras.keys().next().value!);
-  }, [id, camera]);
+    storage.set(id, camera);
+  }, [id, camera, storage]);
 
-  const center = useCallback((): BoardPoint => {
+  const center = useCallback((): Point => {
     const el = viewport.current;
     return [(el?.clientWidth ?? 0) / 2, (el?.clientHeight ?? 0) / 2];
   }, []);
-  const zoom = useCallback((action: 'in' | 'out' | 'reset') => {
-    setCamera((value) => zoomAt(value, action === 'reset' ? 1 : value.scale * (action === 'in' ? 1.25 : 0.8), center()));
-  }, [center]);
-  const pan = (x: number, y: number) => setCamera((c) => ({ ...c, x, y }));
-  const world = ([x, y]: BoardPoint): BoardPoint => [(x - camera.x) / camera.scale, (y - camera.y) / camera.scale];
-  const clientToWorld = (x: number, y: number): BoardPoint => {
+  const zoom = useCallback(
+    (action: 'in' | 'out' | 'reset') => {
+      setCamera((value) => zoomAt(value, action === 'reset' ? 1 : stepScale(value.scale, action, step), center()));
+    },
+    [center, step],
+  );
+  /** Zoom to an exact scale around a screen point (default: the viewport centre). */
+  const zoomTo = useCallback((scale: number, point?: Point) => setCamera((c) => zoomAt(c, scale, point ?? center())), [center]);
+  const pan = useCallback((x: number, y: number) => setCamera((c) => ({ ...c, x, y })), []);
+  const world = (point: Point): Point => screenToWorld(camera, point);
+  const clientToWorld = (x: number, y: number): Point => {
     const bounds = viewport.current?.getBoundingClientRect();
     return world([x - (bounds?.left ?? 0), y - (bounds?.top ?? 0)]);
   };
 
-  const reveal = ([x, y]: BoardPoint, width = CARD_WIDTH, height = CARD_HEIGHT) => {
+  const reveal = useCallback(([x, y]: Point, width: number, height: number) => {
     const el = viewport.current;
     if (!el) return;
-    setCamera((c) => {
-      const pad = 14;
-      const left = c.x + x * c.scale;
-      const top = c.y + y * c.scale;
-      const right = left + width * c.scale;
-      const bottom = top + height * c.scale;
-      const dx = left < pad ? pad - left : Math.min(0, el.clientWidth - pad - right);
-      const dy = top < pad ? pad - top : Math.min(0, el.clientHeight - pad - bottom);
-      return dx || dy ? { ...c, x: c.x + dx, y: c.y + dy } : c;
-    });
-  };
+    setCamera((c) => revealBox(c, { x, y, width, height }, el.clientWidth, el.clientHeight));
+  }, []);
 
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
     let previousPinch: number | null = null;
-    const origin = (e: MouseEvent): BoardPoint => {
+    const origin = (e: MouseEvent): Point => {
       const bounds = el.getBoundingClientRect();
       return Number.isFinite(e.clientX) ? [e.clientX - bounds.left, e.clientY - bounds.top] : center();
     };
     const wheel = (e: WheelEvent) => {
-      const note = (e.target as Element | null)?.closest<HTMLElement>('.project-board-note-text');
-      if (!e.ctrlKey && !e.metaKey && note && note.scrollHeight > note.clientHeight) return;
+      const scroller = (e.target as Element | null)?.closest<HTMLElement>(scrollers);
+      if (!e.ctrlKey && !e.metaKey && scroller && scroller.scrollHeight > scroller.clientHeight) return;
       e.preventDefault();
       if (previousPinch !== null) return;
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
@@ -95,7 +108,10 @@ export function useBoardCamera(id: string, layout: BoardLayout) {
       }
     };
     // Safari and WKWebView expose trackpad pinch as GestureEvents.
-    const gestureStart = (e: Event) => { e.preventDefault(); previousPinch = 1; };
+    const gestureStart = (e: Event) => {
+      e.preventDefault();
+      previousPinch = 1;
+    };
     const gestureChange = (e: Event) => {
       e.preventDefault();
       const scale = (e as MouseEvent & { scale: number }).scale;
@@ -105,7 +121,10 @@ export function useBoardCamera(id: string, layout: BoardLayout) {
       const point = origin(e as MouseEvent);
       setCamera((c) => zoomAt(c, c.scale * ratio, point));
     };
-    const gestureEnd = (e: Event) => { e.preventDefault(); previousPinch = null; };
+    const gestureEnd = (e: Event) => {
+      e.preventDefault();
+      previousPinch = null;
+    };
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('gesturestart', gestureStart);
     el.addEventListener('gesturechange', gestureChange);
@@ -116,7 +135,7 @@ export function useBoardCamera(id: string, layout: BoardLayout) {
       el.removeEventListener('gesturechange', gestureChange);
       el.removeEventListener('gestureend', gestureEnd);
     };
-  }, [center]);
+  }, [center, scrollers]);
 
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
@@ -140,5 +159,5 @@ export function useBoardCamera(id: string, layout: BoardLayout) {
     };
   }, [zoom]);
 
-  return { camera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom };
+  return { camera, setCamera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom, zoomTo };
 }

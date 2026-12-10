@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Outlet } from '@tanstack/react-router';
+import { Outlet, useMatches } from '@tanstack/react-router';
 import { api, setUnauthorizedHandler } from '../lib/api.ts';
 import { useLibraryEvents } from '../lib/events.ts';
-import { getUi, openCapture, setUi } from '../lib/store.ts';
+import { capturePlacement, getUi, openCapture, setUi } from '../lib/store.ts';
+import { CanvasDialogs } from '../canvas/CanvasDialogs.tsx';
 import { CaptureSheet, isUrl } from './CaptureSheet.tsx';
 import { CommandPalette } from './CommandPalette.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -30,17 +31,19 @@ export function AppShell() {
       if (isEditable(e.target) || getUi().capture || getUi().palette) return;
       const dt = e.clipboardData;
       if (!dt) return;
+      // On a canvas, the saved item is placed under the pointer (or at the viewport centre).
+      const placement = capturePlacement();
       const files = [...dt.files];
       if (files.length) {
         e.preventDefault();
-        openCapture({ files });
+        openCapture({ files, placement });
         return;
       }
       const text = dt.getData('text/plain');
       if (!text.trim()) return;
       e.preventDefault();
-      if (isUrl(text)) openCapture({ url: text.trim() });
-      else openCapture({ text });
+      if (isUrl(text)) openCapture({ url: text.trim(), placement });
+      else openCapture({ text, placement });
     };
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -54,16 +57,17 @@ export function AppShell() {
     const onDrop = (e: DragEvent) => {
       const dt = e.dataTransfer;
       if (!dt || (e.target as HTMLElement).closest?.('[data-dropzone]')) return;
+      const placement = capturePlacement({ x: e.clientX, y: e.clientY });
       const files = [...dt.files];
       if (files.length) {
         e.preventDefault();
-        openCapture({ files });
+        openCapture({ files, placement });
         return;
       }
       const uri = dt.getData('text/uri-list') || dt.getData('text/plain');
       if (uri && isUrl(uri.split('\n')[0])) {
         e.preventDefault();
-        openCapture({ url: uri.split('\n')[0].trim() });
+        openCapture({ url: uri.split('\n')[0].trim(), placement });
       }
     };
     document.addEventListener('paste', onPaste);
@@ -83,19 +87,32 @@ export function AppShell() {
   return <Shell />;
 }
 
+declare module '@tanstack/react-router' {
+  interface StaticDataRouteOption {
+    /** The page fills the main area edge to edge with no page scroll (the canvas). */
+    fullBleed?: boolean;
+  }
+}
+
 /** Sidebar on the left, the page on the right. The SSE stream keeps both live. */
 function Shell() {
   useLibraryEvents();
+  const fullBleed = useMatches({ select: (matches) => matches.some((m) => m.staticData?.fullBleed) });
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-full-bleed={fullBleed || undefined}>
       <Sidebar />
       <main className="app-main">
-        <div className="mx-auto w-full max-w-[1180px] px-5 pt-7 pb-24 md:px-9 md:pt-10">
+        {fullBleed ? (
           <Outlet />
-        </div>
+        ) : (
+          <div className="mx-auto w-full max-w-[1180px] px-5 pt-7 pb-24 md:px-9 md:pt-10">
+            <Outlet />
+          </div>
+        )}
       </main>
       <CaptureSheet />
       <CommandPalette />
+      <CanvasDialogs />
       <Toasts />
     </div>
   );

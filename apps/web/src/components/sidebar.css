@@ -20,6 +20,19 @@
   min-width: 0; /* lets wide children shrink instead of scrolling the page sideways */
 }
 
+/* Full-bleed pages (the canvas): the page fills the main area and never scrolls. */
+.app-shell[data-full-bleed] {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.app-shell[data-full-bleed] .app-main {
+  position: relative;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
 /* ------------------------------------------------------------ panel */
 .sidebar {
   position: sticky;
@@ -267,6 +280,11 @@ html.cabinet-mac .sb-topbar {
   color: var(--color-faded);
   font-size: 12.5px;
 }
+.sb-more {
+  color: var(--color-faded);
+  font-size: 12.5px;
+  padding-left: 35px;
+}
 .sb-empty {
   padding: 4px 10px;
   font-size: 12.5px;
@@ -309,7 +327,8 @@ html.cabinet-mac .sb-topbar {
 .sidebar[data-collapsed] .sb-label,
 .sidebar[data-collapsed] .sb-count,
 .sidebar[data-collapsed] .sb-kbd,
-.sidebar[data-collapsed] .sb-empty {
+.sidebar[data-collapsed] .sb-empty,
+.sidebar[data-collapsed] .sb-more {
   /* visually hidden; links keep their accessible names */
   position: absolute;
   width: 1px;
@@ -395,6 +414,31 @@ html.cabinet-mac .sb-topbar {
     transform: none;
     visibility: visible;
     transition: transform var(--sb-motion);
+  }
+  /* Full-bleed pages keep only the menu button, floating top right over the page (mockup 08). */
+  .app-shell[data-full-bleed] .sb-topbar {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    height: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .app-shell[data-full-bleed] .sb-topbar > :not([data-testid='sidebar-menu']) {
+    display: none;
+  }
+  .app-shell[data-full-bleed] .sb-topbar [data-testid='sidebar-menu'] {
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--color-rule);
+    border-radius: 12px;
+    background: var(--color-card);
+    box-shadow: var(--shadow-float, none);
+    color: var(--color-ink);
+  }
+  html.cabinet-mac .app-shell[data-full-bleed] .sb-topbar {
+    padding-left: 0;
   }
   .sb-backdrop {
     display: block;

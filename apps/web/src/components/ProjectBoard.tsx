@@ -26,6 +26,13 @@ const shift = (point: BoardPoint, dx: number, dy: number): BoardPoint => toPoint
 const titleFor = (name: string) => name || 'Unsorted';
 const pointStyle = ([left, top]: BoardPoint) => ({ left, top });
 
+function boardBoxes(layout: BoardLayout) {
+  return [
+    ...layout.piles.map(({ point: [x, y], height }) => ({ x, y, width: PILE_WIDTH, height })),
+    ...[...layout.cards, ...layout.notes].map(({ point: [x, y] }) => ({ x, y, width: CARD_WIDTH, height: CARD_HEIGHT })),
+  ];
+}
+
 function newCardPosition(layout: BoardLayout, section: string): BoardPoint {
   const pile = layout.piles.find((p) => p.name === section) ?? layout.piles[0];
   const cards = layout.cards.filter((card) => card.section === pile.name);
@@ -39,7 +46,9 @@ export function ProjectBoard({ it, byKey, panel }: { it: ReturnType<typeof useIt
   const item = it.data!.item;
   const { draft, edit } = useBoardEdits(item, it.mutate);
   const layout = useMemo(() => boardLayout(draft), [draft]);
-  const { camera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom } = useBoardCamera(item.id, layout);
+  const boxes = useMemo(() => boardBoxes(layout), [layout]);
+  const { camera, viewport, center, clientToWorld, fit, pan, reveal: revealBox, world, zoom } = useBoardCamera(item.id, boxes);
+  const reveal = (point: BoardPoint, width = CARD_WIDTH, height = CARD_HEIGHT) => revealBox(point, width, height);
   const navigate = useNavigate();
   const pointer = useRef<Pointer | null>(null);
   const ignoreClick = useRef(false);
