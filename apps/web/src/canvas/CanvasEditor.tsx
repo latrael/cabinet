@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { PanelRight } from 'lucide-react';
-import { isKnownCanvasNode, type CanvasDetail, type CanvasFileRef, type CanvasNode } from '@cabinet/core/canvas';
+import { isKnownCanvasNode, type CanvasDetail, type CanvasFileRef, type CanvasItemRef, type CanvasNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
 import { getCanvas } from '../lib/api.ts';
-import { localCameraStorage, unionBoxes, visibleWorld, worldToScreen } from '../lib/camera.ts';
+import { localCameraStorage, unionBoxes, visibleWorld, worldToScreen, type Camera } from '../lib/camera.ts';
 import { onCanvasEvent, onLibraryEvent } from '../lib/events.ts';
 import { onCapturePlaced, openCanvasDialog, provideCapturePlacement, toast } from '../lib/store.ts';
 import { useBoardCamera } from '../lib/useBoardCamera.ts';
@@ -45,6 +45,10 @@ export interface CanvasEditorSlots {
   selectionDecorations?: (node: CanvasNode) => ReactNode;
 }
 
+/** A library item as the canvas needs it; the optional fields fill in the card before the next save. */
+export type LibraryItemInput = Pick<Item, 'path' | 'type' | 'id' | 'title' | 'slug' | 'status' | 'updated' | 'why'> &
+  Partial<Pick<CanvasItemRef, 'excerpt' | 'cover' | 'attachment' | 'url' | 'site'>>;
+
 export interface DrawerProps {
   open: boolean;
   close: () => void;
@@ -52,12 +56,30 @@ export interface DrawerProps {
   /** Library paths already on the canvas (to dim them). */
   placed: ReadonlySet<string>;
   /** Add a library item as a card centred on `at` (world), or at the viewport centre. */
-  addItem: (item: Pick<Item, 'path' | 'type' | 'id' | 'title' | 'slug' | 'status' | 'updated' | 'why'>, at?: Point) => void;
+  addItem: (item: LibraryItemInput, at?: Point) => void;
+  /** Make items known to the cards before adding file nodes for them through the store. */
+  registerItems: (items: LibraryItemInput[]) => void;
   clientToWorld: (x: number, y: number) => Point;
+  /** The canvas viewport: the drop target. */
+  viewport: RefObject<HTMLDivElement | null>;
+  camera: Camera;
+  setCamera: (camera: Camera) => void;
+  announce: (text: string) => void;
 }
 
-function itemRef(item: Pick<Item, 'path' | 'type' | 'id' | 'title' | 'slug' | 'status' | 'updated' | 'why'>): CanvasFileRef {
-  return { path: item.path, missing: false, id: item.id, slug: item.slug, type: item.type, title: item.title, status: item.status, updated: item.updated, why: item.why };
+export function itemRef(item: LibraryItemInput): CanvasFileRef {
+  const { path, id, slug, type, title, status, updated, why, excerpt, cover, attachment, url, site } = item;
+  return { path, missing: false, id, slug, type, title, status, updated, why, excerpt, cover, attachment, url, site };
+}
+
+/** The library drawer stays open or closed for the browser session. */
+const DRAWER_KEY = 'cabinet.canvas.libraryOpen';
+function drawerRemembered() {
+  try {
+    return sessionStorage.getItem(DRAWER_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -75,7 +97,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
   const [name, setName] = useState(detail.name);
   const [tool, setTool] = useState<Tool>('select');
   const [spaceHeld, setSpaceHeld] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(drawerRemembered);
   const [moving, setMoving] = useState<ReadonlySet<string> | null>(null);
   const [resize, setResize] = useState<{ id: string; box: Box } | null>(null);
   const [marquee, setMarquee] = useState<Box | null>(null);
@@ -181,19 +203,34 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     [placeAtCentre],
   );
 
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(DRAWER_KEY, libraryOpen ? '1' : '0');
+    } catch {
+      // Private mode: the drawer just starts closed next time.
+    }
+  }, [libraryOpen]);
+
   const removeSelected = useCallback(() => {
     const n = store.selection.size;
     if (removeSelection(store)) announce(`Removed ${cards(n)} from the canvas. ${n === 1 ? 'It stays' : 'They stay'} in your library.`);
   }, [announce, store]);
 
+  const registerItems = useCallback((list: LibraryItemInput[]) => {
+    setItems((prev) => {
+      const fresh = list.filter((item) => !prev[item.path] || prev[item.path].missing);
+      return fresh.length ? { ...prev, ...Object.fromEntries(fresh.map((item) => [item.path, itemRef(item)])) } : prev;
+    });
+  }, []);
+
   const addItem = useCallback<DrawerProps['addItem']>(
     (item, at) => {
-      setItems((prev) => (prev[item.path] ? prev : { ...prev, [item.path]: itemRef(item) }));
+      registerItems([item]);
       const point = at ?? world(center());
       placeItem(store, item, point);
       announce(`Added ${item.title}`);
     },
-    [announce, center, store, world],
+    [announce, center, registerItems, store, world],
   );
 
   // ------------------------------------------------------------ gestures and keys
@@ -434,7 +471,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
         </button>
         <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} />
         {selectionBox && selectedNodes.length > 0 && <SelectionBar box={toScreen(selectionBox)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
-        {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, clientToWorld })}
+        {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, registerItems, clientToWorld, viewport, camera, setCamera, announce })}
 
         <p id={instructions} className="sr-only">
           Arrow keys move the selected card. Enter opens it. Alt with an arrow key resizes it. Delete removes it from the canvas.
