@@ -15,6 +15,7 @@ import {
   type Library,
   type SearchHit,
 } from '@cabinet/core';
+import { registerCanvasTools } from './canvases.ts';
 
 /** What the MCP tools need. Everything is resolved lazily so a restored library is picked up. */
 export interface McpDeps {
@@ -60,6 +61,7 @@ Use it as long-term memory and context:
 - Save useful links or text with capture; write longer thinking with create_note.
 - Reference items as [[slug]] inside note bodies to link them.
 - update_note needs the base_hash from get_item so you never overwrite edits made elsewhere.
+- Canvases are boards of library items, text cards, groups and labelled arrows. Read them with list_canvases and get_canvas; use add_to_canvas to place items or text in a free spot, optionally joined to existing cards by a labelled arrow (e.g. "Supports"). Don't edit .canvas files directly.
 Every change you make is committed to git under your agent name, so the owner can review and revert it.`;
 
 export function createCabinetMcpServer(deps: McpDeps): McpServer {
@@ -533,6 +535,8 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
       return json({ project: p.slug, item: i.slug, section: section ?? null, added: true });
     }),
   );
+
+  registerCanvasTools(server, { lib: L, author, resolve, guard, json });
 
   // ---------------------------------------------------------------- resources
 

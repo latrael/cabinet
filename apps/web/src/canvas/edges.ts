@@ -2,6 +2,7 @@
 // Used by the canvas edge layer, the connector and the schematic previews on the list page.
 
 import type { CanvasEdge, CanvasSide } from '@cabinet/core/canvas';
+import { facingSides } from '@cabinet/core/canvas-place';
 import type { Box, Point } from './geometry.ts';
 
 export function sideAnchor(box: Box, side: CanvasSide): Point {
@@ -24,15 +25,8 @@ export function sideNormal(side: CanvasSide): Point {
   return NORMAL[side];
 }
 
-/** Sides facing each other: horizontal when the boxes are further apart sideways than vertically. */
-export function facingSides(from: Box, to: Box): [CanvasSide, CanvasSide] {
-  const dx = to.x + to.width / 2 - (from.x + from.width / 2);
-  const dy = to.y + to.height / 2 - (from.y + from.height / 2);
-  const gapX = Math.abs(dx) - (from.width + to.width) / 2;
-  const gapY = Math.abs(dy) - (from.height + to.height) / 2;
-  if (gapX > gapY) return dx >= 0 ? ['right', 'left'] : ['left', 'right'];
-  return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
-}
+/** Sides facing each other (shared with the MCP canvas tools). */
+export { facingSides };
 
 /** How far each control point extends from its end along the side's normal: `clamp(0.38 × distance, 50, 190)`. */
 export function controlDistance(start: Point, end: Point): number {

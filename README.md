@@ -49,7 +49,7 @@ flowchart LR
 2. **Think in linked Markdown** — Read clean extracted content side-by-side with your own notes, link ideas with `[[wikilinks]]`, inspect backlinks, and explore connections in a focused neighborhood graph.
 3. **Organize living projects** — Group relevant sources into project sections with per-project context, track open questions, and work through checklists without duplicating underlying files.
 4. **Arrange items on open canvases and connect them with labelled arrows** — Drag saved items onto an endless dotted canvas, add text and groups, and draw arrows that say how things relate ("Supports", "Derives from"). Each canvas is an open [JSON Canvas](https://jsoncanvas.org) file in your library that Obsidian can open too.
-5. **Recall and collaborate with agents** — Find anything via keyword or meaning search with match explanations, ask cited questions against your library, or let MCP agents read briefings (`get_context`) and save durable `memories/` as tracked Git commits.
+5. **Recall and collaborate with agents** — Find anything via keyword or meaning search with match explanations, ask cited questions against your library, or let MCP agents read briefings (`get_context`), lay items out on canvases (`add_to_canvas`) and save durable `memories/` as tracked Git commits.
 
 ## Screenshots
 

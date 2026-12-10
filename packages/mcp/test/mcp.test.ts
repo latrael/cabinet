@@ -43,7 +43,7 @@ describe('MCP tools (in-memory client)', () => {
     const { client } = await memoryClient();
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
-      ['add_to_project', 'capture', 'create_note', 'create_project', 'get_backlinks', 'get_context', 'get_graph', 'get_item', 'link_items', 'list_projects', 'list_recent', 'recall', 'remember', 'search', 'update_note'].sort(),
+      ['add_to_canvas', 'add_to_project', 'capture', 'create_note', 'create_project', 'get_backlinks', 'get_canvas', 'get_context', 'get_graph', 'get_item', 'link_items', 'list_canvases', 'list_projects', 'list_recent', 'recall', 'remember', 'search', 'update_note'].sort(),
     );
     const templates = (await client.listResourceTemplates()).resourceTemplates.map((r) => r.uriTemplate);
     expect(templates).toContain('cabinet://item/{id}');
@@ -293,7 +293,7 @@ describe('real MCP clients', () => {
     const client = new Client({ name: 'stdio-test', version: '1' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(15);
+    expect(tools.tools.length).toBe(18);
     const ctx = parse(await client.callTool({ name: 'get_context', arguments: { topic: 'sourdough' } }));
     expect(ctx).toMatch(/Sourdough/);
     const mem = parse(await client.callTool({ name: 'remember', arguments: { fact: 'Bakes on Sundays.' } }));

@@ -1,13 +1,17 @@
 // Pure geometry for the canvas: snapping, hit tests, resizing and per-type sizes.
 
 import { isKnownCanvasNode, type CanvasNode } from '@cabinet/core/canvas';
+import { CANVAS_GRID, NEW_CARD_SIZE, snapToGrid } from '@cabinet/core/canvas-place';
 import type { Box, Point } from '../lib/camera.ts';
 
 export type { Box, Point } from '../lib/camera.ts';
 export { unionBoxes } from '../lib/camera.ts';
 
+// The grid, card sizes and box tests are shared with the MCP canvas tools (@cabinet/core/canvas-place).
+export { snapToGrid as snap, boxesIntersect as intersects, boxContainsPoint as containsPoint, growBox as grow, boxCenter as center } from '@cabinet/core/canvas-place';
+
 /** Moves and resizes snap to this grid unless Alt is held. */
-export const GRID = 8;
+export const GRID = CANVAS_GRID;
 /** Arrow keys move by this much; with Shift, by `NUDGE_BIG` (same as the project Board). */
 export const NUDGE = 16;
 export const NUDGE_BIG = 64;
@@ -18,33 +22,13 @@ export const DOT_SPACING = 22;
 /** Above this many nodes, only nodes near the viewport are rendered. */
 export const VIRTUALIZE_ABOVE = 300;
 
-export function snap(value: number, grid = GRID): number {
-  return Math.round(value / grid) * grid;
-}
-
 /** Normalised box between two points (for the marquee). */
 export function boxFromPoints([ax, ay]: Point, [bx, by]: Point): Box {
   return { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) };
 }
 
-export function intersects(a: Box, b: Box): boolean {
-  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-}
-
 export function contains(outer: Box, inner: Box): boolean {
   return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
-}
-
-export function containsPoint(box: Box, [x, y]: Point): boolean {
-  return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
-}
-
-export function grow(box: Box, by: number): Box {
-  return { x: box.x - by, y: box.y - by, width: box.width + by * 2, height: box.height + by * 2 };
-}
-
-export function center(box: Box): Point {
-  return [box.x + box.width / 2, box.y + box.height / 2];
 }
 
 /**
@@ -53,7 +37,7 @@ export function center(box: Box): Point {
  */
 export function snapDelta(anchor: { x: number; y: number }, dx: number, dy: number, free = false, grid = GRID): Point {
   if (free) return [dx, dy];
-  return [snap(anchor.x + dx, grid) - anchor.x, snap(anchor.y + dy, grid) - anchor.y];
+  return [snapToGrid(anchor.x + dx, grid) - anchor.x, snapToGrid(anchor.y + dy, grid) - anchor.y];
 }
 
 /** Resize handles: four corners and four sides. */
@@ -70,7 +54,7 @@ export interface Size {
  * the result never goes below `min`, and moving edges snap to the grid unless `free`.
  */
 export function resizeBox(start: Box, handle: Handle, dx: number, dy: number, min: Size, free = false, grid = GRID): Box {
-  const s = (v: number) => (free ? v : snap(v, grid));
+  const s = (v: number) => (free ? v : snapToGrid(v, grid));
   let left = start.x;
   let top = start.y;
   let right = start.x + start.width;
@@ -97,17 +81,7 @@ export function minSize(node: CanvasNode): Size {
 }
 
 /** Size of a newly created node. */
-export const NEW_SIZE = {
-  text: { width: 260, height: 140 },
-  plain: { width: 320, height: 56 },
-  group: { width: 480, height: 320 },
-  /** A library card: note, article, PDF, video, text, quote. */
-  file: { width: 250, height: 150 },
-  /** An image card before its picture is measured; then its height follows the picture. */
-  image: { width: 240, height: 264 },
-  /** A saved link (and a bare JSON Canvas link node). */
-  link: { width: 250, height: 130 },
-} satisfies Record<string, Size>;
+export const NEW_SIZE = NEW_CARD_SIZE;
 
 /** An image card's picture is never taller than this (world px); wider pictures keep their ratio. */
 export const IMAGE_COVER_MAX = 280;

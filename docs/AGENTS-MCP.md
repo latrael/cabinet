@@ -84,6 +84,9 @@ The HTTP endpoint is stateless (a fresh MCP session per request) and always requ
 | `add_to_project` | Reference an item in a project's `## Material`, in a section, with context. |
 | `remember` | Propose a short durable fact in `memories/` (`status: inbox`, `memory.lifecycle: proposed`) with optional `thread_id`, `project`, and `sources` (`{ item?, url?, quote? }`). Returns `{ outcome: "proposed", remembered: false, id, slug, path, status: "proposed" }`. Omit `project` for general/owner-level facts; look up existing projects before creating one. Not returned by `recall` or `get_context` until approved by the owner. |
 | `recall` | Search approved memories. |
+| `list_canvases` | Every canvas with its name, slug, card (`nodes`) and arrow counts and when it was last edited. Seeds "Main" in a library that has none, as the app does. |
+| `get_canvas` | One canvas (by slug or name) without parsing JSON Canvas: `cards` (each with `kind` `item`, `text`, `link`, `missing_item` or `other`, the item it shows with slug, title, type and why, the group it sits in, and its position), `groups` with the ids of their cards, and `arrows` with label, direction and a `reads` line such as `Japanese listening rooms → Supports → Choosing bulb colour temperature`. |
+| `add_to_canvas` | Place library items (`{ item }`) and text cards (`{ text }`, optional `color`) on a canvas in a free spot that overlaps no card or group: next to the card they connect to (or `near`), else near the middle of the canvas. `connect` joins every new card to existing cards (a card id, the slug of an item on the canvas, a group label or a text card's text) with an optional `label` and `direction`. Items already on the canvas are not added twice; arrows still reach them. Existing cards, ids, order and unknown properties are kept. |
 
 ### Memory proposal flow
 
@@ -95,6 +98,10 @@ Calling `remember` always creates a memory **proposal** rather than a live memor
   - For project-scoped facts, call `list_projects` (or `search`) first to find an existing project slug.
   - Only call `create_project` when the work or fact genuinely belongs to an ongoing project or repo that does not exist yet, then pass its returned `slug` to `remember(project: ...)`.
 - Harnesses can supply attribution defaults automatically: over HTTP `/mcp` via `X-Cabinet-Thread` and `X-Cabinet-Project` headers, or over stdio via `--thread`/`--project` flags (or `CABINET_THREAD_ID` / `CABINET_PROJECT` env vars). Explicit `thread_id` / `project` arguments to `remember` override those defaults.
+
+### Canvases
+
+Canvas writes go through the same store as the app's saves: the file is validated and written atomically, committed as `agent:<name>: add 2 cards and 1 arrow to canvas “Main”`, and announced to open pages. A canvas page with no unsaved edits shows the new cards straight away; one with unsaved edits opens the conflict dialog (keep mine, use theirs, or save mine as a copy). If the file changes between the tool's read and its save, the tool re-plans on the new version, so the owner's edit is never overwritten.
 
 Every item is also an MCP resource at `cabinet://item/{id}` (Markdown).
 
