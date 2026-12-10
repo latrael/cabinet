@@ -18,14 +18,26 @@ struct CaptureReceipt: Codable, Identifiable {
 }
 
 struct CaptureDelivery {
+    /// Saved now. Each receipt stays on disk until `acknowledge` (after the notification).
     var receipts: [CaptureReceipt] = []
+    /// Still queued: the server is unreachable, busy, or needs a device token.
     var pending = 0
+    /// Refused by the server (a 4xx such as a missing project) or unreadable. Retrying
+    /// wouldn't help, so these leave the queue and `message` says why.
+    var failed = 0
     var message: String?
+
+    /// Nothing was saved or queued: the panel keeps its content and shows the error.
+    var onlyFailures: Bool { receipts.isEmpty && pending == 0 && failed > 0 }
 }
 
+/// The capture outbox. Every capture is written to disk first, then sent, so nothing is
+/// lost while the server is unreachable. Cabinet retries the outbox in the background,
+/// and the Share extension writes to the same folder through the App Group.
 struct CaptureQueue {
     let folder: URL
     let tokens: DeviceTokenStore
+    var session: URLSession = CaptureClient.defaultSession
 
     static func app(tokens: DeviceTokenStore) -> CaptureQueue {
         let base = CaptureSharing.container ?? URL.applicationSupportDirectory
@@ -91,7 +103,8 @@ struct CaptureQueue {
 
     private func deliver(_ paths: [URL]) async -> CaptureDelivery {
         var result = CaptureDelivery()
-        var unavailable: Set<URL> = []
+        // Servers that just failed: their remaining jobs wait for the next retry.
+        var skipped: Set<URL> = []
         for path in paths {
             if Task.isCancelled { break }
             // A Share invocation and Cabinet’s background retry can see the same file.
@@ -111,24 +124,33 @@ struct CaptureQueue {
                     try FileManager.default.removeItem(at: path)
                     continue
                 }
-                let job = try JSONDecoder().decode(CaptureJob.self, from: Data(contentsOf: path))
+                let job: CaptureJob
+                do {
+                    job = try JSONDecoder().decode(CaptureJob.self, from: Data(contentsOf: path))
+                } catch is DecodingError {
+                    throw CaptureError.rejected("A queued capture couldn’t be read and was removed.")
+                }
                 origin = job.server
-                if unavailable.contains(job.server) {
+                if skipped.contains(job.server) {
                     result.pending += 1
                     continue
                 }
-                let receipt = try await CaptureClient(server: job.server, token: tokens.token(for: job.server)).save(job)
+                let client = CaptureClient(server: job.server, token: tokens.token(for: job.server), session: session)
+                let receipt = try await client.save(job)
                 try JSONEncoder().encode(receipt).write(to: receiptPath, options: .atomic)
                 try FileManager.default.removeItem(at: path)
                 result.receipts.append(receipt)
+            } catch CaptureError.rejected(let message) {
+                // The server refused this job; sending it again would only fail again.
+                try? FileManager.default.removeItem(at: path)
+                cleanBatch(path.deletingLastPathComponent())
+                result.failed += 1
+                result.message = message
             } catch {
-                if let origin, error is URLError || (error as? CaptureError)?.isUnavailable == true {
-                    unavailable.insert(origin)
-                }
+                if let origin { skipped.insert(origin) }
                 result.pending += 1
-                if error is URLError || (error as? CaptureError)?.isUnavailable == true {
-                    continue
-                }
+                // Unreachable or busy servers are expected while offline: stay quiet and retry.
+                if error is URLError || (error as? CaptureError)?.isUnavailable == true { continue }
                 result.message = error.localizedDescription
             }
         }
