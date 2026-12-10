@@ -614,7 +614,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
         {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, registerItems, clientToWorld, viewport, camera, setCamera, announce })}
 
         <p id={instructions} className="sr-only">
-          Arrow keys move the selected card. Enter opens it, or edits a text card or a group name. Alt with an arrow key resizes it. Delete removes it from the canvas.
+          Arrow keys move the selected card. Enter opens it. On a text card or a group name, Enter edits it in place. Alt with an arrow key resizes it. Delete removes it from the canvas.
           {` This canvas has ${plural(doc.nodes.length, 'card')} and ${plural(doc.edges.length, 'arrow')}.`}
         </p>
         <div className="sr-only" aria-live="polite" data-testid="canvas-announcer">
