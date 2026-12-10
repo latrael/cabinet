@@ -35,7 +35,14 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: parent, path: '/item/$id', component: ItemPage, validateSearch: (s: Record<string, unknown>) => ({ edit: s.edit ? 1 : undefined }) }),
   createRoute({ getParentRoute: parent, path: '/projects', component: ProjectsPage }),
   createRoute({ getParentRoute: parent, path: '/canvases', component: CanvasesPage }),
-  createRoute({ getParentRoute: parent, path: '/canvases/$slug', component: CanvasPage, staticData: { fullBleed: true } }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/canvases/$slug',
+    component: CanvasPage,
+    staticData: { fullBleed: true },
+    // `item`: select that item's cards and bring them into view on open (from an item page's "On canvases").
+    validateSearch: (s: Record<string, unknown>): { item?: string } => (str(s.item) ? { item: str(s.item) } : {}),
+  }),
   createRoute({ getParentRoute: parent, path: '/collections', component: CollectionsPage }),
   createRoute({ getParentRoute: parent, path: '/collections/$name', component: CollectionPage }),
   createRoute({ getParentRoute: parent, path: '/search', component: SearchPage, validateSearch: (s: Record<string, unknown>) => ({ q: str(s.q), type: str(s.type) }) }),

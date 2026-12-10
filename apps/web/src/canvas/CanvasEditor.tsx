@@ -112,7 +112,11 @@ function drawerRemembered() {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slots?: CanvasEditorSlots }) {
+/**
+ * `revealItem`: an item id whose cards are selected and brought into view when the canvas opens
+ * (the `?item=` search param, from an item page's "On canvases"). Read once, on mount.
+ */
+export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: CanvasDetail; slots?: CanvasEditorSlots; revealItem?: string }) {
   const slug = detail.slug;
   const navigate = useNavigate();
   const actions = useCanvasActions();
@@ -443,6 +447,22 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     store.select(ids);
     requestAnimationFrame(() => focusQuietly(ids[0]));
   }, [focusQuietly, slug, store]);
+
+  // Opened for an item ("On canvases" on its page): select its cards, bring them into view, focus the first.
+  const [revealOnOpen] = useState(revealItem);
+  useEffect(() => {
+    if (!revealOnOpen) return;
+    const shown = store.doc.nodes.filter((n) => {
+      const ref = isKnownCanvasNode(n) && n.type === 'file' ? detail.items[n.file] : undefined;
+      return !!ref && !ref.missing && ref.id === revealOnOpen;
+    });
+    if (!shown.length) return;
+    store.select(shown.map((n) => n.id));
+    revealNode(unionBoxes(shown.map(nodeBox))!);
+    revealNode(nodeBox(shown[0])); // when they do not all fit, at least the first
+    requestAnimationFrame(() => focusQuietly(shown[0].id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Editing ends if the node goes away (undo, an external change).
   const editingNode = editing ? doc.nodes.find((n) => n.id === editing) : undefined;

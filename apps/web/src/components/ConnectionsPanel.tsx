@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Check, FolderKanban, Link2, Plus, Sparkles, X } from 'lucide-react';
-import { api, type ItemDetail, type RelatedHit, type Suggestion } from '../lib/api.ts';
+import { ArrowDownLeft, ArrowUpRight, Check, FolderKanban, Frame, Link2, Plus, Sparkles, X } from 'lucide-react';
+import { api, itemCanvasesQuery, type ItemDetail, type RelatedHit, type Suggestion } from '../lib/api.ts';
 import { TYPE_ICON } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
 import { GraphCanvas, type GraphData } from './GraphCanvas.tsx';
@@ -15,6 +15,30 @@ function Section({ title, count, children, testid }: { title: string; count?: nu
       </h3>
       {children}
     </section>
+  );
+}
+
+const cardCount = (n: number) => (n === 1 ? undefined : `${n} cards`);
+
+/** "On canvases": each canvas that shows the item opens with its card selected and in view. Nothing when there are none. */
+function OnCanvases({ itemId }: { itemId: string }) {
+  const q = useQuery(itemCanvasesQuery(itemId));
+  const list = q.data ?? [];
+  if (!list.length) return null;
+  return (
+    <Section title="On canvases" count={list.length} testid="on-canvases">
+      {list.map((c) => (
+        <Link key={c.slug} to="/canvases/$slug" params={{ slug: c.slug }} search={{ item: itemId }} className="group flex gap-2 px-1.5 py-1 hover:bg-card" data-canvas={c.slug}>
+          <span className="mt-[3px] text-faded">
+            <Frame size={13} strokeWidth={1.7} />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-serif text-[14.5px] leading-snug group-hover:text-lamp">{c.name}</span>
+            {cardCount(c.nodeIds.length) && <span className="block text-[12.5px] leading-snug text-faded">{cardCount(c.nodeIds.length)}</span>}
+          </span>
+        </Link>
+      ))}
+    </Section>
   );
 }
 
@@ -133,6 +157,7 @@ export function ConnectionsPanel({ detail }: { detail: ItemDetail }) {
           ))}
         </Section>
       )}
+      <OnCanvases itemId={item.id} />
       <Section title="Linked from" count={backlinks.length} testid="backlinks">
         {backlinks.length === 0 ? (
           <p className="text-[13px] text-faded">Nothing links here yet.</p>

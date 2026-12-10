@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, FolderKanban, Plus, Search } from 'lucide-react';
-import { api, projectPreviewsQuery, thumbUrl, type ItemSummary, type ProjectWithPreview, type SearchHit } from '../lib/api.ts';
+import { DEFAULT_CANVAS_NAME } from '@cabinet/core/canvas';
+import { api, canvasesQuery, projectPreviewsQuery, thumbUrl, type CanvasSummary, type ItemSummary, type ProjectWithPreview, type SearchHit } from '../lib/api.ts';
 import { longDate, MOD, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 import { openCapture, openNewProject } from '../lib/store.ts';
 import { ItemCard } from '../components/ItemCard.tsx';
 import { isUrl } from '../components/CaptureSheet.tsx';
+import { byRecent } from '../canvas/actions.ts';
+import { CanvasTilePreview } from '../canvas/CanvasTilePreview.tsx';
+import { canvasMeta } from '../canvas/format.ts';
+import '../canvas/canvases-list.css';
 import './home-projects.css';
 
 interface HomeData {
@@ -51,6 +56,8 @@ export function HomePage() {
         {active.length > 0 && <div className="home-continue-grid">{active.map((p) => <ContinueCard key={p.id} project={p} />)}</div>}
       </section>
 
+      <RecentCanvases />
+
       <section aria-labelledby="revisit" className="mb-10">
         <h2 id="revisit" className="section-title">Revisit</h2>
         {home.isError && <p role="status" className="mt-4 text-[14px] text-alert">Revisit picks could not be loaded.</p>}
@@ -82,6 +89,40 @@ export function HomePage() {
         </section>
       )}
     </div>
+  );
+}
+
+/** How many canvases Home shows. */
+const HOME_CANVASES = 3;
+
+/** Nothing worth showing yet: no canvases, or only the empty "Main" every library starts with. */
+function onlyEmptyMain(list: CanvasSummary[]): boolean {
+  return list.length === 0 || (list.length === 1 && list[0].nodeCount === 0 && list[0].name === DEFAULT_CANVAS_NAME);
+}
+
+/** The most recently edited canvases, as schematic tiles. Each opens at its remembered camera. */
+function RecentCanvases() {
+  const q = useQuery(canvasesQuery);
+  if (!q.data || onlyEmptyMain(q.data)) return null;
+  const recent = byRecent(q.data).slice(0, HOME_CANVASES);
+  return (
+    <section aria-labelledby="home-canvases" className="mb-10" data-testid="home-canvases">
+      <div className="section-title flex items-baseline justify-between gap-3">
+        <h2 id="home-canvases" className="[font:inherit] tracking-[inherit]">Canvases</h2>
+        <Link to="/canvases" className="text-[12px] font-medium tracking-normal normal-case text-ink-soft hover:text-lamp">All canvases</Link>
+      </div>
+      <ul className="home-canvas-grid">
+        {recent.map((c) => (
+          <li key={c.slug} className="cv-tile" data-canvas={c.slug}>
+            <Link to="/canvases/$slug" params={{ slug: c.slug }} className="cv-tile-link">
+              <CanvasTilePreview preview={c.preview} />
+              <span className="cv-tile-name">{c.name}</span>
+              <span className="cv-tile-meta">{canvasMeta(c)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -6,6 +6,7 @@ import {
   CanvasValidationError,
   DEFAULT_CANVAS_NAME,
   assertCanvasSlug,
+  canvasFileNodes,
   canvasFilePaths,
   canvasName,
   canvasPath,
@@ -23,6 +24,7 @@ import {
   type CanvasFileRef,
   type CanvasMeta,
   type CanvasSummary,
+  type ItemCanvasRef,
 } from './canvas.ts';
 import type { AutoCommitter } from './git.ts';
 import { sha1, slugify } from './ids.ts';
@@ -79,6 +81,13 @@ export class CanvasStore {
   private host: CanvasStoreHost;
   /** sha1 of each canvas file as last written or seen by us, keyed by library-relative path. Lets the watcher ignore our own writes. */
   private known = new Map<string, string>();
+  /**
+   * Which canvases show which library files: each canvas's name and the `file` node ids per
+   * path, plus the reverse map from path to canvas slugs. Built by `scan` (on open) and kept
+   * current by every write, delete and watcher event, so `forItem` never reads canvas files.
+   */
+  private shown = new Map<string, { name: string; files: Map<string, string[]> }>();
+  private byFile = new Map<string, Set<string>>();
 
   constructor(host: CanvasStoreHost) {
     this.host = host;
@@ -128,16 +137,68 @@ export class CanvasStore {
     return slug;
   }
 
-  /** Remember the hashes of the files on disk so the watcher can tell our writes from external ones. */
+  /**
+   * Remember the hashes of the files on disk so the watcher can tell our writes from external
+   * ones, and rebuild the index of which items each canvas shows.
+   */
   scan() {
     this.known.clear();
+    this.shown.clear();
+    this.byFile.clear();
     for (const slug of this.slugs()) {
+      let text: string;
       try {
-        this.known.set(canvasPath(slug), sha1(readFileSync(this.abs(slug))));
+        text = readFileSync(this.abs(slug), 'utf8');
       } catch {
-        /* unreadable: treat as unknown */
+        continue; // unreadable: treat as unknown
       }
+      this.known.set(canvasPath(slug), sha1(text));
+      this.indexText(slug, text);
     }
+  }
+
+  // ------------------------------------------------------------------ item → canvases index
+
+  private unindex(slug: string) {
+    const entry = this.shown.get(slug);
+    if (!entry) return;
+    this.shown.delete(slug);
+    for (const path of entry.files.keys()) {
+      const slugs = this.byFile.get(path);
+      slugs?.delete(slug);
+      if (slugs && !slugs.size) this.byFile.delete(path);
+    }
+  }
+
+  private indexDoc(slug: string, doc: CanvasDocument) {
+    this.unindex(slug);
+    const files = canvasFileNodes(doc);
+    this.shown.set(slug, { name: canvasName(doc, slug), files });
+    for (const path of files.keys()) {
+      let slugs = this.byFile.get(path);
+      if (!slugs) this.byFile.set(path, (slugs = new Set()));
+      slugs.add(slug);
+    }
+  }
+
+  /** Index a canvas from its file text. A file that does not parse shows nothing. */
+  private indexText(slug: string, text: string) {
+    try {
+      this.indexDoc(slug, parseCanvas(text).doc);
+    } catch {
+      this.unindex(slug);
+    }
+  }
+
+  /** The canvases that show the library file at `path` (an item's `.md` path), sorted by name. */
+  forItem(path: string): ItemCanvasRef[] {
+    const out: ItemCanvasRef[] = [];
+    for (const slug of this.byFile.get(path) ?? []) {
+      const entry = this.shown.get(slug);
+      const nodeIds = entry?.files.get(path);
+      if (entry && nodeIds?.length) out.push({ slug, name: entry.name, path: canvasPath(slug), nodeIds: [...nodeIds] });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.slug.localeCompare(b.slug));
   }
 
   // ------------------------------------------------------------------ reads
@@ -232,13 +293,15 @@ export class CanvasStore {
 
   // ------------------------------------------------------------------ writes
 
-  private write(slug: string, text: string) {
+  /** Write a canvas file atomically. `doc` is the document `text` was serialised from, for the index. */
+  private write(slug: string, text: string, doc: CanvasDocument) {
     const abs = this.abs(slug);
     mkdirSync(dirname(abs), { recursive: true });
     const tmp = join(dirname(abs), `.${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`);
     writeFileSync(tmp, text);
     renameSync(tmp, abs);
     this.known.set(canvasPath(slug), sha1(text));
+    this.indexDoc(slug, doc);
   }
 
   private announce(data: CanvasEventData, author: Author | undefined, origin: 'app' | 'disk' = 'app') {
@@ -255,7 +318,7 @@ export class CanvasStore {
     const slug = this.uniqueSlug(clean);
     valid.cabinetName = clean;
     const text = serializeCanvasChecked(valid);
-    this.write(slug, text);
+    this.write(slug, text, valid);
     this.host.git()?.track(canvasPath(slug), author, `add canvas “${clean}”`);
     this.announce({ change: 'created', slug }, author);
     return this.get(slug);
@@ -283,7 +346,7 @@ export class CanvasStore {
     if (text === currentText) {
       return { canvas: { ...this.meta(slug, doc, text, mtime), doc, items: this.fileRefs(doc) }, droppedEdges };
     }
-    this.write(slug, text);
+    this.write(slug, text, doc);
     this.host.git()?.track(canvasPath(slug), author, `edit canvas “${canvasName(doc, slug)}”`);
     this.announce({ change: 'updated', slug }, author);
     return { canvas: this.get(slug), droppedEdges };
@@ -301,14 +364,15 @@ export class CanvasStore {
     const out = serializeCanvasChecked(doc);
     if (next === slug) {
       if (out === text) return this.get(slug);
-      this.write(slug, out);
+      this.write(slug, out, doc);
       this.host.git()?.track(canvasPath(slug), author, `rename canvas “${oldName}” → “${clean}”`);
       this.announce({ change: 'updated', slug }, author);
       return this.get(slug);
     }
-    this.write(next, out);
+    this.write(next, out, doc);
     unlinkSync(this.abs(slug));
     this.known.delete(canvasPath(slug));
+    this.unindex(slug);
     this.host.git()?.track(canvasPath(slug), author);
     this.host.git()?.track(canvasPath(next), author, `rename canvas “${oldName}” → “${clean}”`);
     this.announce({ change: 'renamed', slug: next, oldSlug: slug }, author);
@@ -334,6 +398,7 @@ export class CanvasStore {
     }
     unlinkSync(this.abs(slug));
     this.known.delete(canvasPath(slug));
+    this.unindex(slug);
     this.host.git()?.track(canvasPath(slug), author, `delete canvas “${name}”`);
     this.announce({ change: 'deleted', slug }, author);
   }
@@ -353,7 +418,7 @@ export class CanvasStore {
         const { doc } = parseCanvas(text);
         const count = rewriteCanvasFilePaths(doc, from, to) + (links ? rewriteCanvasLinks(doc, links.from, links.to) : 0);
         if (!count) continue;
-        this.write(slug, serializeCanvasChecked(doc));
+        this.write(slug, serializeCanvasChecked(doc), doc);
         this.host.git()?.track(canvasPath(slug), author, `update canvas “${canvasName(doc, slug)}” for ${to}`);
         this.announce({ change: 'updated', slug }, author);
         changed.push(slug);
@@ -374,6 +439,7 @@ export class CanvasStore {
       if (existsSync(join(this.host.root, rel))) return;
       if (!this.known.has(rel)) return; // already handled (our own delete or rename)
       this.known.delete(rel);
+      this.unindex(slug);
       this.host.git()?.track(rel, 'you', `delete canvas ${slug} (external)`);
       this.announce({ change: 'deleted', slug }, undefined, 'disk');
       return;
@@ -390,9 +456,11 @@ export class CanvasStore {
     this.known.set(rel, hash);
     let name = slug;
     try {
-      name = canvasName(parseCanvas(text).doc, slug);
+      const { doc } = parseCanvas(text);
+      name = canvasName(doc, slug);
+      this.indexDoc(slug, doc);
     } catch {
-      /* still announce it: the page shows the parse error */
+      this.unindex(slug); // still announce it: the page shows the parse error
     }
     this.host.git()?.track(rel, 'you', `${before ? 'edit' : 'add'} canvas “${name}” (external)`);
     this.announce({ change: before ? 'updated' : 'created', slug }, undefined, 'disk');

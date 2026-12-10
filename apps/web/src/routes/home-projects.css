@@ -79,3 +79,42 @@
     grid-row: 2;
   }
 }
+
+/* Recent canvases: the canvases list's tiles, three across (a swipeable row on phones). */
+.home-canvas-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 16px;
+}
+
+.home-canvas-grid .cv-tile-name {
+  padding-right: 0;
+  font-size: 19px;
+}
+
+.home-canvas-grid .cv-tile-preview {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 640px) {
+  .home-canvas-grid {
+    grid-template-columns: none;
+    grid-auto-columns: 72%;
+    grid-auto-flow: column;
+    gap: 14px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .home-canvas-grid > li {
+    scroll-snap-align: start;
+  }
+
+  .home-canvas-grid::-webkit-scrollbar {
+    display: none;
+  }
+}

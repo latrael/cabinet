@@ -49,7 +49,8 @@ export function useLibraryEvents() {
         const e = JSON.parse((msg as MessageEvent).data);
         for (const l of listeners) l(e);
         if (e.kind === 'job' && e.data?.state === 'started') return;
-        // A canvas save only changes the canvas list, so it should not refetch the whole app.
+        // A canvas save only changes the canvas lists (all canvases, and the ones an item is on),
+        // so it should not refetch the whole app.
         if (!isCanvasEvent(e)) canvasesOnly = false;
         if (pending) clearTimeout(pending);
         pending = setTimeout(() => {
@@ -60,7 +61,7 @@ export function useLibraryEvents() {
               const k = q.queryKey[0];
               // the open item and the open canvas are refreshed by their own views, to respect unsaved edits
               if (k === 'item-edit' || k === 'canvas-edit') return false;
-              return onlyCanvases ? k === 'canvases' : true;
+              return onlyCanvases ? k === 'canvases' || k === 'item-canvases' : true;
             },
           });
         }, 120);

@@ -215,9 +215,38 @@ describe('canvases API', () => {
     expect(after.items['notes/calm-rooms.md']).toMatchObject({ missing: false, id: item.id });
   });
 
+  test('GET /api/items/:id/canvases lists the canvases that show an item, following saves, renames and deletes', async () => {
+    const item = (await api('/api/items/vinyl-care')).data.item;
+    const list = async () => (await api(`/api/items/${item.id}/canvases`)).data.canvases;
+    expect(await api(`/api/items/${item.id}/canvases`)).toEqual({ status: 200, data: { canvases: [] } });
+    // by slug as well as by id, like GET /api/items/:id
+    expect((await api('/api/items/vinyl-care/canvases')).status).toBe(200);
+    expect((await api('/api/items/no-such-item/canvases')).status).toBe(404);
+
+    const a = (await api('/api/canvases', { method: 'POST', json: { name: 'Turntable corner', doc: { nodes: [card('v1', item.path), card('v2', item.path)], edges: [] } } })).data;
+    const b = (await api('/api/canvases', { method: 'POST', json: { name: 'Another board', doc: { nodes: [card('v3', item.path)], edges: [] } } })).data;
+    expect(await list()).toEqual([
+      { slug: b.slug, name: 'Another board', path: `canvases/${b.slug}.canvas`, nodeIds: ['v3'] },
+      { slug: a.slug, name: 'Turntable corner', path: `canvases/${a.slug}.canvas`, nodeIds: ['v1', 'v2'] },
+    ]);
+
+    await api(`/api/canvases/${a.slug}`, { method: 'PUT', json: { doc: { nodes: [card('v2', item.path)], edges: [] }, baseHash: a.hash } });
+    await api(`/api/canvases/${b.slug}/rename`, { method: 'POST', json: { name: 'Zed board' } });
+    expect((await list()).map((c: { slug: string; nodeIds: string[] }) => `${c.slug}:${c.nodeIds}`)).toEqual([`${a.slug}:v2`, 'zed-board:v3']);
+
+    const renamed = (await api(`/api/items/${item.id}/rename`, { method: 'POST', json: { name: 'Caring for vinyl' } })).data;
+    expect(renamed.item.path).toBe('notes/caring-for-vinyl.md');
+    expect((await list()).map((c: { slug: string }) => c.slug)).toEqual([a.slug, 'zed-board']);
+
+    await api(`/api/canvases/${a.slug}`, { method: 'DELETE' });
+    await api('/api/canvases/zed-board', { method: 'DELETE' });
+    expect(await list()).toEqual([]);
+  });
+
   test('device tokens cannot reach canvases', async () => {
     const d = (await api('/api/settings/devices', { method: 'POST', json: { name: 'Phone' } })).data;
     expect((await api('/api/canvases', { headers: { authorization: `Bearer ${d.token}` } })).status).toBe(403);
+    expect((await api('/api/items/vinyl-care/canvases', { headers: { authorization: `Bearer ${d.token}` } })).status).toBe(403);
   });
 });
 
