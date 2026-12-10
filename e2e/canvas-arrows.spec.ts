@@ -151,7 +151,9 @@ test('dropping on empty canvas makes a connected text card there; self-loops are
   expect(node.type).toBe('text');
   const edge = edges().at(-1)!;
   expect(edge).toMatchObject({ fromNode: 'n-primer', fromSide: 'right', toNode: node.id, toSide: 'left', toEnd: 'arrow' });
-  await expect(card(page, node.id)).toHaveAttribute('aria-pressed', 'true');
+  // It opens for typing straight away.
+  await expect(card(page, node.id)).toHaveAttribute('data-editing', 'true');
+  await expect(page.getByRole('textbox', { name: 'Text card' })).toBeFocused();
   const box = (await card(page, node.id).boundingBox())!;
   expect(Math.abs(box.x - drop.x)).toBeLessThanOrEqual(8); // its left side sits where the arrow was released
   expect(Math.abs(box.y + box.height / 2 - drop.y)).toBeLessThanOrEqual(8);
@@ -192,7 +194,7 @@ test('keyboard: C, arrow keys and Enter connect with no mouse; Connect in the se
   // Connect in the selection bar, by keyboard.
   await card(page, 'n-primer').click();
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Connect', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Connect', 'Colour', 'Remove']);
   await bar.getByRole('button', { name: 'Connect' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('connect-target')).toHaveAttribute('data-node', 'n-rooms');
@@ -229,11 +231,11 @@ test('the editor sets label, direction and colour; Delete and the editor remove 
   await editor(page).getByRole('radio', { name: 'No arrowheads' }).click();
   await expect.poll(() => [edgeIn('e-informs')?.fromEnd, edgeIn('e-informs')?.toEnd]).toEqual(['none', 'none']);
   await expect(page.locator('[data-edge-id="e-informs"] .cv-arrowhead')).toHaveCount(0);
-  await editor(page).getByRole('radio', { name: 'Green' }).click();
+  await editor(page).getByRole('button', { name: 'Green', exact: true }).click();
   await expect.poll(() => edgeIn('e-informs')?.color).toBe('4');
-  await editor(page).getByRole('radio', { name: 'Ink' }).click();
+  await editor(page).getByRole('button', { name: 'No colour' }).click();
   await expect.poll(() => edgeIn('e-informs')?.color).toBeUndefined();
-  await editor(page).getByRole('radio', { name: 'Cyan' }).click();
+  await editor(page).getByRole('button', { name: 'Cyan', exact: true }).click();
   await expect.poll(() => edgeIn('e-informs')?.color).toBe('5');
 
   // Click elsewhere: closes; the arrow is drawn in its colour once deselected.

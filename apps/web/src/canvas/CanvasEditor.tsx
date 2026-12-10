@@ -382,6 +382,8 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     announce,
     getTool: () => tool,
     blocked: () => !!autosave.conflict,
+    // Open the new connected text card for typing once the pointer gesture is over.
+    editNode: (id) => requestAnimationFrame(() => setEditing(id)),
   });
   const hiddenEdge = useSignal(arrows.controller.hidden);
 

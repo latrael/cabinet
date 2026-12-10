@@ -168,8 +168,6 @@ export function ArrowEditor({ store, edge, edges, anchor, viewport, autoFocus, o
           })}
         </div>
         <ColorPicker
-          label="Arrow colour"
-          defaultName="Ink"
           value={edge.color}
           onChange={(color) => {
             if (store.updateEdges('Colour arrow', { [edge.id]: { color } })) announce(color ? 'Changed the arrow colour' : 'Arrow colour reset to ink');
