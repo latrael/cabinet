@@ -119,10 +119,10 @@ test('select, shift-click, marquee, select all, nudge, keyboard resize, delete a
   await card(page, 'n-rooms').click();
   await expect(card(page, 'n-rooms')).toHaveAttribute('aria-pressed', 'true');
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Colour', 'Remove']);
   await card(page, 'n-primer').click({ modifiers: ['Shift'] });
   await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(2);
-  await expect(bar.getByRole('button')).toHaveText(['Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Colour', 'Remove']);
   await card(page, 'n-primer').click({ modifiers: ['Shift'] });
   await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(1);
 
@@ -179,6 +179,9 @@ test('duplicate, copy and paste, and new cards from the toolbar, all undoable', 
   await page.getByRole('button', { name: 'Free text', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => file().nodes.filter((n) => n.cabinetStyle === 'plain').length).toBe(2);
+  // New text opens for typing (#34); Esc leaves it, empty, without another undo step.
+  await expect(page.getByRole('textbox', { name: 'Free text' })).toBeFocused();
+  await page.keyboard.press('Escape');
 
   for (let i = 0; i < 4; i++) await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => file().nodes.length).toBe(7);
@@ -323,7 +326,7 @@ for (const choice of ['Keep mine', 'Use theirs', 'Save mine as a copy'] as const
   });
 }
 
-test('pasting a link on the canvas saves it and places it where the pointer is', async ({ page }) => {
+test('pasting a link on the canvas saves it to the inbox and places it where the pointer is', async ({ page }) => {
   await open(page);
   await page.keyboard.press('ControlOrMeta+0');
   const vp = (await page.locator('[data-canvas-viewport]').boundingBox())!;
@@ -335,11 +338,9 @@ test('pasting a link on the canvas saves it and places it where the pointer is',
     return [(p.x - r.left - Number(m[1])) / Number(m[3]), (p.y - r.top - Number(m[2])) / Number(m[3])];
   }, at);
   await pasteText(page, 'https://example.com/canvas-paste-test');
-  const sheet = page.getByTestId('capture-sheet');
-  await expect(sheet).toBeVisible();
-  await sheet.getByTestId('capture-save').click();
-  await expect(sheet).toBeHidden();
+  // Saved straight away (#34): no capture sheet for a link.
   await expect.poll(() => file().nodes.length).toBe(8);
+  await expect(page.getByTestId('capture-sheet')).toHaveCount(0);
   const placed = file().nodes.at(-1)!;
   expect(placed.type).toBe('file');
   expect(Math.abs(placed.x + placed.width / 2 - world[0])).toBeLessThanOrEqual(8);

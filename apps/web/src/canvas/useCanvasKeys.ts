@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, type RefObject } from 'react';
 import { getUi } from '../lib/store.ts';
+import { isUrl } from '../components/CaptureSheet.tsx';
 import { cards, copySelection, duplicateSelection, groupSelection, nudgeSelection, pasteFragment, removeSelection, resizeSelection, type CreateKind } from './commands.ts';
 import { isFragment, type CanvasFragment } from './doc-ops.ts';
 import { NUDGE, NUDGE_BIG, type Point } from './geometry.ts';
@@ -23,6 +24,8 @@ export interface KeysApi {
   panBy: (dx: number, dy: number) => void;
   /** World point to paste at: the pointer when it is over the canvas, else null (offset paste). */
   pastePoint: () => Point | null;
+  /** A link was pasted on the canvas: save it to the inbox and place it (cards, #34). */
+  pasteLink?: (url: string) => void;
   revealSelection: () => void;
   announce: (message: string) => void;
   /** True while something modal is open on the canvas page (the conflict dialog). */
@@ -187,7 +190,17 @@ export function useCanvasKeys(apiValue: KeysApi) {
       }
       const mine = clipboard.current;
       if (!fragment && mine && e.clipboardData.getData('text/plain') === mine.text && !e.clipboardData.files.length) fragment = mine.fragment;
-      if (!fragment) return; // a link, text or file: the app shell saves it and places it here
+      if (!fragment) {
+        // A link is saved straight to the inbox and placed under the pointer. Text and files go
+        // to the app shell, which opens the capture sheet and places the result here.
+        const text = e.clipboardData.getData('text/plain').trim();
+        if (api.current.pasteLink && !e.clipboardData.files.length && text && !/\s/.test(text) && isUrl(text)) {
+          e.preventDefault();
+          e.stopPropagation();
+          api.current.pasteLink(text.startsWith('www.') ? `https://${text}` : text);
+        }
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       const at = api.current.pastePoint();

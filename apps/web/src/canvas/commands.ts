@@ -30,17 +30,75 @@ export function groupSelection(store: CanvasStore): string | null {
   const box = unionBoxes(nodes.map(nodeBox));
   if (!box) return null;
   const pad = GROUP_PADDING;
-  const group: CanvasGroupNode = { id: newId(), type: 'group', label: 'Group', x: snap(box.x - pad), y: snap(box.y - pad * 1.5), width: snap(box.width + pad * 2), height: snap(box.height + pad * 2.5) };
+  const x = snap(box.x - pad);
+  const y = snap(box.y - pad);
+  const group: CanvasGroupNode = { id: newId(), type: 'group', label: 'Group', x, y, width: snap(box.x + box.width + pad) - x, height: snap(box.y + box.height + pad) - y };
   store.addNodes('Group cards', [group]);
   return group.id;
 }
 
 /** Place a library item as a file card centred on `at`. */
 export function placeItem(store: CanvasStore, item: Pick<Item, 'path' | 'type'>, at: Point): string {
-  const size = item.type === 'image' ? NEW_SIZE.image : NEW_SIZE.file;
+  const size = item.type === 'image' ? NEW_SIZE.image : item.type === 'link' ? NEW_SIZE.link : NEW_SIZE.file;
   const node: CanvasFileNode = { id: newId(), type: 'file', file: item.path, x: snap(at[0] - size.width / 2), y: snap(at[1] - size.height / 2), width: size.width, height: size.height };
   store.addNodes('Add card', [node]);
   return node.id;
+}
+
+/**
+ * Colour the selected cards, groups and arrows with a preset id (`"1"`–`"6"`), a hex colour, or
+ * none (`undefined` removes the property). One undoable step. Returns how many were changed.
+ */
+export function colorSelection(store: CanvasStore, color: string | undefined): number {
+  const nodes = store.selectedNodes().filter((n) => n.color !== color);
+  const edges = store.doc.edges.filter((e) => store.edgeSelection.has(e.id) && e.color !== color);
+  if (!nodes.length && !edges.length) return 0;
+  const strip = <T extends Record<string, unknown>>(o: T): T => {
+    const next: Record<string, unknown> = { ...o };
+    if (color) next.color = color;
+    else delete next.color;
+    return next as T;
+  };
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const edgeIds = new Set(edges.map((e) => e.id));
+  store.commit(color ? 'Colour' : 'Remove colour', (doc) => ({
+    ...doc,
+    nodes: nodeIds.size ? doc.nodes.map((n) => (nodeIds.has(n.id) ? strip(n) : n)) : doc.nodes,
+    edges: edgeIds.size ? doc.edges.map((e) => (edgeIds.has(e.id) ? strip(e) : e)) : doc.edges,
+  }));
+  return nodes.length + edges.length;
+}
+
+/**
+ * Save the text of a text card or free text after editing it in place, growing the card to fit
+ * (never shrinking one the person made taller). One undoable step; false when nothing changed.
+ */
+export function editText(store: CanvasStore, id: string, text: string, fitHeight?: number): boolean {
+  const node = store.doc.nodes.find((n) => n.id === id);
+  if (!node || node.type !== 'text') return false;
+  const patch: NodePatch = {};
+  if (node.text !== text) patch.text = text;
+  if (fitHeight && fitHeight > node.height) patch.height = Math.ceil(fitHeight / 8) * 8;
+  if (!Object.keys(patch).length) return false;
+  return store.updateNodes(node.cabinetStyle === 'plain' ? 'Edit free text' : 'Edit text card', { [id]: patch });
+}
+
+/** Rename a group in place. An empty name removes the label. */
+export function renameGroup(store: CanvasStore, id: string, label: string): boolean {
+  const node = store.doc.nodes.find((n) => n.id === id);
+  if (!node || node.type !== 'group') return false;
+  const next = label.trim();
+  if ((node.label ?? '') === next) return false;
+  return store.commit('Rename group', (doc) => ({
+    ...doc,
+    nodes: doc.nodes.map((n) => {
+      if (n.id !== id) return n;
+      const out: Record<string, unknown> = { ...n };
+      if (next) out.label = next;
+      else delete out.label;
+      return out as CanvasNode;
+    }),
+  }));
 }
 
 /** ⌘D: copies of the selection (and the arrows between them), offset by 24px, selected. */

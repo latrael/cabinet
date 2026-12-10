@@ -39,6 +39,14 @@ type Gesture =
   | { kind: 'resize'; id: number; start: Point; node: string; from: Box; handle: Handle; min: Size; box: Box; moved: boolean };
 
 const MOVE_THRESHOLD = 4;
+
+function groupTabAt(x: number, y: number): Element | null {
+  return document.elementsFromPoint?.(x, y).find((el) => el.classList.contains('cv-group-label')) ?? null;
+}
+
+function isField(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest('textarea, input, [contenteditable="true"]');
+}
 const TOUCH_THRESHOLD = 8;
 
 export function useCanvasGestures(apiValue: GestureApi) {
@@ -89,6 +97,8 @@ export function useCanvasGestures(apiValue: GestureApi) {
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    // Typing in a card edited in place: the textarea or name field keeps its own pointer behaviour.
+    if (isField(e.target)) return;
     const a = api.current;
     const touch = e.pointerType === 'touch';
     pointers.current.set(e.pointerId, { point: [e.clientX, e.clientY], touch });
@@ -98,7 +108,9 @@ export function useCanvasGestures(apiValue: GestureApi) {
       cancel(); // a mouse gesture whose pointerup was lost (released outside the window)
     }
     if (e.button !== 0 && e.button !== 1) return;
-    const target = e.target as Element;
+    // A selected group's name tab sits under the top resize strip: the tab wins, so it can be dragged.
+    const tab = (e.target as Element).closest('[data-handle="n"]') ? groupTabAt(e.clientX, e.clientY) : null;
+    const target = tab ?? (e.target as Element);
     const start: Point = [e.clientX, e.clientY];
 
     if (e.button === 1 || a.getTool() === 'pan' || a.isSpaceHeld()) {
@@ -279,7 +291,9 @@ export function useCanvasGestures(apiValue: GestureApi) {
   };
 
   const onDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    const node = (e.target as Element).closest<HTMLElement>('[data-node-id]');
+    if (isField(e.target)) return;
+    const target = (e.target as Element).closest('[data-handle="n"]') ? (groupTabAt(e.clientX, e.clientY) ?? (e.target as Element)) : (e.target as Element);
+    const node = target.closest<HTMLElement>('[data-node-id]');
     if (node) api.current.open(node.dataset.nodeId!);
   };
 

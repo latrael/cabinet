@@ -48,32 +48,34 @@
   top: 0;
 }
 
-/* ------------------------------------------------------------ nodes */
+/* ------------------------------------------------------------ nodes (mockups 01 and 06) */
 .cv-node {
   position: absolute;
   box-sizing: border-box;
   outline: none;
 }
+/* Cards sit on a shadow, not a hairline (the faint rim only keeps the edge in dark mode). */
 .cv-node[data-chrome='card'] {
   overflow: hidden;
   background: var(--color-card);
-  border: 1px solid var(--color-rule);
+  border: 1px solid color-mix(in srgb, var(--color-rule) 55%, transparent);
   border-radius: var(--radius-card);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 5%),
-    0 6px 16px -10px rgb(0 0 0 / 22%);
+  box-shadow: var(--shadow-float);
 }
 .cv-node[data-chrome='card'][data-selected] {
   border-color: var(--color-lamp);
   box-shadow:
     0 0 0 1.5px var(--color-lamp),
-    0 6px 16px -10px rgb(0 0 0 / 22%);
+    var(--shadow-float);
 }
 .cv-node[data-missing] {
-  border-style: dashed;
-  border-color: var(--color-rule-strong);
-  background: color-mix(in srgb, var(--color-card) 55%, transparent);
+  border: 1.5px dashed var(--color-rule-strong);
+  background: color-mix(in srgb, var(--color-card) 45%, transparent);
   box-shadow: none;
+}
+.cv-node[data-missing][data-selected] {
+  border-color: var(--color-lamp);
+  box-shadow: 0 0 0 1px var(--color-lamp);
 }
 .cv-node[data-kind='plain'][data-selected] {
   outline: 1.5px solid var(--color-lamp);
@@ -84,47 +86,93 @@
   outline: 2px solid var(--color-lamp);
   outline-offset: 4px;
 }
+/* Colour tints a card's left edge (JSON Canvas presets or a hex colour from another tool). */
+.cv-node[data-chrome='card'][data-color]::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 4px;
+  background: var(--node-color-shown, var(--node-color));
+  pointer-events: none;
+}
+.cv-node[data-kind='plain'][data-color] .cv-plain {
+  color: var(--node-color);
+}
+:root[data-theme='dark'] .cv-node[data-color],
+:root[data-theme='catalogue'] .cv-node[data-color] {
+  --node-color-shown: color-mix(in srgb, var(--node-color) 62%, white);
+}
+:root[data-theme='dark'] .cv-node[data-kind='plain'][data-color] .cv-plain,
+:root[data-theme='catalogue'] .cv-node[data-kind='plain'][data-color] .cv-plain {
+  color: var(--node-color-shown);
+}
+
+/* Dragging: the cards lift above everything, a larger shadow and a slight tilt; arrows follow. */
 .cv-node[data-moving] {
   translate: var(--drag-dx) var(--drag-dy);
   z-index: 2;
   cursor: grabbing;
 }
+.cv-node[data-chrome='card'][data-moving] {
+  box-shadow:
+    0 0 0 1.5px var(--color-lamp),
+    0 22px 40px -16px rgb(0 0 0 / 40%),
+    0 4px 10px -4px rgb(0 0 0 / 14%);
+}
 @media (prefers-reduced-motion: no-preference) {
   .cv-node[data-chrome='card'][data-moving] {
-    box-shadow:
-      0 0 0 1.5px var(--color-lamp),
-      0 18px 36px -14px rgb(0 0 0 / 38%);
+    rotate: -1.2deg;
   }
 }
 
+/* ---- library cards */
+.cv-file {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
 .cv-card-body {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   height: 100%;
   min-height: 0;
-  padding: 13px 16px;
+  padding: 14px 16px 12px;
   overflow: hidden;
 }
+.cv-file[data-cover] .cv-card-body {
+  flex: none;
+  height: auto;
+  max-height: 100%;
+  padding-top: 12px;
+}
 /* A card too short for its text fades the cut line out instead of slicing through it. */
-.cv-node:not([data-missing]) .cv-card-body::after {
+.cv-node:not([data-missing]):not([data-editing]) .cv-card-body:not(.cv-loading)::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
-  height: 34px;
-  background: linear-gradient(to bottom, transparent, var(--color-card) calc(100% - 13px));
+  height: 14px;
+  background: linear-gradient(to bottom, transparent, var(--color-card));
   pointer-events: none;
 }
 .cv-cover {
-  display: block;
-  width: 100%;
-  height: 52%;
-  object-fit: cover;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 48px;
+  overflow: hidden;
   background: var(--color-paper-deep);
 }
-.cv-cover + .cv-card-body {
-  height: 48%;
+.cv-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cv-cover[data-failed] img {
+  visibility: hidden;
 }
 .cv-kicker {
   flex: none;
@@ -160,50 +208,191 @@
   font-family: var(--font-serif);
   font-size: 18px;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.22;
   letter-spacing: -0.01em;
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
 .cv-url {
-  font-size: 15px;
+  font-size: 16px;
+}
+.cv-missing-path {
+  font-weight: 450;
+  color: var(--color-ink-soft);
+  -webkit-line-clamp: 2;
+}
+.cv-unknown-text {
+  font-size: 16px;
+  font-weight: 450;
 }
 .cv-why {
   display: -webkit-box;
-  flex: 0 1 auto;
-  min-height: 0;
+  flex: none;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  margin-top: 2px;
   font-family: var(--font-serif);
   font-size: 15px;
   font-style: italic;
-  line-height: 1.38;
+  line-height: 1.35;
   color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
 }
+.cv-node[data-missing] .cv-why {
+  color: var(--color-faded);
+}
+.cv-skeleton {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  background: var(--color-paper-deep);
+}
+.cv-loading {
+  gap: 9px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cv-skeleton {
+    animation: cv-skeleton 1.4s ease-in-out infinite;
+  }
+}
+@keyframes cv-skeleton {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---- text cards and free text: Markdown, edited in place */
 .cv-text {
+  gap: 0;
   font-family: var(--font-serif);
-  font-size: 15.5px;
-  line-height: 1.45;
-  white-space: pre-wrap;
+  font-size: 16px;
+  line-height: 1.42;
+  color: var(--color-ink);
   overflow-wrap: anywhere;
 }
 .cv-plain {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 24px;
+  font-size: 26px;
   font-style: italic;
-  line-height: 1.25;
-  white-space: pre-wrap;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
   overflow-wrap: anywhere;
+}
+.cv-md > :first-child {
+  margin-top: 0;
+}
+.cv-md > :last-child {
+  margin-bottom: 0;
+}
+.cv-md p,
+.cv-md ul,
+.cv-md ol,
+.cv-md blockquote,
+.cv-md pre {
+  margin: 0 0 0.5em;
+}
+.cv-md h1,
+.cv-md h2,
+.cv-md h3,
+.cv-md h4 {
+  margin: 0.4em 0 0.25em;
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.cv-text .cv-md h1 {
+  font-size: 23px;
+}
+.cv-text .cv-md h2 {
+  font-size: 20px;
+}
+.cv-text .cv-md h3,
+.cv-text .cv-md h4 {
+  font-size: 17.5px;
+}
+.cv-plain .cv-md h1 {
+  font-size: 1.25em;
+}
+.cv-plain .cv-md h2,
+.cv-plain .cv-md h3 {
+  font-size: 1.1em;
+}
+.cv-md ul,
+.cv-md ol {
+  padding-left: 1.25em;
+}
+.cv-md ul {
+  list-style: disc;
+}
+.cv-md ol {
+  list-style: decimal;
+}
+.cv-md li + li {
+  margin-top: 0.15em;
+}
+.cv-md blockquote {
+  padding-left: 0.8em;
+  border-left: 2px solid var(--color-rule-strong);
+  color: var(--color-ink-soft);
+}
+.cv-md code {
+  padding: 0 0.25em;
+  border-radius: 3px;
+  background: var(--color-paper-deep);
+  font-size: 0.88em;
+}
+.cv-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.cv-md a:hover {
+  text-decoration-color: currentColor;
+}
+.cv-md img {
+  max-width: 100%;
+  border-radius: 4px;
+}
+.cv-md input[type='checkbox'] {
+  margin-right: 0.35em;
 }
 .cv-placeholder {
   color: var(--color-faded);
   font-style: italic;
 }
+.cv-editing {
+  height: auto;
+  overflow: visible;
+}
+.cv-textarea {
+  display: block;
+  width: 100%;
+  min-height: 1.4em;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  resize: none;
+  outline: none;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+.cv-textarea::placeholder {
+  color: var(--color-faded);
+  font-style: italic;
+}
 
-/* Groups: only the name tab picks the frame up, so drags inside it reach the canvas. */
+/* ---- groups: only the name tab picks the frame up, so drags inside it reach the canvas. */
 .cv-node[data-kind='group'] {
   pointer-events: none;
 }
@@ -211,8 +400,12 @@
   position: absolute;
   inset: 0;
   border: 1.5px dashed var(--color-rule-strong);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--color-paper-deep) 32%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-paper-deep) 34%, transparent);
+}
+.cv-node[data-kind='group'][data-color] .cv-group {
+  border-color: var(--node-color-shown, var(--node-color));
+  background: color-mix(in srgb, var(--node-color) 6%, transparent);
 }
 .cv-node[data-kind='group'][data-selected] .cv-group {
   border-color: var(--color-lamp);
@@ -230,16 +423,80 @@
   border: 1px solid var(--color-rule-strong);
   border-radius: 8px;
   background: var(--color-card);
+  font-family: var(--font-sans);
   font-size: 13.5px;
   font-weight: 600;
+  color: var(--color-ink);
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: auto;
   cursor: default;
 }
+.cv-node[data-kind='group'][data-color] .cv-group-label {
+  border-color: var(--node-color-shown, var(--node-color));
+  color: var(--node-color-shown, var(--node-color));
+}
 .cv-node[data-kind='group'][data-selected] .cv-group-label {
   border-color: var(--color-lamp);
   color: var(--color-lamp);
+}
+.cv-group-input {
+  display: block;
+  min-width: 72px;
+  outline: none;
+  border-color: var(--color-lamp);
+  box-shadow: 0 0 0 1px var(--color-lamp);
+  line-height: 25px;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+/* ---- the Colour popover */
+.cv-float.cv-popover {
+  position: static;
+  z-index: 60; /* Radix copies it to the popper wrapper, above the selection bar */
+  padding: 6px;
+}
+.cv-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--swatch);
+  color: var(--color-on-lamp);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+.cv-swatch:hover {
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 12%),
+    0 0 0 2px var(--color-card),
+    0 0 0 3.5px var(--color-rule-strong);
+}
+.cv-swatch[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--color-card),
+    0 0 0 3.5px var(--color-ink);
+}
+.cv-swatch:focus-visible {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 3px;
+}
+.cv-swatch-none {
+  margin-right: 4px;
+  border: 1.5px solid var(--color-rule-strong);
+  background:
+    linear-gradient(to top right, transparent calc(50% - 0.75px), var(--color-rule-strong) calc(50% - 0.75px), var(--color-rule-strong) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+    var(--color-card);
+  color: var(--color-ink);
+  box-shadow: none;
 }
 
 /* ------------------------------------------------------------ arrows */

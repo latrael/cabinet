@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Popover } from 'radix-ui';
 import type { Box } from './geometry.ts';
 import { SELECTION_ACTIONS, type SelectionAction, type SelectionContext } from './selection-actions.tsx';
 
@@ -19,6 +20,7 @@ interface Props {
 export function SelectionBar({ box, viewport, ctx, actions = SELECTION_ACTIONS }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 44 });
+  const [openPopover, setOpenPopover] = useState<string | null>(null);
   const shown = actions.filter((a) => a.when(ctx));
   const key = shown.map((a) => a.id).join();
   useLayoutEffect(() => {
@@ -35,12 +37,32 @@ export function SelectionBar({ box, viewport, ctx, actions = SELECTION_ACTIONS }
     <div ref={ref} className="cv-float cv-selection-bar" role="toolbar" aria-label="Selection" data-canvas-control style={{ left, top }}>
       {shown.map((a, i) => {
         const Icon = a.icon;
+        const content = (
+          <>
+            <Icon size={16} strokeWidth={1.8} aria-hidden /> {a.label}
+          </>
+        );
         return (
           <span key={a.id} className="contents">
             {a.divider && i > 0 && <span className="cv-divider" aria-hidden />}
-            <button type="button" className="cv-bar-btn" data-tone={a.tone} data-action={a.id} onClick={() => a.run(ctx)}>
-              <Icon size={16} strokeWidth={1.8} aria-hidden /> {a.label}
-            </button>
+            {a.popover ? (
+              <Popover.Root open={openPopover === a.id} onOpenChange={(o) => setOpenPopover(o ? a.id : null)}>
+                <Popover.Trigger asChild>
+                  <button type="button" className="cv-bar-btn" data-tone={a.tone} data-action={a.id}>
+                    {content}
+                  </button>
+                </Popover.Trigger>
+                <Popover.Portal>
+                  <Popover.Content className="cv-float cv-popover" side="top" align="center" sideOffset={8} collisionPadding={12} data-canvas-control>
+                    {a.popover(ctx, () => setOpenPopover(null))}
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+            ) : (
+              <button type="button" className="cv-bar-btn" data-tone={a.tone} data-action={a.id} onClick={() => a.run(ctx)}>
+                {content}
+              </button>
+            )}
           </span>
         );
       })}

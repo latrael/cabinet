@@ -90,7 +90,7 @@ export function minSize(node: CanvasNode): Size {
     case 'link':
       return { width: 160, height: 72 };
     case 'text':
-      return node.cabinetStyle === 'plain' ? { width: 48, height: 28 } : { width: 120, height: 48 };
+      return node.cabinetStyle === 'plain' ? { width: 120, height: 32 } : { width: 120, height: 48 };
     case 'group':
       return { width: 120, height: 80 };
   }
@@ -101,10 +101,18 @@ export const NEW_SIZE = {
   text: { width: 260, height: 140 },
   plain: { width: 320, height: 56 },
   group: { width: 480, height: 320 },
+  /** A library card: note, article, PDF, video, text, quote. */
   file: { width: 250, height: 150 },
+  /** An image card before its picture is measured; then its height follows the picture. */
   image: { width: 240, height: 264 },
-  link: { width: 300, height: 120 },
+  /** A saved link (and a bare JSON Canvas link node). */
+  link: { width: 250, height: 130 },
 } satisfies Record<string, Size>;
 
+/** An image card's picture is never taller than this (world px); wider pictures keep their ratio. */
+export const IMAGE_COVER_MAX = 280;
+/** A saved link shows its cover only when the card is at least this tall. */
+export const LINK_COVER_MIN_HEIGHT = 200;
+
 /** Padding a new group leaves around the cards it wraps. */
-export const GROUP_PADDING = 32;
+export const GROUP_PADDING = 24;
