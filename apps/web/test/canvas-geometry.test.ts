@@ -126,7 +126,7 @@ describe('snapping and boxes', () => {
   test('minimum sizes depend on the node type', () => {
     const base = { id: 'a', x: 0, y: 0, width: 10, height: 10 };
     expect(minSize({ ...base, type: 'file', file: 'a.md' })).toEqual({ width: 160, height: 72 });
-    expect(minSize({ ...base, type: 'text', text: '', cabinetStyle: 'plain' })).toEqual({ width: 48, height: 28 });
+    expect(minSize({ ...base, type: 'text', text: '', cabinetStyle: 'plain' })).toEqual({ width: 120, height: 32 });
     expect(minSize({ ...base, type: 'group' })).toEqual({ width: 120, height: 80 });
     expect(minSize({ ...base, type: 'whiteboard' })).toEqual({ width: 120, height: 48 });
   });
