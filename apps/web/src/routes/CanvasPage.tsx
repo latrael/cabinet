@@ -1,7 +1,10 @@
 import { Link, useParams } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, canvasQuery } from '../lib/api.ts';
-import { CanvasEditor } from '../canvas/CanvasEditor.tsx';
+import { CanvasEditor, type CanvasEditorSlots } from '../canvas/CanvasEditor.tsx';
+import { libraryDrawer } from '../canvas/LibraryDrawer.tsx';
+
+const slots: CanvasEditorSlots = { drawer: libraryDrawer };
 
 /** `/canvases/$slug`: one canvas, full bleed. */
 export function CanvasPage() {
@@ -25,5 +28,5 @@ export function CanvasPage() {
       </div>
     );
   }
-  return <CanvasEditor key={q.data.slug} detail={q.data} />;
+  return <CanvasEditor key={q.data.slug} detail={q.data} slots={slots} />;
 }

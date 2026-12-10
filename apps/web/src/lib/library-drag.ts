@@ -24,8 +24,9 @@ export function readLibraryItemDrag(data: DataTransfer): DraggedLibraryItem | nu
   return null;
 }
 
-export function acceptLibraryItemDrag(event: DragEvent): boolean {
-  if (!event.dataTransfer.types.includes(LIBRARY_ITEM_MIME)) return false;
+/** Accept a library item drag over a drop target. Takes React or native drag events. */
+export function acceptLibraryItemDrag(event: Pick<DragEvent, 'preventDefault'> & { dataTransfer: DataTransfer | null }): boolean {
+  if (!event.dataTransfer?.types.includes(LIBRARY_ITEM_MIME)) return false;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'copy';
   return true;
