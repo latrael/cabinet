@@ -87,7 +87,7 @@
 }
 
 /* The arrow editor: label, suggestions, direction, colour, delete. */
-.cv-arrow-editor {
+.cv-float.cv-arrow-editor {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
