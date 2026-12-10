@@ -188,6 +188,9 @@ describe('capture pipeline', () => {
     const thumb = await api('/thumbs?src=' + encodeURIComponent(d.item.frontmatter.cover));
     expect(thumb.status).toBe(200);
     expect(thumb.headers.get('content-type')).toBe('image/webp');
+    // `cached=1` (canvas export) uses the cached original at a new width, but never fetches a new remote image
+    expect((await api('/thumbs?src=' + encodeURIComponent(d.item.frontmatter.cover) + '&w=960&cached=1')).status).toBe(200);
+    expect((await api('/thumbs?src=' + encodeURIComponent(fx.url + '/never-fetched.png') + '&cached=1')).status).toBe(404);
     // duplicate detection
     const dup = await api('/api/capture', { method: 'POST', json: { url: fx.url + '/article' } });
     expect(dup.data.duplicate).toBe(true);

@@ -641,7 +641,8 @@ export function createApp(ctx: ServerContext) {
     const src = c.req.query('src') ?? '';
     const w = Number(c.req.query('w') ?? 480);
     if (!src) return c.text('Missing src', 400);
-    const p = await ctx.thumbs.get(src, w);
+    // `cached=1`: never fetch a remote original, only use one cached already (canvas export).
+    const p = await ctx.thumbs.get(src, w, { offline: c.req.query('cached') === '1' });
     if (!p) return c.text('Not found', 404);
     return new Response(readFileSync(p), { headers: { 'content-type': 'image/webp', 'cache-control': 'private, max-age=86400' } });
   });

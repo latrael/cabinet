@@ -662,6 +662,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
                 await actions.duplicate(slug).catch((e) => toast(e instanceof Error ? e.message : 'Could not duplicate', { tone: 'error' }));
               }}
               onDelete={() => openCanvasDialog({ kind: 'delete', slug, name, leave: true })}
+              exportSource={() => ({ name, doc: store.doc, selection: store.selection, items, linkTitles })}
             />
           </div>
           <Toolbar tool={tool} spacePan={spaceHeld} libraryOpen={libraryOpen} onChoose={chooseTool} extra={slots.toolbarExtra} />
@@ -677,7 +678,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
           >
             <PanelRight size={18} strokeWidth={1.7} aria-hidden /> <span>Library</span>
           </button>
-          <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} />
+          <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} minimap={{ nodes, camera, viewport: size, setCamera }} />
           {selectionBox && selectedNodes.length > 0 && <SelectionBar box={barBox(toScreen(selectionBox), selectionBox, selectedNodes)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
           <ArrowEditorHost
             controller={arrows.controller}

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { DropdownMenu } from 'radix-ui';
-import { ChevronDown, Copy, Frame, Pencil, Trash2 } from 'lucide-react';
+import { ChevronDown, Copy, Frame, ImageDown, Pencil, Trash2 } from 'lucide-react';
 import type { SaveStatus } from './autosave.ts';
+import { ExportDialog } from './ExportDialog.tsx';
+import type { ExportSource } from './export-render.tsx';
 
 interface Props {
   name: string;
@@ -10,11 +12,14 @@ interface Props {
   onRename: (name: string) => Promise<void>;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** The canvas to export (#50), read when Export… is chosen. Without it there is no Export item. */
+  exportSource?: () => ExportSource;
 }
 
-/** Canvas name, its menu (rename, duplicate, delete) and the save status. Top left. */
-export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelete }: Props) {
+/** Canvas name, its menu (rename, duplicate, export, delete) and the save status. Top left. */
+export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelete, exportSource }: Props) {
   const [editing, setEditing] = useState(false);
+  const [exporting, setExporting] = useState<ExportSource | null>(null);
   const [value, setValue] = useState(name);
   const [busy, setBusy] = useState(false);
 
@@ -81,6 +86,11 @@ export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelet
               <DropdownMenu.Item className="cv-menu-item" onSelect={onDuplicate}>
                 <Copy size={14} aria-hidden /> Duplicate
               </DropdownMenu.Item>
+              {exportSource && (
+                <DropdownMenu.Item className="cv-menu-item" onSelect={() => setExporting(exportSource())} data-testid="canvas-export">
+                  <ImageDown size={14} aria-hidden /> Export…
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Separator className="cv-menu-sep" />
               <DropdownMenu.Item className="cv-menu-item cv-menu-danger" onSelect={onDelete}>
                 <Trash2 size={14} aria-hidden /> Delete…
@@ -105,6 +115,7 @@ export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelet
           'Saved'
         )}
       </span>
+      {exportSource && <ExportDialog source={exporting} onClose={() => setExporting(null)} />}
     </div>
   );
 }
