@@ -1,5 +1,4 @@
 // The selection bar's buttons, in order. Each card or arrow feature adds its action here:
-// Connect (#35) is listed but not available yet, so it is hidden.
 
 import type { ReactNode } from 'react';
 import { ExternalLink, Palette, Spline, Trash2, type LucideIcon } from 'lucide-react';
@@ -20,6 +19,8 @@ export interface SelectionContext {
   remove: () => void;
   /** Tell screen reader users what happened. */
   announce?: (message: string) => void;
+  /** Start an arrow from this card: click (or choose with the arrow keys) a target to finish. */
+  connect?: (node: CanvasNode) => void;
 }
 
 export interface SelectionAction {
@@ -56,8 +57,8 @@ export const SELECTION_ACTIONS: SelectionAction[] = [
     id: 'connect',
     label: 'Connect',
     icon: Spline,
-    when: () => false, // arrows: #35
-    run: () => {},
+    when: (ctx) => single(ctx) && !!ctx.connect,
+    run: (ctx) => ctx.connect?.(ctx.nodes[0]),
   },
   {
     id: 'colour',

@@ -1,8 +1,54 @@
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { CanvasEdge, CanvasNode } from '@cabinet/core/canvas';
-import { edgeGeometry } from './edges.ts';
+import { resolveCanvasColor } from './colors.ts';
+import { arrowheadPath, cubicPath, edgeGeometry, offsetAlong } from './edges.ts';
 import type { Box, Point } from './geometry.ts';
 import { useSignal, type Signal } from './useCanvas.ts';
+
+/** Label pills: Libre Franklin 12px medium, 9px either side, 22px tall. */
+const LABEL_FONT = "500 12px 'Libre Franklin Variable', ui-sans-serif, system-ui, sans-serif";
+const LABEL_PAD = 9;
+const LABEL_HEIGHT = 22;
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+
+/** Width of a label in world pixels. Falls back to an estimate where canvas text is unavailable (tests). */
+export function labelWidth(label: string): number {
+  let w = widths.get(label);
+  if (w !== undefined) return w;
+  if (measureCtx === undefined) {
+    try {
+      measureCtx = document.createElement('canvas').getContext('2d');
+    } catch {
+      measureCtx = null;
+    }
+  }
+  if (measureCtx) {
+    measureCtx.font = LABEL_FONT;
+    w = measureCtx.measureText(label).width;
+  } else w = label.length * 6.6;
+  w = Math.ceil(w) + LABEL_PAD * 2;
+  widths.set(label, w);
+  return w;
+}
+
+/** Re-measure labels once the web font has loaded (the first measure may use a fallback font). */
+function useFontsReady(): number {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (!live) return;
+      widths.clear();
+      setVersion(1);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return version;
+}
 
 interface EdgeProps {
   edge: CanvasEdge;
@@ -11,26 +57,41 @@ interface EdgeProps {
   selected: boolean;
   /** Both ends are being dragged: the whole arrow follows `--drag-dx/--drag-dy`. */
   moving?: boolean;
+  /** Bumped when label widths must be re-measured. */
+  fonts?: number;
 }
 
 /**
- * One arrow: a curve with an arrowhead, an invisible wide stroke to click, and its label.
- * Basic drawing; arrow creation and editing come with #35.
+ * One arrow: a cubic curve from side to side, arrowheads where `toEnd` / `fromEnd` say, an
+ * invisible 14px stroke to click, and its label as an unrotated pill on the midpoint.
+ * Selected arrows are accent blue; others take their preset colour or ink.
  */
 export const EdgeView = memo(function EdgeView({ edge, from, to, selected, moving }: EdgeProps) {
   const g = edgeGeometry(from, to, edge.fromSide, edge.toSide);
-  const end = edge.toEnd ?? 'arrow';
-  const start = edge.fromEnd ?? 'none';
-  const marker = selected ? 'url(#cv-arrow-selected)' : 'url(#cv-arrow)';
-  const label = edge.label?.trim();
-  const width = label ? label.length * 7.4 + 22 : 0;
+  const toArrow = (edge.toEnd ?? 'arrow') === 'arrow';
+  const fromArrow = (edge.fromEnd ?? 'none') === 'arrow';
+  // Stop the line just short of an arrowhead's tip so its end does not show past the point.
+  const start = fromArrow ? offsetAlong(g.start, g.fromSide, 2) : g.start;
+  const end = toArrow ? offsetAlong(g.end, g.toSide, 2) : g.end;
+  const label = typeof edge.label === 'string' ? edge.label.trim() : '';
+  const width = label ? labelWidth(label) : 0;
+  const color = selected ? undefined : resolveCanvasColor(edge.color);
   return (
-    <g className="cv-edge" data-edge-id={edge.id} data-selected={selected || undefined} data-moving={moving || undefined}>
+    <g
+      className="cv-edge"
+      data-edge-id={edge.id}
+      data-selected={selected || undefined}
+      data-moving={moving || undefined}
+      data-colored={color ? true : undefined}
+      style={color ? { color } : undefined}
+    >
       <path className="cv-edge-hit" d={g.d} />
-      <path className="cv-edge-line" d={g.d} markerEnd={end === 'arrow' ? marker : undefined} markerStart={start === 'arrow' ? marker : undefined} />
+      <path className="cv-edge-line" d={cubicPath(start, g.c1, g.c2, end)} />
+      {toArrow && <path className="cv-arrowhead" d={arrowheadPath(g.end, g.toSide)} />}
+      {fromArrow && <path className="cv-arrowhead" d={arrowheadPath(g.start, g.fromSide)} />}
       {label && (
-        <g className="cv-edge-label" transform={`translate(${g.mid[0]},${g.mid[1]})`}>
-          <rect x={-width / 2} y={-12} width={width} height={24} rx={8} />
+        <g className="cv-edge-label" transform={`translate(${Math.round(g.mid[0])},${Math.round(g.mid[1])})`}>
+          <rect x={-width / 2} y={-LABEL_HEIGHT / 2} width={width} height={LABEL_HEIGHT} rx={LABEL_HEIGHT / 2} />
           <text textAnchor="middle" dy="0.35em">
             {label}
           </text>
@@ -41,10 +102,10 @@ export const EdgeView = memo(function EdgeView({ edge, from, to, selected, movin
 });
 
 /** An arrow with exactly one end being dragged: re-drawn every frame from the drag offset. */
-function FollowingEdge({ edge, from, to, fromMoves, selected, drag }: EdgeProps & { fromMoves: boolean; drag: Signal<Point> }) {
+function FollowingEdge({ edge, from, to, fromMoves, selected, drag, fonts }: EdgeProps & { fromMoves: boolean; drag: Signal<Point> }) {
   const [dx, dy] = useSignal(drag);
   const shift = (b: Box): Box => ({ ...b, x: b.x + dx, y: b.y + dy });
-  return <EdgeView edge={edge} from={fromMoves ? shift(from) : from} to={fromMoves ? to : shift(to)} selected={selected} />;
+  return <EdgeView edge={edge} from={fromMoves ? shift(from) : from} to={fromMoves ? to : shift(to)} selected={selected} fonts={fonts} />;
 }
 
 interface LayerProps {
@@ -53,29 +114,25 @@ interface LayerProps {
   selected: ReadonlySet<string>;
   moving: ReadonlySet<string> | null;
   drag: Signal<Point>;
+  /** An arrow whose end is being re-attached: drawn by the connector overlay instead. */
+  hidden?: string | null;
 }
 
 /** The SVG layer under the cards. Edges whose ends are not rendered are skipped. */
-export const EdgeLayer = memo(function EdgeLayer({ edges, nodes, selected, moving, drag }: LayerProps) {
+export const EdgeLayer = memo(function EdgeLayer({ edges, nodes, selected, moving, drag, hidden }: LayerProps) {
+  const fonts = useFontsReady();
   return (
     <svg className="cv-edges" aria-hidden width="1" height="1">
-      <defs>
-        <marker id="cv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0,1 L9,5 L0,9 z" className="cv-arrowhead" />
-        </marker>
-        <marker id="cv-arrow-selected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
-          <path d="M0,1 L9,5 L0,9 z" className="cv-arrowhead cv-arrowhead-selected" />
-        </marker>
-      </defs>
       {edges.map((edge) => {
+        if (edge.id === hidden) return null;
         const from = nodes.get(edge.fromNode);
         const to = nodes.get(edge.toNode);
         if (!from || !to) return null;
         const fromMoves = !!moving?.has(edge.fromNode);
         const toMoves = !!moving?.has(edge.toNode);
         const isSelected = selected.has(edge.id);
-        if (fromMoves !== toMoves) return <FollowingEdge key={edge.id} edge={edge} from={from} to={to} fromMoves={fromMoves} selected={isSelected} drag={drag} />;
-        return <EdgeView key={edge.id} edge={edge} from={from} to={to} selected={isSelected} moving={fromMoves && toMoves} />;
+        if (fromMoves !== toMoves) return <FollowingEdge key={edge.id} edge={edge} from={from} to={to} fromMoves={fromMoves} selected={isSelected} drag={drag} fonts={fonts} />;
+        return <EdgeView key={edge.id} edge={edge} from={from} to={to} selected={isSelected} moving={fromMoves && toMoves} fonts={fonts} />;
       })}
     </svg>
   );
