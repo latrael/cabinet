@@ -47,7 +47,7 @@ describe('minimap transform', () => {
     for (const p of [
       [0, 0],
       [6000, 3600],
-    ] as const) {
+    ] as Array<[number, number]>) {
       const [x, y] = worldToMini(t, p);
       expect(x).toBeGreaterThanOrEqual(8 - 1e-6);
       expect(x).toBeLessThanOrEqual(W - 8 + 1e-6);
