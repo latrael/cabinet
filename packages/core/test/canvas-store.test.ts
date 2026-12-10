@@ -1,0 +1,243 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { simpleGit } from 'simple-git';
+import { afterEach, describe, expect, test } from 'vitest';
+import { exportLibrary, restoreLibrary } from '../src/archive.ts';
+import { CanvasValidationError, serializeCanvas, type CanvasDocument } from '../src/canvas.ts';
+import { CanvasConflictError, CanvasNotFoundError } from '../src/canvas-store.ts';
+import { Library } from '../src/library.ts';
+import { FOREIGN_CANVAS, sleep, tempDir, tempSample, waitFor } from './helpers.ts';
+
+let cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+  for (const c of cleanups.reverse()) await c();
+  cleanups = [];
+});
+
+async function openSample(opts: Parameters<typeof Library.open>[1] = { git: false }) {
+  const t = tempSample();
+  const lib = await Library.open(t.dir, opts);
+  cleanups.push(t.cleanup, () => lib.close());
+  return lib;
+}
+
+const card = (id: string, file: string, x = 0): CanvasDocument['nodes'][number] => ({ id, type: 'file', file, x, y: 0, width: 262, height: 140 });
+
+describe('canvas folder', () => {
+  test('a new library gets an empty canvases/ folder; an existing one gets it on open', async () => {
+    const t = tempDir();
+    cleanups.push(t.cleanup);
+    Library.initStructure(join(t.dir, 'fresh'));
+    expect(readdirSync(join(t.dir, 'fresh', 'canvases'))).toEqual([]);
+
+    const s = tempSample();
+    cleanups.push(s.cleanup);
+    expect(existsSync(join(s.dir, 'canvases'))).toBe(false);
+    const lib = await Library.open(s.dir, { git: false });
+    cleanups.push(() => lib.close());
+    expect(readdirSync(join(s.dir, 'canvases'))).toEqual([]);
+  });
+
+  test('the first list seeds "Main" once; deleting it does not bring it back', async () => {
+    const lib = await openSample();
+    const first = lib.canvases.list();
+    expect(first.map((c) => [c.slug, c.name, c.nodeCount])).toEqual([['main', 'Main', 0]]);
+    expect(lib.canvases.list()).toHaveLength(1);
+    lib.canvases.delete('main');
+    expect(lib.canvases.list()).toEqual([]);
+  });
+
+  test('canvases are not indexed as items', async () => {
+    const lib = await openSample();
+    const before = lib.index.counts().total;
+    lib.canvases.create('Listening room');
+    lib.sync();
+    expect(lib.index.counts().total).toBe(before);
+  });
+});
+
+describe('canvas store', () => {
+  test('create, get, save with conflict detection, duplicate, rename, delete', async () => {
+    const lib = await openSample();
+    const created = lib.canvases.create('Listening Room');
+    expect(created).toMatchObject({ slug: 'listening-room', name: 'Listening Room', path: 'canvases/listening-room.canvas', doc: { nodes: [], edges: [] }, items: {} });
+    // a taken slug gets a suffix
+    expect(lib.canvases.create('listening room').slug).toBe('listening-room-2');
+
+    const doc: CanvasDocument = {
+      nodes: [card('n1', 'sources/japanese-listening-rooms.md'), card('n2', 'notes/deleted-long-ago.md', 300), { id: 'n3', type: 'text', text: 'Quiet?', x: 0, y: 200, width: 200, height: 60, cabinetStyle: 'plain' }],
+      edges: [
+        { id: 'e1', fromNode: 'n1', toNode: 'n3', toEnd: 'arrow', label: 'Supports' },
+        { id: 'e2', fromNode: 'n1', toNode: 'gone' },
+      ],
+    };
+    const saved = lib.canvases.save('listening-room', doc, { baseHash: created.hash });
+    expect(saved.droppedEdges).toEqual(['e2']);
+    expect(saved.canvas.doc.edges.map((e) => e.id)).toEqual(['e1']);
+    expect(saved.canvas.hash).not.toBe(created.hash);
+    // name is owned by the server and survives a save without it
+    expect(saved.canvas.doc.cabinetName).toBe('Listening Room');
+    expect(saved.canvas.items['sources/japanese-listening-rooms.md']).toMatchObject({ missing: false, title: 'Japanese listening rooms', type: 'article' });
+    expect(saved.canvas.items['notes/deleted-long-ago.md']).toEqual({ path: 'notes/deleted-long-ago.md', missing: true, exists: false });
+
+    // stale base hash: refused, with the current version attached
+    try {
+      lib.canvases.save('listening-room', { nodes: [], edges: [] }, { baseHash: created.hash });
+      throw new Error('expected a conflict');
+    } catch (e) {
+      expect(e).toBeInstanceOf(CanvasConflictError);
+      expect((e as CanvasConflictError).current.hash).toBe(saved.canvas.hash);
+      expect((e as CanvasConflictError).current.doc.nodes).toHaveLength(3);
+    }
+
+    const copy = lib.canvases.duplicate('listening-room');
+    expect(copy).toMatchObject({ slug: 'listening-room-copy', name: 'Listening Room copy' });
+    expect(copy.doc.nodes).toEqual(saved.canvas.doc.nodes);
+
+    const renamed = lib.canvases.rename('listening-room', 'Quiet rooms');
+    expect(renamed).toMatchObject({ slug: 'quiet-rooms', name: 'Quiet rooms' });
+    expect(renamed.doc.nodes).toEqual(saved.canvas.doc.nodes);
+    expect(existsSync(join(lib.root, 'canvases/listening-room.canvas'))).toBe(false);
+    expect(() => lib.canvases.get('listening-room')).toThrow(CanvasNotFoundError);
+    // renaming to a name with the same slug only changes the display name
+    expect(lib.canvases.rename('quiet-rooms', 'Quiet Rooms')).toMatchObject({ slug: 'quiet-rooms', name: 'Quiet Rooms' });
+
+    lib.canvases.delete('quiet-rooms');
+    expect(existsSync(join(lib.root, 'canvases/quiet-rooms.canvas'))).toBe(false);
+    expect(lib.canvases.list().map((c) => c.slug)).toEqual(['listening-room-2', 'listening-room-copy']);
+  });
+
+  test('a foreign file keeps its extra properties when Cabinet saves it', async () => {
+    const lib = await openSample();
+    mkdirSync(join(lib.root, 'canvases'), { recursive: true });
+    writeFileSync(join(lib.root, 'canvases/from-obsidian.canvas'), FOREIGN_CANVAS);
+    const c = lib.canvases.get('from-obsidian');
+    expect(c.name).toBe('From obsidian');
+    const { canvas } = lib.canvases.save('from-obsidian', c.doc, { baseHash: c.hash });
+    const onDisk = readFileSync(join(lib.root, 'canvases/from-obsidian.canvas'), 'utf8');
+    expect(JSON.parse(onDisk)).toEqual(JSON.parse(FOREIGN_CANVAS));
+    expect(onDisk).toBe(serializeCanvas(canvas.doc));
+    expect(canvas.items['sources/japanese-listening-rooms.md']?.missing).toBe(false);
+  });
+
+  test('invalid documents and unsafe slugs are rejected and never written', async () => {
+    const lib = await openSample();
+    const c = lib.canvases.create('Safe');
+    const before = readFileSync(join(lib.root, c.path), 'utf8');
+    expect(() => lib.canvases.save('safe', { nodes: [card('a', '../../etc/passwd')], edges: [] })).toThrow(CanvasValidationError);
+    expect(() => lib.canvases.save('safe', { nodes: 'nope' } as never)).toThrow(CanvasValidationError);
+    expect(() => lib.canvases.save('safe', { nodes: [{ id: 'a', type: 'text', text: 'x'.repeat(2 * 1024 * 1024), x: 0, y: 0, width: 1, height: 1 }], edges: [] })).toThrow(/limit is 2.0 MB/);
+    expect(readFileSync(join(lib.root, c.path), 'utf8')).toBe(before);
+    for (const slug of ['../notes/vinyl-care', '..', '.git']) expect(() => lib.canvases.get(slug)).toThrow(CanvasValidationError);
+    expect(() => lib.canvases.save('../escape', { nodes: [], edges: [] })).toThrow(CanvasValidationError);
+    expect(existsSync(join(lib.root, 'escape.canvas'))).toBe(false);
+  });
+
+  test('renaming an item rewrites file paths in every canvas; deleting an item leaves the node', async () => {
+    const lib = await openSample();
+    const rooms = lib.find('japanese-listening-rooms')!;
+    const a = lib.canvases.create('A', 'you', { nodes: [card('n1', rooms.path), card('n2', 'notes/vinyl-care.md')], edges: [] });
+    const b = lib.canvases.create('B', 'you', { nodes: [card('n1', rooms.path, 50)], edges: [], extra: { keep: true } });
+    const untouched = lib.canvases.create('C', 'you', { nodes: [card('n1', 'notes/vinyl-care.md')], edges: [] });
+    const cBefore = readFileSync(join(lib.root, untouched.path), 'utf8');
+    const events: any[] = [];
+    lib.on('event', (e) => events.push(e));
+
+    const renamed = lib.rename(rooms.id, 'Listening rooms of Japan');
+    expect(renamed.path).toBe('sources/listening-rooms-of-japan.md');
+    expect(lib.canvases.get(a.slug).doc.nodes.map((n) => (n.type === 'file' ? n.file : ''))).toEqual(['sources/listening-rooms-of-japan.md', 'notes/vinyl-care.md']);
+    const bAfter = lib.canvases.get(b.slug);
+    expect(bAfter.doc.nodes[0]).toMatchObject({ file: 'sources/listening-rooms-of-japan.md', x: 50 });
+    expect(bAfter.doc.extra).toEqual({ keep: true });
+    expect(bAfter.items['sources/listening-rooms-of-japan.md']).toMatchObject({ missing: false, id: rooms.id });
+    expect(readFileSync(join(lib.root, untouched.path), 'utf8')).toBe(cBefore);
+    expect(events.filter((e) => e.kind === 'canvas').map((e) => e.data)).toEqual([
+      { change: 'updated', slug: 'a' },
+      { change: 'updated', slug: 'b' },
+    ]);
+
+    lib.delete(lib.find('vinyl-care')!.id);
+    const aAfter = lib.canvases.get(a.slug);
+    expect(aAfter.doc.nodes).toHaveLength(2);
+    expect(aAfter.items['notes/vinyl-care.md']).toEqual({ path: 'notes/vinyl-care.md', missing: true, exists: false });
+  });
+
+  test('writes are committed with the right author and note', async () => {
+    const lib = await openSample({ git: true, debounceMs: 20 });
+    const c = lib.canvases.create('Main', 'agent:claude');
+    await lib.git!.flush();
+    lib.canvases.save('main', { nodes: [card('n1', 'notes/vinyl-care.md')], edges: [] }, { baseHash: c.hash }, 'you');
+    await lib.git!.flush();
+    lib.canvases.rename('main', 'Studio', 'telegram');
+    await lib.git!.flush();
+    lib.canvases.duplicate('studio', 'you');
+    await lib.git!.flush();
+    lib.canvases.delete('studio-copy', 'agent:claude');
+    await lib.git!.flush();
+    const log = await simpleGit(lib.root).log();
+    const recent = log.all.slice(0, 5).map((x) => [x.author_name, x.message]);
+    expect(recent).toEqual([
+      ['agent:claude', 'agent:claude: delete canvas “Studio copy”'],
+      ['you', 'you: add canvas “Studio copy”'],
+      ['telegram', 'telegram: rename canvas “Main” → “Studio”'],
+      ['you', 'you: edit canvas “Main”'],
+      ['agent:claude', 'agent:claude: add canvas “Main”'],
+    ]);
+    // the rename commit records the move, so history is recoverable
+    const show = await simpleGit(lib.root).raw(['show', '--stat', '--format=', log.all[2].hash]);
+    expect(show).toContain('canvases/');
+  });
+
+  test('export, restore and rebuild keep canvases intact', async () => {
+    const lib = await openSample();
+    lib.canvases.create('Kept', 'you', { nodes: [card('n1', 'notes/vinyl-care.md')], edges: [], metadata: { a: 1 } });
+    const text = readFileSync(join(lib.root, 'canvases/kept.canvas'), 'utf8');
+    lib.rebuild();
+    expect(readFileSync(join(lib.root, 'canvases/kept.canvas'), 'utf8')).toBe(text);
+
+    const zip = exportLibrary(lib.root);
+    await lib.close();
+    rmSync(join(lib.root, 'canvases'), { recursive: true });
+    const { backup } = restoreLibrary(lib.root, zip);
+    if (backup) cleanups.push(() => rmSync(backup, { recursive: true, force: true }));
+    expect(readFileSync(join(lib.root, 'canvases/kept.canvas'), 'utf8')).toBe(text);
+    const reopened = await Library.open(lib.root, { git: false });
+    cleanups.push(() => reopened.close());
+    reopened.rebuild();
+    expect(reopened.canvases.list().map((c) => c.slug)).toEqual(['kept']);
+  });
+});
+
+describe('canvas watcher', () => {
+  test('external edits, creates and deletes of .canvas files are announced; our own writes are not', async () => {
+    const lib = await openSample({ git: false, watch: true });
+    const events: any[] = [];
+    lib.on('event', (e) => e.kind === 'canvas' && events.push(e));
+    const c = lib.canvases.create('Watched');
+    await sleep(400);
+    expect(events.filter((e) => e.origin === 'disk')).toHaveLength(0);
+
+    const p = join(lib.root, c.path);
+    const doc = JSON.parse(readFileSync(p, 'utf8'));
+    doc.nodes.push({ id: 'x', type: 'text', text: 'from another editor', x: 0, y: 0, width: 10, height: 10 });
+    writeFileSync(p, JSON.stringify(doc, null, '\t'));
+    const updated = await waitFor(() => events.find((e) => e.origin === 'disk' && e.data.change === 'updated'));
+    expect(updated).toMatchObject({ kind: 'canvas', path: 'canvases/watched.canvas', data: { slug: 'watched' } });
+    expect(lib.canvases.get('watched').doc.nodes).toHaveLength(1);
+
+    writeFileSync(join(lib.root, 'canvases/new-one.canvas'), '{"nodes":[],"edges":[]}');
+    await waitFor(() => events.find((e) => e.origin === 'disk' && e.data.change === 'created' && e.data.slug === 'new-one'));
+
+    rmSync(p);
+    await waitFor(() => events.find((e) => e.origin === 'disk' && e.data.change === 'deleted' && e.data.slug === 'watched'));
+
+    // the app's own save, rename and delete produce app events only
+    const before = events.length;
+    const n = lib.canvases.get('new-one');
+    lib.canvases.save('new-one', { nodes: [card('a', 'notes/vinyl-care.md')], edges: [] }, { baseHash: n.hash });
+    lib.canvases.rename('new-one', 'Renamed');
+    lib.canvases.delete('renamed');
+    await sleep(600);
+    expect(events.slice(before).map((e) => `${e.origin}:${e.data.change}`)).toEqual(['app:updated', 'app:renamed', 'app:deleted']);
+  });
+});

@@ -1,5 +1,6 @@
 import type { Item, ItemSummary, LinkKind, SearchHit } from '@cabinet/core/types';
 import type { ProjectPreview, ProjectPreviewEntry } from '@cabinet/core/project';
+import type { CanvasDetail, CanvasDocument, CanvasErrorCode, CanvasSummary } from '@cabinet/core/canvas';
 
 export class ApiError extends Error {
   status: number;
@@ -117,3 +118,106 @@ export const projectPreviewsQuery = {
   queryKey: ['items', 'projects', 'previews'],
   queryFn: () => fetchProjectPreviews(),
 };
+
+// ------------------------------------------------------------ canvases
+
+export type {
+  CanvasDetail,
+  CanvasDocument,
+  CanvasEdge,
+  CanvasEventData,
+  CanvasFileRef,
+  CanvasItemRef,
+  CanvasMissingRef,
+  CanvasNode,
+  CanvasPreview,
+  CanvasSummary,
+} from '@cabinet/core/canvas';
+
+/** `PUT /api/canvases/:slug` response: the saved canvas plus edges the server dropped (their nodes were gone). */
+export interface CanvasSaveResult extends CanvasDetail {
+  droppedEdges: string[];
+}
+
+/**
+ * Body of a `409` from `saveCanvas` (`ApiError.data`). `current` is the version on disk:
+ * offer keep mine (save again with `current.hash` as `baseHash`), take disk, or duplicate.
+ */
+export interface CanvasConflict {
+  error: 'conflict';
+  message: string;
+  current: CanvasDetail;
+}
+
+/** Body of a `400`/`413` for a document the server refused. Nothing was written. */
+export interface CanvasRejection {
+  error: 'invalid_canvas' | 'too_large';
+  code: CanvasErrorCode;
+  message: string;
+  issues: string[];
+}
+
+const canvasUrl = (slug: string, suffix = '') => `/api/canvases/${encodeURIComponent(slug)}${suffix}`;
+
+/** All canvases, sorted by name, with counts and a schematic preview. The first call on a new library creates "Main". */
+export async function listCanvases(): Promise<CanvasSummary[]> {
+  return (await api<{ canvases: CanvasSummary[] }>('/api/canvases')).canvases;
+}
+
+/** One canvas: the document, its `hash` (the `baseHash` for the next save) and the `items` map for its file nodes. */
+export function getCanvas(slug: string): Promise<CanvasDetail> {
+  return api<CanvasDetail>(canvasUrl(slug));
+}
+
+/** Create a canvas. The slug comes from the name and gets a suffix if it is taken. */
+export function createCanvas(name: string, doc?: CanvasDocument): Promise<CanvasDetail> {
+  return api<CanvasDetail>('/api/canvases', { method: 'POST', json: doc ? { name, doc } : { name } });
+}
+
+/**
+ * Save the whole document. Pass the `hash` from the last load or save as `baseHash`.
+ * Throws `ApiError` with status 409 and `data: CanvasConflict` if the file changed meanwhile
+ * (see `isCanvasConflict`), or 400/413 with `data: CanvasRejection`.
+ */
+export function saveCanvas(slug: string, doc: CanvasDocument, baseHash: string | undefined): Promise<CanvasSaveResult> {
+  return api<CanvasSaveResult>(canvasUrl(slug), { method: 'PUT', json: { doc, baseHash } });
+}
+
+/** Rename; the file moves, so use the returned `slug` from now on. */
+export function renameCanvas(slug: string, name: string): Promise<CanvasDetail> {
+  return api<CanvasDetail>(canvasUrl(slug, '/rename'), { method: 'POST', json: { name } });
+}
+
+/** Copy a canvas. The default name is "<name> copy". */
+export function duplicateCanvas(slug: string, name?: string): Promise<CanvasDetail> {
+  return api<CanvasDetail>(canvasUrl(slug, '/duplicate'), { method: 'POST', json: name ? { name } : {} });
+}
+
+/** Delete a canvas. It can be recovered from the library's git history. */
+export async function deleteCanvas(slug: string): Promise<void> {
+  await api(canvasUrl(slug), { method: 'DELETE' });
+}
+
+export function isCanvasConflict(e: unknown): e is ApiError & { data: CanvasConflict } {
+  return e instanceof ApiError && e.status === 409 && e.data?.error === 'conflict' && !!e.data?.current;
+}
+
+/**
+ * Query keys. `canvasKeys.list` is refreshed by the global event stream. `canvasKeys.detail`
+ * is not (like `item-edit`), so an open canvas with unsaved changes is never replaced behind
+ * its back: the canvas page listens with `onCanvasEvent` and decides itself.
+ */
+export const canvasKeys = {
+  list: ['canvases'] as const,
+  detail: (slug: string) => ['canvas-edit', slug] as const,
+};
+
+export const canvasesQuery = {
+  queryKey: canvasKeys.list,
+  queryFn: listCanvases,
+};
+
+export const canvasQuery = (slug: string) => ({
+  queryKey: canvasKeys.detail(slug),
+  queryFn: () => getCanvas(slug),
+});

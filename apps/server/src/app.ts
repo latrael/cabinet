@@ -22,6 +22,7 @@ import {
 import { SESSION_COOKIE, deviceAllowed } from './auth.ts';
 import { previewUrl } from './capture/web.ts';
 import type { ServerContext, Vars } from './context.ts';
+import { canvasRoutes } from './canvases.ts';
 import { memoryRoutes } from './memory.ts';
 import { settingsRoutes } from './settings.ts';
 
@@ -667,6 +668,7 @@ export function createApp(ctx: ServerContext) {
   });
 
   app.route('/api/memory', memoryRoutes(ctx));
+  app.route('/api/canvases', canvasRoutes(ctx));
   app.route('/api/settings', settingsRoutes(ctx));
 
   // ------------------------------------------------------------ AI routes (filled when AI is enabled)

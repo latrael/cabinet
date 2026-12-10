@@ -14,6 +14,7 @@ Cabinet/
   projects/<slug>.md
   collections/<slug>.md
   memories/<slug>.md
+  canvases/<slug>.canvas
   attachments/YYYY/MM/<id>-<filename>.<ext>
   .cabinet/
     config.json
@@ -28,7 +29,7 @@ Cabinet/
   .git/
 ```
 
-Notes, sources, projects, collections and memories contain indexed Markdown items. Other non-hidden Markdown files can also be indexed; `AGENTS.md` is agent guidance rather than a library item. Attachment paths use forward slashes relative to the library root. Binary files are kept as files rather than embedded into Markdown.
+Notes, sources, projects, collections and memories contain indexed Markdown items. `canvases/` holds [JSON Canvas](#canvases) files, which are not indexed as items. Other non-hidden Markdown files can also be indexed; `AGENTS.md` is agent guidance rather than a library item. Attachment paths use forward slashes relative to the library root. Binary files are kept as files rather than embedded into Markdown.
 
 ## Frontmatter
 
@@ -116,6 +117,38 @@ Keep the floor clear.
 
 Material entries reference existing items; the content is not duplicated. The text after `:` is per-project context, separate from an item's general `why`. Sections and list order are stored in this body. Collections use frontmatter membership plus optional collection description items; they do not contain copied source files.
 
+## Canvases
+
+Each canvas is a [JSON Canvas 1.0](https://jsoncanvas.org) file, `canvases/<slug>.canvas`, so it also opens in Obsidian and Knovum. The slug comes from the canvas name; renaming moves the file. A library with no canvases gets one called "Main" the first time the app lists them.
+
+```json
+{
+  "nodes": [
+    { "id": "n1", "type": "file", "file": "sources/japanese-listening-rooms.md", "x": 700, "y": 150, "width": 262, "height": 140 },
+    { "id": "n2", "type": "text", "text": "Quiet, or just calm?", "x": 84, "y": 62, "width": 420, "height": 60, "cabinetStyle": "plain" },
+    { "id": "n3", "type": "group", "label": "Lighting", "x": 60, "y": 156, "width": 530, "height": 306 }
+  ],
+  "edges": [
+    { "id": "e1", "fromNode": "n1", "fromSide": "left", "toNode": "n2", "toSide": "right", "toEnd": "arrow", "label": "Supports" }
+  ],
+  "cabinetName": "Listening room"
+}
+```
+
+| Cabinet thing | JSON Canvas |
+| --- | --- |
+| Library item | `file` node; `file` is the path of the item's `.md` file. Item data (title, cover, why) is never copied into the canvas. |
+| Text card / free text | `text` node; free text adds `cabinetStyle: "plain"` |
+| Group | `group` node with `label` |
+| Unsaved URL | `link` node |
+| Arrow | edge with `fromNode`, `toNode`, sides, ends, `color` and `label` |
+
+`cabinetStyle` and the top-level `cabinetName` (the display name; without it the name comes from the file name) are Cabinet extensions that other tools ignore. Properties Cabinet does not know, on the document, nodes and edges, are kept exactly when Cabinet saves. Pan and zoom are kept in the browser, not in the file, so moving around never creates a commit.
+
+Cabinet writes canvases with two-space indentation, a fixed key order and a trailing newline so git diffs stay small. Nodes stay in their array order (the drawing order). A save is refused, and nothing is written, when the JSON is malformed, a `file` path is absolute or contains `..`, ids repeat, the file would exceed 2 MB or it has more than 5,000 nodes. Edges whose nodes do not exist are dropped.
+
+Renaming an item in the app rewrites `file` paths in every canvas. Deleting an item leaves its node, which the app shows as a missing item. Canvas files edited in another editor are picked up by the watcher and pushed to the browser. Saves use the same base hash and `409` conflict model as items (see below); the HTTP routes are under `/api/canvases`.
+
 ## Index, app state and secrets
 
 | Path | Purpose | Rebuildable? | Git / content ZIP |
@@ -140,6 +173,6 @@ Web/API saves carry a base hash of the file bytes. A changed file returns HTTP 4
 
 ## Export and restore
 
-ZIP exports include library files, attachments and config, excluding generated caches/index, app state and secrets. History is optional. Restore validates paths/manifest, moves the current folder to a sibling `Cabinet.backup-<timestamp>`, extracts files, preserves existing destination secrets and rebuilds the index. A fresh destination cannot recover secrets from an export.
+ZIP exports include library files (canvases too), attachments and config, excluding generated caches/index, app state and secrets. History is optional. Restore validates paths/manifest, moves the current folder to a sibling `Cabinet.backup-<timestamp>`, extracts files, preserves existing destination secrets and rebuilds the index. A fresh destination cannot recover secrets from an export.
 
 The parent directory must be writable and on the same filesystem for the rename. Docker therefore mounts the parent at `/data`, with the library at `/data/Cabinet`; binding the library itself as a mount point prevents this rename.

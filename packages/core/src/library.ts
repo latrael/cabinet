@@ -12,6 +12,8 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { agentsMd, libraryGitignore } from './agents-md.ts';
+import { CANVAS_FOLDER, isCanvasPath } from './canvas.ts';
+import { CanvasStore } from './canvas-store.ts';
 import { defaultConfig, loadConfig, saveConfig, type LibraryConfig } from './config.ts';
 import { serializeMarkdown, setSection, getSection, parseMarkdown } from './format.ts';
 import { AutoCommitter } from './git.ts';
@@ -92,6 +94,8 @@ export class Library extends EventEmitter {
   index: LibraryIndex;
   state: StateStore;
   git: AutoCommitter | null = null;
+  /** Named canvases in `canvases/<slug>.canvas` (JSON Canvas). */
+  readonly canvases: CanvasStore;
   private watcher: LibraryWatcher | null = null;
   private closed = false;
 
@@ -102,12 +106,20 @@ export class Library extends EventEmitter {
     this.config = loadConfig(this.root);
     this.index = new LibraryIndex(opts.indexPath ?? join(this.root, '.cabinet', 'index.sqlite'));
     this.state = new StateStore(join(this.root, '.cabinet', 'state.sqlite'));
+    this.canvases = new CanvasStore({
+      root: this.root,
+      git: () => this.git,
+      index: this.index,
+      emitEvent: (e) => this.emitEvent(e),
+      getState: (key) => this.state.get(key),
+      setState: (key, value) => this.state.set(key, value),
+    });
   }
 
   /** Create the library folder structure if missing. Idempotent. */
   static initStructure(root: string, name = 'Cabinet') {
     mkdirSync(root, { recursive: true });
-    for (const f of [...CONTENT_FOLDERS, 'attachments', '.cabinet']) mkdirSync(join(root, f), { recursive: true });
+    for (const f of [...CONTENT_FOLDERS, CANVAS_FOLDER, 'attachments', '.cabinet']) mkdirSync(join(root, f), { recursive: true });
     if (!existsSync(join(root, '.cabinet', 'config.json'))) saveConfig(root, defaultConfig(name));
     if (!existsSync(join(root, 'AGENTS.md'))) writeFileSync(join(root, 'AGENTS.md'), agentsMd());
     if (!existsSync(join(root, '.gitignore'))) writeFileSync(join(root, '.gitignore'), libraryGitignore());
@@ -129,6 +141,7 @@ export class Library extends EventEmitter {
       });
     }
     lib.sync();
+    lib.canvases.scan();
     if (opts.watch) {
       lib.watcher = new LibraryWatcher(lib.root, (e) => lib.onWatch(e));
       await lib.watcher.start();
@@ -254,6 +267,10 @@ export class Library extends EventEmitter {
   private onWatch(e: WatchEvent) {
     if (this.closed) return;
     try {
+      if (isCanvasPath(e.path)) {
+        this.canvases.onDiskChange(e.type, e.path);
+        return;
+      }
       if (e.type === 'unlink') {
         const id = this.index.idForPath(e.path);
         if (!id) return;
@@ -439,6 +456,7 @@ export class Library extends EventEmitter {
       this.emitEvent({ kind: 'updated', id: src, path: srcPath, origin: 'app', author });
     }
     this.emitEvent({ kind: 'renamed', id, path: newPath, oldPath, origin: 'app', author });
+    this.canvases.rewriteFilePaths(oldPath, newPath, author);
     return renamed;
   }
 

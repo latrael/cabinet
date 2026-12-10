@@ -180,7 +180,8 @@ export interface SearchHit {
 export type Author = string; // 'you' | `agent:${string}` | 'telegram' | 'inbox-agent' | 'cli'
 
 export interface LibraryEvent {
-  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'memory';
+  /** `canvas`: a canvas file changed; `data` is a `CanvasEventData` and `path` the canvas file. */
+  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'memory' | 'canvas';
   id?: string;
   path?: string;
   oldPath?: string;
