@@ -140,7 +140,12 @@ struct CaptureForm: View {
             defer { working = false }
             do {
                 let result = try await queue.capture(inputs, server: server, why: explanation.isEmpty ? nil : explanation, projectID: projectID)
-                finished(result)
+                // Keep what was typed when the server refused everything, so it can be fixed and saved again.
+                if result.onlyFailures {
+                    self.error = result.message ?? "Cabinet couldn’t save this."
+                } else {
+                    finished(result)
+                }
             } catch {
                 self.error = error.localizedDescription
             }

@@ -39,10 +39,10 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             let receiver = CaptureStatusView(frame: button.bounds)
             receiver.autoresizingMask = [.width, .height]
             receiver.activate = { [weak self] event in
-                if event.type == .rightMouseDown { self?.showStatusMenu() }
+                if event.type == .rightMouseDown || event.modifierFlags.contains(.control) { self?.showStatusMenu() }
                 else { self?.showPanel() }
             }
-            receiver.receive = { [weak self] pasteboard in self?.captureFromStatus(pasteboard) ?? false }
+            receiver.receive = { [weak self] pasteboard in self?.captureDropped(pasteboard) ?? false }
             button.addSubview(receiver)
             button.target = self
             button.action = #selector(statusAction)
@@ -67,12 +67,24 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         }
     }
 
+    /// Keep running with the window closed, so the shortcut, menu bar item and retries still work.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { openMain?() }
+        return true
+    }
+
+    /// Files dropped on the Dock icon (and documents opened with Cabinet) go straight to the Inbox.
     func application(_ application: NSApplication, open urls: [URL]) {
         if model == nil { openingURLs.append(contentsOf: urls); return }
         captureImmediately(urls: urls)
     }
 
+    /// Services → Save to Cabinet. Links and files (a link dropped on the Dock icon arrives
+    /// this way too) go straight to the Inbox; selected text opens the panel to add why.
     @objc func saveToCabinet(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        if pasteboard.availableType(from: [.fileURL, .URL]) != nil, captureDropped(pasteboard) { return }
         guard let string = pasteboard.string(forType: .string), let input = CaptureInput.fromText(string) else {
             error.pointee = "Select some text to save to Cabinet."
             return
@@ -128,7 +140,7 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         newPanel.makeKeyAndOrderFront(nil)
     }
 
-    private func captureFromStatus(_ pasteboard: NSPasteboard) -> Bool {
+    private func captureDropped(_ pasteboard: NSPasteboard) -> Bool {
         let urls = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
         if !urls.isEmpty {
             captureImmediately(urls: urls)
@@ -157,7 +169,11 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         Task {
             do {
                 let delivery = try await queue.capture(inputs, server: server, why: nil, projectID: nil)
-                confirmation(delivery, userInitiated: true)
+                if delivery.onlyFailures {
+                    showPanel(initial: inputs, error: delivery.message)
+                } else {
+                    confirmation(delivery, userInitiated: true)
+                }
             } catch {
                 showPanel(initial: inputs, error: error.localizedDescription)
             }
@@ -166,8 +182,8 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
 
     private func refresh() async {
         let delivery = await queue.retry()
-        queuedError = delivery.message
-        confirmation(CaptureDelivery(receipts: queue.receipts()), userInitiated: false)
+        queuedError = delivery.failed > 0 ? nil : delivery.message
+        confirmation(CaptureDelivery(receipts: queue.receipts(), failed: delivery.failed, message: delivery.message), userInitiated: false)
         await refreshInbox()
     }
 
@@ -188,8 +204,8 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
     private func confirmation(_ delivery: CaptureDelivery, userInitiated: Bool) {
         updateStatus()
         let receipts = delivery.receipts.filter { notifying.insert($0.id).inserted }
-        guard !receipts.isEmpty || userInitiated else { return }
-        queuedError = delivery.message ?? queuedError
+        guard !receipts.isEmpty || userInitiated || delivery.failed > 0 else { return }
+        if userInitiated { queuedError = delivery.message ?? queuedError }
         Task {
             let center = UNUserNotificationCenter.current()
             let status = await center.notificationSettings().authorizationStatus
@@ -214,10 +230,16 @@ final class QuickCaptureDelegate: NSObject, NSApplicationDelegate, UNUserNotific
                     content.body = delivery.message ?? "Cabinet will retry when the server is available."
                     try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
                 }
+                if delivery.failed > 0 {
+                    let content = UNMutableNotificationContent()
+                    content.title = delivery.failed == 1 ? "Cabinet couldn’t save a capture" : "Cabinet couldn’t save \(delivery.failed) captures"
+                    content.body = delivery.message ?? "The server refused it."
+                    try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+                }
             }
             if userInitiated && (!allowed || announced.count < receipts.count) {
                 let alert = NSAlert()
-                alert.messageText = receipts.isEmpty ? "Queued for Cabinet" : "Saved to Cabinet"
+                alert.messageText = !receipts.isEmpty ? "Saved to Cabinet" : delivery.pending > 0 ? "Queued for Cabinet" : "Cabinet couldn’t save this"
                 alert.informativeText = delivery.message ?? (delivery.pending > 0 ? "Cabinet will retry when the server is available." : "")
                 if !receipts.isEmpty { alert.addButton(withTitle: "Open") }
                 alert.addButton(withTitle: "Done")

@@ -42,7 +42,7 @@ final class ShareViewController: NSViewController {
             if let message = result.message {
                 Text(message).foregroundStyle(.secondary)
             } else if result.pending > 0 {
-                Text("Open Cabinet to retry when the server is available.").foregroundStyle(.secondary)
+                Text("Cabinet sends it when the server is available, while the app is running.").foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()

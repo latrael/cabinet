@@ -23,7 +23,8 @@ xcodebuild -project Cabinet.xcodeproj -scheme Cabinet -configuration Debug \
   -derivedDataPath build/DerivedData build
 open build/DerivedData/Build/Products/Debug/Cabinet.app
 
-# Unit tests (URL handling, link policy, health probe, Keychain and defaults storage)
+# Unit tests (URL handling, link policy, health probe, Keychain and defaults storage,
+# capture requests and the offline capture queue)
 xcodebuild test -project Cabinet.xcodeproj -scheme Cabinet -derivedDataPath build/DerivedData
 
 # Release build packed as build/Cabinet-<version>.dmg
@@ -79,19 +80,34 @@ apps/mac/
 
 Press ⌥⌘Space while Cabinet is running to open the capture panel. Paste text or a URL, or drop files onto the panel. Add why you saved it and choose a project if you want to file it. Press Return to save or Escape to close. Change the shortcut in **App Settings → Quick capture**.
 
-The menu bar icon shows your Inbox count. Click to capture, right-click to open Cabinet or retry queued captures. You can also drop files or URLs on the menu bar or Dock icon, or select text and choose **Services → Save to Cabinet**. Cabinet keeps queued captures on disk and retries while the app is running, including after relaunch. A saved capture's notification opens the item.
+The menu bar icon shows your Inbox count. Click to capture. Right-click or Control-click to open Cabinet or retry queued captures. You can also drop files or URLs on the menu bar or Dock icon to send them straight to the Inbox. To save selected text, choose **Services → Save to Cabinet**, which opens the panel so you can add why. Closing the window leaves Cabinet running, so the shortcut, menu bar item and retries keep working. Quit with ⌘Q.
+
+Every capture is written to an outbox on disk before it is sent (`CaptureQueue`). When the server can't be reached, is busy (5xx, 429) or needs a device token (401/403), the capture stays queued. Cabinet retries every 15 seconds while it runs, including after a relaunch. Each capture has its own `Idempotency-Key`, so a retry never saves the same thing twice. If the server refuses a capture with any other 4xx, such as a deleted project, retrying wouldn't help. The panel keeps what you typed and shows the reason, and a capture that fails in the background is reported in a notification. A saved capture's notification has an **Open** button that opens the item.
+
+Requests go to `POST /api/capture` (JSON, or multipart for files) and `GET /api/items?type=project&sort=updated`. They carry no `Origin` header, so they pass the CSRF check. A loopback server gets no token. Any other server gets `Authorization: Bearer <device token>` from the Keychain.
 
 ### Share from another app
 
-For Safari, Finder, and Photos, **Share → Cabinet** opens the capture form. The Share extension is included in local builds. To let it access the app’s saved server, queue, and device token, sign both targets with provisioning profiles that authorize the same Apple App Group. Configure the server and token in Cabinet before sharing.
+For Safari, Finder and Photos, **Share → Cabinet** opens the same form as the panel. The Share extension (`ShareExtension/`, target `CabinetShare`) is built and embedded in every build. It reads the app's server, device token and outbox through an App Group. Ad-hoc builds, including CI builds, have no App Group, so the extension shows "The share extension needs a build with App Group access." The capture panel, shortcut, drops and Services work without one.
 
-Set these along with `SIGNING_IDENTITY` and `DEVELOPMENT_TEAM` when running `scripts/build-dmg.sh`:
+To set up the App Group (needs an Apple Developer account):
 
-- `CABINET_SHARE_GROUP` is the registered App Group identifier shared by both targets.
-- `CABINET_APP_PROFILE` is the name of the installed profile for `io.github.latrael.Cabinet`.
-- `CABINET_SHARE_PROFILE` is the name of the installed profile for `io.github.latrael.Cabinet.Share`.
+1. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list/applicationGroup), register an App Group such as `group.io.github.latrael.cabinet`. The identifier must start with `group.`.
+2. Register the App IDs `io.github.latrael.Cabinet` and `io.github.latrael.Cabinet.Share`. Turn on **App Groups** for both and assign the group from step 1.
+3. Create a provisioning profile for each App ID. Use **Developer ID** for a build you'll distribute, or **macOS App Development** to try it on your own Mac. Download both profiles and double-click each one to install it. Note their names.
+4. Build with the matching certificate in your keychain:
 
-Ad-hoc builds support the capture panel, shortcuts, drops, and Services. An Apple-provisioned build is needed for the shared Keychain and queue used by the Share extension.
+   ```sh
+   SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" DEVELOPMENT_TEAM=TEAMID \
+   CABINET_SHARE_GROUP=group.io.github.latrael.cabinet \
+   CABINET_APP_PROFILE="Cabinet App" CABINET_SHARE_PROFILE="Cabinet Share" \
+     ./scripts/build-dmg.sh
+   ```
+
+   The script switches both targets to `Config/*Shared.entitlements`, which add the group. It also writes the group into each `Info.plist` as `CabinetShareGroup`.
+5. Install the app in `/Applications` and open it. Choose the server and save the device token in **App Settings**. On first launch the app copies a server and token saved by an ad-hoc build into the group.
+6. If **Cabinet** is missing from the share sheet, turn it on in **System Settings → General → Login Items & Extensions → Sharing**. On older macOS it is under **Privacy & Security → Extensions → Share Menu**.
+7. Check it: in Safari, choose **Share → Cabinet**. The project picker should list your projects, which shows the extension can read the server and token. Save a capture and confirm it reaches the Inbox. Then stop the server, share again and get "Queued for Cabinet". Start the server, and Cabinet sends the queued capture within about 15 seconds.
 
 ## Manage a local server
 
