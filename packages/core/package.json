@@ -10,7 +10,8 @@
     "./project": "./src/project.ts",
     "./links": "./src/links.ts",
     "./format": "./src/format.ts",
-    "./canvas": "./src/canvas.ts"
+    "./canvas": "./src/canvas.ts",
+    "./canvas-place": "./src/canvas-place.ts"
   },
   "dependencies": {
     "chokidar": "^6.0.0",

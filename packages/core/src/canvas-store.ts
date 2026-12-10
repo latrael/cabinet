@@ -326,9 +326,10 @@ export class CanvasStore {
 
   /**
    * Save a whole document. With `baseHash`, refuses (CanvasConflictError) when the file changed
-   * since. `cabinetName` is kept from the file; use `rename` to change it.
+   * since. `cabinetName` is kept from the file; use `rename` to change it. `message` replaces the
+   * default commit note (`edit canvas “Name”`).
    */
-  save(slug: string, input: unknown, opts: { baseHash?: string } = {}, author: Author = 'you'): SaveCanvasResult {
+  save(slug: string, input: unknown, opts: { baseHash?: string; message?: string } = {}, author: Author = 'you'): SaveCanvasResult {
     const { text: currentText, mtime } = this.readText(slug);
     if (opts.baseHash && opts.baseHash !== sha1(currentText)) {
       throw new CanvasConflictError(this.get(slug));
@@ -347,7 +348,7 @@ export class CanvasStore {
       return { canvas: { ...this.meta(slug, doc, text, mtime), doc, items: this.fileRefs(doc) }, droppedEdges };
     }
     this.write(slug, text, doc);
-    this.host.git()?.track(canvasPath(slug), author, `edit canvas “${canvasName(doc, slug)}”`);
+    this.host.git()?.track(canvasPath(slug), author, opts.message ?? `edit canvas “${canvasName(doc, slug)}”`);
     this.announce({ change: 'updated', slug }, author);
     return { canvas: this.get(slug), droppedEdges };
   }

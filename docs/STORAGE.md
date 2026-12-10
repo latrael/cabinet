@@ -151,7 +151,7 @@ Cabinet writes canvases with two-space indentation, a fixed key order and a trai
 
 Renaming an item in the app rewrites `file` paths, and `[[links]]` in text cards that name the item, in every canvas. Deleting an item leaves its node, which the app shows as a missing item. Canvas files edited in another editor are picked up by the watcher and pushed to the browser. Saves use the same base hash and `409` conflict model as items (see below); the HTTP routes are under `/api/canvases`. If a canvas changes on disk while the open page has unsaved edits, the page asks whether to keep its version, use the one on disk, or save its version as a copy.
 
-Agents and scripts can read canvas files freely, but should let the app write them: there are no MCP tools for canvases yet, and the generated `AGENTS.md` says so.
+Agents should use the MCP tools `list_canvases`, `get_canvas` and `add_to_canvas` (see [Agents & MCP](AGENTS-MCP.md#canvases)), which write through the same store, conflict check and git attribution as the app. Scripts can read canvas files freely; anything that writes them by hand must keep ids, node order and unknown properties. The generated `AGENTS.md` says so.
 
 ## Index, app state and secrets
 

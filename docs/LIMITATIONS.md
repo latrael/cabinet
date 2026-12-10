@@ -41,6 +41,7 @@ Canvases (`canvases/<slug>.canvas`, see [STORAGE.md](STORAGE.md#canvases)) are c
 | Arrows: drag from a dot, label, follow a moved card, go with a deleted card, come back with undo | `e2e/canvas-arrows.spec.ts` |
 | Groups: wrap a selection, move it with its members | `e2e/canvas-cards.spec.ts`, `e2e/canvas-engine.spec.ts` |
 | External edits through the API and written straight to disk; the conflict dialog and its three choices | `e2e/canvas-engine.spec.ts`, `e2e/canvas-journeys.spec.ts` |
+| An agent's `add_to_canvas` over MCP shows up in the open page, or opens the conflict dialog when it has unsaved edits | `e2e/canvas-mcp.spec.ts` |
 | An item renamed (its card, path and `[[links]]` follow) and deleted (the Missing state) | `e2e/canvas-journeys.spec.ts`, `e2e/canvas-cards.spec.ts` |
 | Canvases from Obsidian and other tools keep unknown properties and node types | `e2e/canvas-cards.spec.ts`, `e2e/canvas-arrows.spec.ts` |
 | Keyboard only: create, place, connect and label two cards | `e2e/canvas-journeys.spec.ts` |
@@ -51,7 +52,7 @@ Canvases (`canvases/<slug>.canvas`, see [STORAGE.md](STORAGE.md#canvases)) are c
 Not verified, or not supported:
 
 - **No collaboration.** One person edits a canvas at a time. A change from another tab, editor or agent while you have unsaved edits opens the conflict dialog; there is no live merging.
-- **No MCP tools for canvases.** Agents can read the files; the generated `AGENTS.md` asks them to let the app write them.
+- **Agents can only add to canvases.** The MCP tools list and read canvases and add items, text cards and labelled arrows; they cannot move, restyle or remove cards, create groups or create a canvas (other than the "Main" canvas that listing seeds).
 - **Limits.** A canvas can hold at most 5,000 nodes and 2 MB; larger files are refused, not truncated. Cards are virtualised above 300 nodes.
 - **Performance** was measured in headless Chromium on a Mac, not on slower machines, Safari or Firefox.
 - **Touch** (pan, pinch, connection dots, the bottom sheet) was tested with emulated touch events, not on a phone or tablet.
