@@ -75,6 +75,8 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<CanvasDetail | null>(null);
   const baseHash = useRef(initial.hash);
+  /** The document as of `baseHash` (what the file held when we last loaded or saved it). */
+  const baseDoc = useRef(initial.doc);
   const dirty = useRef(false);
   const inFlight = useRef<Promise<void> | null>(null);
   const blocked = useRef(false); // a conflict is open: hold saves until it is resolved
@@ -94,6 +96,7 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
     (detail: CanvasDetail) => {
       store.load(detail.doc);
       baseHash.current = detail.hash;
+      baseDoc.current = detail.doc;
       dirty.current = false;
       clearPending(slug);
       setStatus('saved');
@@ -118,6 +121,7 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
       try {
         const res = await saveCanvas(slug, doc, baseHash.current);
         baseHash.current = res.hash;
+        baseDoc.current = res.doc;
         callbacks.current.onSaved?.(res);
         ok = true;
         if (store.doc === doc) {
@@ -140,8 +144,9 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
     })();
     inFlight.current = run;
     return run.then(() => {
+      // A canvas event that arrived meanwhile (often this save's own) is checked now.
       if (recheck.current) void checkRef.current();
-      else if (ok && dirty.current && !blocked.current && !timer.current) {
+      if (ok && dirty.current && !blocked.current && !timer.current) {
         // edits made while the request was in flight
         timer.current = setTimeout(() => void flush(), AUTOSAVE_DELAY);
       }
@@ -155,13 +160,15 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
       return;
     }
     recheck.current = false;
+    const base = baseHash.current;
     let fresh: CanvasDetail;
     try {
       fresh = await getCanvas(slug);
     } catch {
       return; // deleted or unreadable: the page handles deletion through its own event
     }
-    if (fresh.hash === baseHash.current || inFlight.current) return;
+    // A save that started (or finished) meanwhile makes this copy stale; that save sees any real conflict.
+    if (fresh.hash === baseHash.current || baseHash.current !== base || inFlight.current) return;
     if (dirty.current) openConflict(fresh);
     else replace(fresh);
   }, [openConflict, replace, slug]);
@@ -181,8 +188,12 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
     [flush, slug, store],
   );
 
-  // Recover edits left by a reload or a crash mid-save.
+  // Recover edits left by a reload or a crash mid-save. Once: a second run would swap the
+  // document under a save in flight.
+  const recovered = useRef(false);
   useEffect(() => {
+    if (recovered.current) return;
+    recovered.current = true;
     const pending = readPending(slug);
     if (!pending) return;
     if (sameContent(pending.doc, initial.doc)) {
@@ -213,6 +224,38 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
     };
   }, [flush, slug, store]);
 
+  /**
+   * The canvas was renamed elsewhere: save nothing more under the old slug and hand unsaved edits
+   * to the editor that opens the new slug (through the localStorage mirror). When the rename only
+   * changed the name, they are based on the renamed file, so they save there without a conflict.
+   */
+  const moveTo = useCallback(
+    async (next: string) => {
+      blocked.current = true;
+      clearTimeout(timer.current);
+      if (inFlight.current) await inFlight.current;
+      if (dirty.current) {
+        let fresh: CanvasDetail | null = null;
+        try {
+          fresh = await getCanvas(next);
+        } catch {
+          fresh = null;
+        }
+        const base = fresh && sameContent(fresh.doc, baseDoc.current) ? fresh.hash : baseHash.current;
+        writePending(next, { doc: store.doc, baseHash: base, at: Date.now() });
+      }
+      clearPending(slug);
+    },
+    [slug, store],
+  );
+
+  /** The canvas was deleted: stop saving and forget unsaved edits, so they never surface in a later canvas with the same name. */
+  const discard = useCallback(() => {
+    blocked.current = true;
+    clearTimeout(timer.current);
+    clearPending(slug);
+  }, [slug]);
+
   const resolve = useCallback(
     async (choice: 'mine' | 'disk' | 'copy') => {
       const current = conflict;
@@ -221,6 +264,7 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
       blocked.current = false;
       if (choice === 'mine') {
         baseHash.current = current.hash;
+        baseDoc.current = current.doc;
         dirty.current = true;
         await flush();
         return;
@@ -255,6 +299,8 @@ export function useCanvasAutosave({ slug, name, store, initial, onSaved, onRepla
     resolve,
     /** Call when the canvas file changed (from `onCanvasEvent`). */
     check,
+    moveTo,
+    discard,
     isDirty: () => dirty.current,
   };
 }

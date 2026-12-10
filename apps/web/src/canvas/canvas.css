@@ -971,4 +971,15 @@ html.cabinet-mac .cv-library-btn {
     height: 44px;
     font-size: 15px;
   }
+  /* Four actions must fit a 390px screen: tighter buttons, and never wider than the canvas. */
+  .cv-selection-bar {
+    max-width: calc(100% - 24px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cv-bar-btn {
+    flex: none;
+    gap: 5px;
+    padding: 0 8px;
+  }
 }

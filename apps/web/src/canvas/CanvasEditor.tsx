@@ -503,9 +503,11 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
       onCanvasEvent(slug, (e) => {
         if (e.data.change === 'deleted') {
           if (e.origin === 'disk') toast(`“${name}” was deleted outside Cabinet`, { tone: 'error' });
+          autosave.discard();
           void navigate({ to: '/canvases' });
         } else if (e.data.change === 'renamed' && e.data.oldSlug === slug) {
-          void navigate({ to: '/canvases/$slug', params: { slug: e.data.slug }, replace: true });
+          const next = e.data.slug;
+          void autosave.moveTo(next).then(() => navigate({ to: '/canvases/$slug', params: { slug: next }, replace: true }));
         } else void autosave.check();
       }),
     [autosave, name, navigate, slug],
