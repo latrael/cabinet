@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'chokidar';
 import { relative, sep } from 'node:path';
+import { CANVAS_FOLDER, isCanvasPath } from './canvas.ts';
 
 export interface WatchEvent {
   type: 'add' | 'change' | 'unlink';
@@ -14,6 +15,11 @@ export function isLibraryMarkdown(rel: string): boolean {
   if (parts.some((p) => IGNORED_DIRS.has(p) || p.startsWith('.'))) return false;
   if (parts.length === 1 && ['agents.md', 'readme.md'].includes(parts[0].toLowerCase())) return false;
   return true;
+}
+
+/** Files the watcher reports: library Markdown and `canvases/*.canvas`. */
+export function isWatchedLibraryFile(rel: string): boolean {
+  return isLibraryMarkdown(rel) || isCanvasPath(rel);
 }
 
 /** Watches the library for external edits (any editor, Obsidian, git pull, sync tools). */
@@ -38,13 +44,13 @@ export class LibraryWatcher {
         if (!rel) return false;
         const parts = rel.split('/');
         if (parts.some((x) => IGNORED_DIRS.has(x) || (x.startsWith('.') && x !== '.'))) return true;
-        if (stats?.isFile() && !rel.toLowerCase().endsWith('.md')) return true;
+        if (stats?.isFile() && !rel.toLowerCase().endsWith('.md') && !(parts[0] === CANVAS_FOLDER && isCanvasPath(rel))) return true;
         return false;
       },
     });
     const emit = (type: WatchEvent['type']) => (p: string) => {
       const rel = relative(root, p).split(sep).join('/');
-      if (isLibraryMarkdown(rel)) this.onEvent({ type, path: rel });
+      if (isWatchedLibraryFile(rel)) this.onEvent({ type, path: rel });
     };
     this.watcher.on('add', emit('add')).on('change', emit('change')).on('unlink', emit('unlink'));
     await new Promise<void>((resolve) => this.watcher!.once('ready', () => resolve()));

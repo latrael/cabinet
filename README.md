@@ -47,7 +47,7 @@ flowchart LR
 
 1. **Capture anything with context** — Paste a URL, drop an image or PDF, jot a quote, or send a voice note from Telegram. Record *why* you saved it and connect it to existing items while articles/PDFs/audio are extracted in the background.
 2. **Think in linked Markdown** — Read clean extracted content side-by-side with your own notes, link ideas with `[[wikilinks]]`, inspect backlinks, and explore connections in a focused neighborhood graph.
-3. **Organize living projects** — Group relevant sources into project sections with per-project context, track open questions, and work through checklists without duplicating underlying files.
+3. **Organize living projects** — Group relevant sources into project sections with per-project context, track open questions, and work through checklists without duplicating underlying files. Lay items out on named canvases with labelled arrows, saved as open [JSON Canvas](https://jsoncanvas.org) files that Obsidian can open too.
 4. **Recall and collaborate with agents** — Find anything via keyword or meaning search with match explanations, ask cited questions against your library, or let MCP agents read briefings (`get_context`) and save durable `memories/` as tracked Git commits.
 
 ## Screenshots
@@ -134,7 +134,7 @@ For a remote or passphrase-protected server, create a **device token** in **Sett
 | Guide | Covers |
 | --- | --- |
 | [Setup](docs/SETUP.md) | Native install, Docker, macOS `launchd`, Ollama/AI keys, network access, device tokens, backups, and restore |
-| [Storage format](docs/STORAGE.md) | Folder layout, YAML frontmatter schema, `[[links]]`, project syntax, Git history, and `.cabinet/` internals |
+| [Storage format](docs/STORAGE.md) | Folder layout, YAML frontmatter schema, `[[links]]`, project syntax, canvases, Git history, and `.cabinet/` internals |
 | [Agents & MCP](docs/AGENTS-MCP.md) | Local `stdio` and authenticated HTTP `/mcp` setup, agent Git attribution, and full MCP tool reference |
 | [Mac app](apps/mac/README.md) | Building and running the native wrapper, choosing a server, shortcuts, and the `.dmg` workflow |
 | [Telegram & voice](docs/TELEGRAM.md) | Long-polling bot pairing, mobile capture, and local `whisper.cpp` transcription |
@@ -151,7 +151,7 @@ cabinet/
     mac/            Native macOS wrapper (SwiftUI + WKWebView) that loads the web UI from a server
     cli/            `cabinet` CLI (`init`, `start`, `mcp`, `path`, `token`, `rebuild`, `export`, `restore`)
   packages/
-    core/           Markdown/frontmatter parser, link resolver, node:sqlite FTS5 index, watcher, git
+    core/           Markdown/frontmatter parser, link resolver, node:sqlite FTS5 index, JSON Canvas storage, watcher, git
     ai/             Provider abstraction (Ollama / Anthropic / OpenAI), embeddings, chat, whisper
     mcp/            MCP server tools & resources (`stdio` and Streamable HTTP)
   sample-library/   Synthetic demo library
