@@ -99,12 +99,14 @@
 .cv-node[data-kind='plain'][data-color] .cv-plain {
   color: var(--node-color);
 }
-:root[data-theme='dark'] .cv-node[data-color],
-:root[data-theme='catalogue'] .cv-node[data-color] {
+/* Presets have their own dark tones (--color-canvas-1 … 6); a hex colour from another tool is
+   lightened on dark paper so it still reads. */
+:root[data-theme='dark'] .cv-node[data-color^='#'],
+:root[data-theme='catalogue'] .cv-node[data-color^='#'] {
   --node-color-shown: color-mix(in srgb, var(--node-color) 62%, white);
 }
-:root[data-theme='dark'] .cv-node[data-kind='plain'][data-color] .cv-plain,
-:root[data-theme='catalogue'] .cv-node[data-kind='plain'][data-color] .cv-plain {
+:root[data-theme='dark'] .cv-node[data-kind='plain'][data-color^='#'] .cv-plain,
+:root[data-theme='catalogue'] .cv-node[data-kind='plain'][data-color^='#'] .cv-plain {
   color: var(--node-color-shown);
 }
 

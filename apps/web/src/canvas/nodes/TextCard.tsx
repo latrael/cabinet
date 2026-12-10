@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { CanvasNode, CanvasTextNode } from '@cabinet/core/canvas';
-import { renderMarkdown } from '../../lib/markdown.ts';
+import { renderMarkdown, type Resolver } from '../../lib/markdown.ts';
+import { useLinkTitles } from '../link-titles.ts';
 import { useNodeEvents } from '../NodeView.tsx';
 import { linkWords } from './FileCard.tsx';
 import type { NodeRenderProps } from './index.tsx';
@@ -17,13 +18,14 @@ export function textCardLabel(node: CanvasNode) {
 }
 
 /**
- * Text Markdown for a card: headings, emphasis, lists and `[[links]]`. Wikilinks are resolved
- * when clicked (the canvas has no title index), so they all render as links here.
+ * Text Markdown for a card: headings, emphasis, lists and `[[links]]`. A link the canvas has
+ * resolved (see ../link-titles.ts) shows the item's title and opens it by id. One it has not
+ * resolved yet, or that is not in the library, reads as words and is resolved when clicked.
  */
-export function renderCanvasMarkdown(text: string): string {
-  // `[[reading-corner]]` reads as "reading corner"; the link still targets the slug.
-  const words = text.replace(/(?<!!)\[\[([^\]|\n]+)\]\]/g, (_, target: string) => `[[${target}|${linkWords(target)}]]`);
-  return renderMarkdown(words, () => null);
+export function renderCanvasMarkdown(text: string, resolve: Resolver = () => null): string {
+  // `[[reading-corner]]` reads as "reading corner" until it is resolved; the link still targets the slug.
+  const words = text.replace(/(?<!!)\[\[([^\]|\n]+)\]\]/g, (whole, target: string) => (resolve(target.split('#')[0].trim()) ? whole : `[[${target}|${linkWords(target)}]]`));
+  return renderMarkdown(words, resolve);
 }
 
 /** A pointer that moved more than this between down and click was a drag, not a click on a link. */
@@ -47,7 +49,8 @@ export const TextCard = memo(function TextCard({ node, editing }: NodeRenderProp
 
 function TextView({ id, text, plain, height, justEdited }: { id: string; text: string; plain: boolean; height: number; justEdited: { current: boolean } }) {
   const events = useNodeEvents();
-  const html = useMemo(() => (text.trim() ? renderCanvasMarkdown(text) : ''), [text]);
+  const titles = useLinkTitles();
+  const html = useMemo(() => (text.trim() ? renderCanvasMarkdown(text, titles) : ''), [text, titles]);
   const ref = useRef<HTMLDivElement>(null);
   const down = useRef<[number, number] | null>(null);
 

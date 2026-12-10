@@ -27,7 +27,7 @@ async function commits() {
 }
 
 beforeAll(async () => {
-  const t = tempSample();
+  const t = tempSample({ canvases: false });
   cleanup = t.cleanup;
   srv = await startServer({ library: t.dir, port: 0, quiet: true, webDist: null, git: true, gitDebounceMs: 30 });
 });

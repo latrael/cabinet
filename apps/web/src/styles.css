@@ -42,6 +42,13 @@
 
   --color-sidebar: #eceae2; /* the sidebar surface; same value as paper-deep */
   --color-canvas-dot: #c9c5ba; /* the canvas dot grid */
+  /* The six JSON Canvas colour presets (1 red … 6 purple) in Cabinet's tones; see canvas/colors.ts. */
+  --color-canvas-1: #a3271b;
+  --color-canvas-2: #a8561a;
+  --color-canvas-3: #836800;
+  --color-canvas-4: #2f6b4a;
+  --color-canvas-5: #1f6f78;
+  --color-canvas-6: #5b3f7a;
 
   /* Filing folders for project cards. Each folder has a front panel and a slightly
      darker back panel and tab. Manila is the default; sage and grey tell folders
@@ -102,6 +109,12 @@
     --color-on-highlight: #211d18;
     --color-sidebar: #27241f;
     --color-canvas-dot: #4d473e;
+    --color-canvas-1: #f0a196;
+    --color-canvas-2: #eba872;
+    --color-canvas-3: #dcc06a;
+    --color-canvas-4: #93c8a6;
+    --color-canvas-5: #8cc5cc;
+    --color-canvas-6: #c6aee2;
     --color-folder-manila: #55442c;
     --color-folder-manila-back: #665137;
     --color-folder-sage: #3c493a;

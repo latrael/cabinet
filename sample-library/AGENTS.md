@@ -13,7 +13,8 @@ If you can, prefer the Cabinet MCP server (`cabinet mcp`), which keeps the index
 | `sources/` | Saved things: `article`, `link`, `quote`, `text`, `video`, `image`, `pdf`, `audio`. |
 | `projects/` | Hobby projects (`type: project`). |
 | `collections/` | Optional description/cover for a collection (`type: collection`). |
-| `memories/` | Short atomic facts written by agents (`type: memory`). |
+| `memories/` | Short atomic facts and memory proposals written by agents (`type: memory`). |
+| `canvases/` | Canvases as JSON Canvas files (`<slug>.canvas`, https://jsoncanvas.org). A library item is a `file` node whose `file` is the item's `.md` path. Read them freely, but let the app write them (there are no canvas MCP tools yet); if you must edit one, keep ids, node order and unknown properties. `cabinetName` and `cabinetStyle` are Cabinet's. |
 | `attachments/YYYY/MM/` | Binary files (images, PDFs, audio). |
 | `.cabinet/` | App config. `index.sqlite`, `cache/`, `thumbs/`, `secrets.json` are generated/private — never edit them. |
 
@@ -36,8 +37,9 @@ cover: attachments/2026/11/abc-cover.jpg
 extraction: ok        # ok | failed | manual
 ```
 
-Projects add `kind` (hobby | learning | writing | build), `intent`, `project_status` (active | paused | done) and `view` (cards | list).
-Memories add `agent` (who remembered it).
+Projects add `kind` (hobby | learning | writing | build), `intent`, `project_status` (active | paused | done) and `view` (cards | list | board | graph).
+The optional `board` mapping stores display positions as `[x, y]` pairs. Its `cards` are keyed by material target, `piles` by section name, and `stickies` by note ID. Leave these layout fields alone when adding material.
+Memories add `agent` (who remembered it) and a `memory` proposal block (`lifecycle: proposed | active | rejected`, `proposed_by`, `proposed_at`, optional `thread_id`, `project_ids`, `sources`, and `decided_by`/`decided_at` once reviewed).
 
 ## Body
 
@@ -48,10 +50,12 @@ Memories add `agent` (who remembered it).
 - Projects keep their material under `## Material`. Each `### Heading` is a section the owner named; each line is
   `- [[slug]]: why this matters to this project`. Then `## Notes`, `## Questions` and `## Checklist` (`- [ ] task`).
   Never copy an item's content into a project — reference it.
+- Project board notes live under `## Board notes` as `- [note-id] Text` entries. Indent continuation lines by two spaces.
 
 ## Rules for agents
 
 1. Never change `id` or `created`. Update `updated` when you edit.
 2. Don't overwrite the owner's notes. Append, or propose changes.
-3. Put new atomic facts in `memories/<slug>.md` with `type: memory` and `agent: <your name>`.
-4. Every change is auto-committed to git with its author, so the owner can review and revert.
+3. Prefer the MCP `remember` tool to propose new atomic facts; it writes `memories/<slug>.md` with `status: inbox` and `memory.lifecycle: proposed` so the owner can approve it before `recall` or `get_context` surfaces it.
+4. Keep general or owner-level facts unscoped (omit `project` on `remember`). For project-scoped facts, call `list_projects` (or `search`) first to find an existing project slug; only call `create_project` when the work genuinely belongs to an ongoing project or repo that does not exist yet, then pass its returned `slug` to `remember(project: ...)`.
+5. Every change is auto-committed to git with its author, so the owner can review and revert.

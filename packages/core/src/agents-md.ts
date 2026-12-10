@@ -15,7 +15,7 @@ If you can, prefer the Cabinet MCP server (\`cabinet mcp\`), which keeps the ind
 | \`projects/\` | Hobby projects (\`type: project\`). |
 | \`collections/\` | Optional description/cover for a collection (\`type: collection\`). |
 | \`memories/\` | Short atomic facts and memory proposals written by agents (\`type: memory\`). |
-| \`canvases/\` | Canvases as JSON Canvas files (\`<slug>.canvas\`, https://jsoncanvas.org). A library item is a \`file\` node whose \`file\` is the item's \`.md\` path. Keep ids, node order and unknown properties; \`cabinetName\` and \`cabinetStyle\` are Cabinet's. |
+| \`canvases/\` | Canvases as JSON Canvas files (\`<slug>.canvas\`, https://jsoncanvas.org). A library item is a \`file\` node whose \`file\` is the item's \`.md\` path. Read them freely, but let the app write them (there are no canvas MCP tools yet); if you must edit one, keep ids, node order and unknown properties. \`cabinetName\` and \`cabinetStyle\` are Cabinet's. |
 | \`attachments/YYYY/MM/\` | Binary files (images, PDFs, audio). |
 | \`.cabinet/\` | App config. \`index.sqlite\`, \`cache/\`, \`thumbs/\`, \`secrets.json\` are generated/private — never edit them. |
 

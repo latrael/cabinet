@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { agentsMd, libraryGitignore } from './agents-md.ts';
+import { serializeCanvas, type CanvasDocument } from './canvas.ts';
 import { defaultConfig } from './config.ts';
 import { serializeMarkdown } from './format.ts';
 import { sha1 } from './ids.ts';
@@ -572,6 +573,31 @@ export function sampleAssets(): Record<string, Buffer> {
   };
 }
 
+/**
+ * The sample "Main" canvas, laid out like the canvas mockup: a question in free text, a
+ * "Lighting" group with two cards, three more cards and four labelled arrows.
+ */
+export function sampleCanvas(): CanvasDocument {
+  return {
+    nodes: [
+      { id: 'g-lighting', type: 'group', label: 'Lighting', x: 40, y: 180, width: 560, height: 320 },
+      { id: 't-question', type: 'text', text: 'Quiet, or just calm?', cabinetStyle: 'plain', x: 64, y: 40, width: 360, height: 48 },
+      { id: 'n-lamp', type: 'file', file: 'sources/paper-lamp-photo.md', x: 72, y: 232, width: 240, height: 240 },
+      { id: 'n-bulb', type: 'file', file: 'sources/bulb-colour-temperature.md', x: 336, y: 232, width: 232, height: 136 },
+      { id: 'n-rooms', type: 'file', file: 'sources/japanese-listening-rooms.md', x: 712, y: 104, width: 264, height: 144 },
+      { id: 'n-primer', type: 'file', file: 'sources/room-acoustics-primer.md', x: 752, y: 560, width: 256, height: 128 },
+      { id: 'n-calm', type: 'file', file: 'notes/what-makes-a-room-calm.md', x: 248, y: 664, width: 272, height: 112 },
+    ],
+    edges: [
+      { id: 'e-supports', fromNode: 'n-rooms', fromSide: 'left', toNode: 'n-bulb', toSide: 'right', toEnd: 'arrow', label: 'Supports' },
+      { id: 'e-related', fromNode: 'n-bulb', fromSide: 'right', toNode: 'n-primer', toSide: 'top', toEnd: 'arrow', label: 'Related to' },
+      { id: 'e-informs', fromNode: 'n-calm', fromSide: 'top', toNode: 'g-lighting', toSide: 'bottom', toEnd: 'arrow', label: 'Informs' },
+      { id: 'e-derives', fromNode: 'n-primer', fromSide: 'left', toNode: 'n-calm', toSide: 'right', toEnd: 'arrow', label: 'Derives from' },
+    ],
+    cabinetName: 'Main',
+  };
+}
+
 /** Write the sample library to `dir`. Returns the number of files written. */
 export function generateSampleLibrary(dir: string, opts: { clean?: boolean } = {}): number {
   if (opts.clean && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
@@ -582,12 +608,13 @@ export function generateSampleLibrary(dir: string, opts: { clean?: boolean } = {
     writeFileSync(p, data);
     n++;
   };
-  for (const f of ['notes', 'sources', 'projects', 'collections', 'memories', 'attachments']) mkdirSync(join(dir, f), { recursive: true });
+  for (const f of ['notes', 'sources', 'projects', 'collections', 'memories', 'canvases', 'attachments']) mkdirSync(join(dir, f), { recursive: true });
   const cfg = defaultConfig('Sample Cabinet');
   write('.cabinet/config.json', JSON.stringify(cfg, null, 2) + '\n');
   write('AGENTS.md', agentsMd());
   write('.gitignore', libraryGitignore());
   for (const s of sampleSpecs()) write(`${s.folder}/${s.slug}.md`, serializeMarkdown(s.fm, s.body));
   for (const [rel, data] of Object.entries(sampleAssets())) write(rel, data);
+  write('canvases/main.canvas', serializeCanvas(sampleCanvas()));
   return n;
 }

@@ -1,0 +1,107 @@
+{
+  "nodes": [
+    {
+      "id": "g-lighting",
+      "type": "group",
+      "label": "Lighting",
+      "x": 40,
+      "y": 180,
+      "width": 560,
+      "height": 320
+    },
+    {
+      "id": "t-question",
+      "type": "text",
+      "text": "Quiet, or just calm?",
+      "x": 64,
+      "y": 40,
+      "width": 360,
+      "height": 48,
+      "cabinetStyle": "plain"
+    },
+    {
+      "id": "n-lamp",
+      "type": "file",
+      "file": "sources/paper-lamp-photo.md",
+      "x": 72,
+      "y": 232,
+      "width": 240,
+      "height": 240
+    },
+    {
+      "id": "n-bulb",
+      "type": "file",
+      "file": "sources/bulb-colour-temperature.md",
+      "x": 336,
+      "y": 232,
+      "width": 232,
+      "height": 136
+    },
+    {
+      "id": "n-rooms",
+      "type": "file",
+      "file": "sources/japanese-listening-rooms.md",
+      "x": 712,
+      "y": 104,
+      "width": 264,
+      "height": 144
+    },
+    {
+      "id": "n-primer",
+      "type": "file",
+      "file": "sources/room-acoustics-primer.md",
+      "x": 752,
+      "y": 560,
+      "width": 256,
+      "height": 128
+    },
+    {
+      "id": "n-calm",
+      "type": "file",
+      "file": "notes/what-makes-a-room-calm.md",
+      "x": 248,
+      "y": 664,
+      "width": 272,
+      "height": 112
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-supports",
+      "fromNode": "n-rooms",
+      "fromSide": "left",
+      "toNode": "n-bulb",
+      "toSide": "right",
+      "toEnd": "arrow",
+      "label": "Supports"
+    },
+    {
+      "id": "e-related",
+      "fromNode": "n-bulb",
+      "fromSide": "right",
+      "toNode": "n-primer",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "Related to"
+    },
+    {
+      "id": "e-informs",
+      "fromNode": "n-calm",
+      "fromSide": "top",
+      "toNode": "g-lighting",
+      "toSide": "bottom",
+      "toEnd": "arrow",
+      "label": "Informs"
+    },
+    {
+      "id": "e-derives",
+      "fromNode": "n-primer",
+      "fromSide": "left",
+      "toNode": "n-calm",
+      "toSide": "right",
+      "toEnd": "arrow",
+      "label": "Derives from"
+    }
+  ],
+  "cabinetName": "Main"
+}

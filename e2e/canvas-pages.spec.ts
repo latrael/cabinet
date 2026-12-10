@@ -31,9 +31,9 @@ test('the list, the sidebar section and creating a canvas that opens at once', a
   await page.goto(srv.url + '/canvases');
   await expect(page.getByRole('heading', { name: 'Canvases', level: 1 })).toBeVisible();
   const list = page.getByTestId('canvas-list');
-  // The first visit seeds "Main".
+  // The sample library comes with "Main" (mockup 01).
   await expect(list.locator('[data-canvas="main"]')).toContainText('Main');
-  await expect(list.locator('[data-canvas="main"]')).toContainText('0 items · 0 arrows · edited just now');
+  await expect(list.locator('[data-canvas="main"]')).toContainText(/7 items · 4 arrows · edited /);
   await expect(sidebarCanvases(page).getByRole('link', { name: 'Main' })).toBeVisible();
 
   await page.getByTestId('new-canvas').click();
@@ -212,13 +212,16 @@ test('focus order and visible focus rings on the list and the sidebar section', 
 });
 
 test('the empty state is the New canvas tile and one sentence', async ({ page }) => {
-  await page.goto(srv.url + '/canvases');
-  const slugs = await page.getByTestId('canvas-list').locator('[data-canvas]').evaluateAll((els) => els.map((e) => e.getAttribute('data-canvas')!));
-  for (const slug of slugs) {
+  // Ask the server which canvases exist rather than reading the page, which may not have
+  // rendered its list yet.
+  const { canvases } = (await (await fetch(`${srv.url}/api/canvases`)).json()) as { canvases: Array<{ slug: string }> };
+  expect(canvases.length).toBeGreaterThan(0);
+  for (const { slug } of canvases) {
     const r = await fetch(`${srv.url}/api/canvases/${slug}`, { method: 'DELETE' });
     expect(r.ok).toBe(true);
   }
-  await page.reload();
+  expect((await (await fetch(`${srv.url}/api/canvases`)).json()).canvases).toEqual([]);
+  await page.goto(srv.url + '/canvases');
   await expect(page.getByTestId('canvas-list').locator('[data-canvas]')).toHaveCount(0);
   await expect(page.getByTestId('new-canvas-tile')).toBeVisible();
   await expect(page.getByText('Lay out what you have saved and draw the connections between things.')).toBeVisible();

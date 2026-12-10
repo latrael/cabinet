@@ -42,6 +42,8 @@ interface Props {
   editing?: boolean;
   /** Id of the element holding the keyboard instructions. */
   describedBy: string;
+  /** This card's arrows in words, for screen readers (see `arrowDescriptions`). */
+  arrows?: string;
 }
 
 /**
@@ -49,7 +51,7 @@ interface Props {
  * colour and accessible name. The pointer gestures are handled once, on the viewport, via
  * `data-node-id`. What is drawn inside comes from the renderer switch in ./nodes.
  */
-export const NodeView = memo(function NodeView({ node, item, selected, moving, editing, describedBy }: Props) {
+export const NodeView = memo(function NodeView({ node, item, selected, moving, editing, describedBy, arrows }: Props) {
   const events = useContext(NodeEventsContext);
   const renderer = nodeRenderer(node);
   const { Component } = renderer;
@@ -66,6 +68,7 @@ export const NodeView = memo(function NodeView({ node, item, selected, moving, e
   }
   if (color) style['--node-color'] = color;
   const missing = !!item?.missing && !item.exists;
+  const arrowsId = arrows ? `cv-arrows-${node.id.replace(/[^\w-]/g, '_')}` : undefined;
   return (
     <div
       className="cv-node"
@@ -82,11 +85,16 @@ export const NodeView = memo(function NodeView({ node, item, selected, moving, e
       aria-roledescription="card"
       aria-label={renderer.label(node, item)}
       aria-pressed={editing ? undefined : selected}
-      aria-describedby={describedBy}
+      aria-describedby={arrowsId ? `${arrowsId} ${describedBy}` : describedBy}
       style={style}
       onFocus={onFocus}
     >
       <Component node={node} item={item} selected={selected} editing={editing} />
+      {arrowsId && (
+        <span id={arrowsId} hidden>
+          {arrows}
+        </span>
+      )}
     </div>
   );
 });

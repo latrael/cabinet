@@ -14,6 +14,7 @@ import {
   emptyCanvas,
   parseCanvas,
   rewriteCanvasFilePaths,
+  rewriteCanvasLinks,
   serializeCanvasChecked,
   validateCanvas,
   type CanvasDetail,
@@ -338,17 +339,20 @@ export class CanvasStore {
   }
 
   /**
-   * Point every `file` node at `from` to `to` in every canvas (used when an item is renamed).
+   * Point every `file` node at `from` to `to` in every canvas (used when an item is renamed),
+   * and with `links`, every `[[link]]` in a text card that names the item's old slug or title.
    * Returns the slugs of the canvases that changed. Broken canvas files are left alone.
    */
-  rewriteFilePaths(from: string, to: string, author: Author = 'you'): string[] {
+  rewriteFilePaths(from: string, to: string, author: Author = 'you', links?: { from: string[]; to: string }): string[] {
     const changed: string[] = [];
     for (const slug of this.slugs()) {
       try {
         const { text } = this.readText(slug);
-        if (!text.includes(JSON.stringify(from).slice(1, -1))) continue; // cheap pre-check
+        // cheap pre-check
+        if (!text.includes(JSON.stringify(from).slice(1, -1)) && !(links && text.includes('[['))) continue;
         const { doc } = parseCanvas(text);
-        if (!rewriteCanvasFilePaths(doc, from, to)) continue;
+        const count = rewriteCanvasFilePaths(doc, from, to) + (links ? rewriteCanvasLinks(doc, links.from, links.to) : 0);
+        if (!count) continue;
         this.write(slug, serializeCanvasChecked(doc));
         this.host.git()?.track(canvasPath(slug), author, `update canvas “${canvasName(doc, slug)}” for ${to}`);
         this.announce({ change: 'updated', slug }, author);

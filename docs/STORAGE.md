@@ -119,7 +119,7 @@ Material entries reference existing items; the content is not duplicated. The te
 
 ## Canvases
 
-Each canvas is a [JSON Canvas 1.0](https://jsoncanvas.org) file, `canvases/<slug>.canvas`, so it also opens in Obsidian and Knovum. The slug comes from the canvas name; renaming moves the file. A library with no canvases gets one called "Main" the first time the app lists them.
+Each canvas is a [JSON Canvas 1.0](https://jsoncanvas.org) file, `canvases/<slug>.canvas`, so it also opens in Obsidian and Knovum. The slug comes from the canvas name; renaming moves the file. A library with no canvases gets one called "Main" the first time the app lists them. The sample library (`--sample`) comes with a "Main" canvas laid out from its own items.
 
 ```json
 {
@@ -143,11 +143,15 @@ Each canvas is a [JSON Canvas 1.0](https://jsoncanvas.org) file, `canvases/<slug
 | Unsaved URL | `link` node |
 | Arrow | edge with `fromNode`, `toNode`, sides, ends, `color` and `label` |
 
-`cabinetStyle` and the top-level `cabinetName` (the display name; without it the name comes from the file name) are Cabinet extensions that other tools ignore. Properties Cabinet does not know, on the document, nodes and edges, are kept exactly when Cabinet saves. Nodes of a type other than `text`, `file`, `link` or `group` (from another tool) are kept as they are too; only their `id`, position and size are checked. Pan and zoom are kept in the browser, not in the file, so moving around never creates a commit.
+`cabinetStyle` and the top-level `cabinetName` (the display name; without it the name comes from the file name) are Cabinet extensions that other tools ignore. Free text is a normal `text` node with `cabinetStyle: "plain"`, so other tools show it as an ordinary text card. Colours are JSON Canvas presets (`"1"` red to `"6"` purple), which Cabinet draws in its own tones for light and dark themes, or a hex colour, which is shown as given.
+
+**Round-trip guarantee.** Properties Cabinet does not know, on the document, nodes and edges, are kept exactly when Cabinet saves. Nodes of a type other than `text`, `file`, `link` or `group` (from another tool) are kept as they are too; only their `id`, position and size are checked. Pan and zoom are kept in the browser, not in the file, so moving around never creates a commit.
 
 Cabinet writes canvases with two-space indentation, a fixed key order and a trailing newline so git diffs stay small. Nodes stay in their array order (the drawing order). A save is refused, and nothing is written, when the JSON is malformed, a `file` path is absolute or contains `..`, ids repeat, the file would exceed 2 MB or it has more than 5,000 nodes. Edges whose nodes do not exist are dropped.
 
-Renaming an item in the app rewrites `file` paths in every canvas. Deleting an item leaves its node, which the app shows as a missing item. Canvas files edited in another editor are picked up by the watcher and pushed to the browser. Saves use the same base hash and `409` conflict model as items (see below); the HTTP routes are under `/api/canvases`.
+Renaming an item in the app rewrites `file` paths, and `[[links]]` in text cards that name the item, in every canvas. Deleting an item leaves its node, which the app shows as a missing item. Canvas files edited in another editor are picked up by the watcher and pushed to the browser. Saves use the same base hash and `409` conflict model as items (see below); the HTTP routes are under `/api/canvases`. If a canvas changes on disk while the open page has unsaved edits, the page asks whether to keep its version, use the one on disk, or save its version as a copy.
+
+Agents and scripts can read canvas files freely, but should let the app write them: there are no MCP tools for canvases yet, and the generated `AGENTS.md` says so.
 
 ## Index, app state and secrets
 

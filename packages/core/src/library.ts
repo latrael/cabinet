@@ -456,7 +456,7 @@ export class Library extends EventEmitter {
       this.emitEvent({ kind: 'updated', id: src, path: srcPath, origin: 'app', author });
     }
     this.emitEvent({ kind: 'renamed', id, path: newPath, oldPath, origin: 'app', author });
-    this.canvases.rewriteFilePaths(oldPath, newPath, author);
+    this.canvases.rewriteFilePaths(oldPath, newPath, author, { from: oldKeys, to: slug });
     return renamed;
   }
 

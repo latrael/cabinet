@@ -28,7 +28,7 @@ interface Props {
 /**
  * Screen-space layer above the cards for making arrows: the four connection dots of the
  * hovered and the selected card, the end handles of the selected arrow, the dashed line that
- * follows the pointer, and the blue ring on the card it would connect to.
+ * follows the pointer with a one-line hint, and the blue ring on the card it would connect to.
  */
 export function ArrowOverlay({ controller, camera, nodes, edges, selection, edgeSelection, busy, onDotDown, onEndDown }: Props) {
   const drag = useSignal(controller.drag);
@@ -136,6 +136,18 @@ export function ArrowOverlay({ controller, camera, nodes, edges, selection, edge
           <circle className="cv-connect-end" cx={pt(line.start)[0]} cy={pt(line.start)[1]} r={5} />
           {snapped && <circle className="cv-connect-end" cx={pt(snapped)[0]} cy={pt(snapped)[1]} r={5} />}
         </svg>
+      )}
+      {drag?.kind === 'new' && drag.moved && (
+        // Mockup 05: what releasing will do, beside the pointer. Pointer-only, so hidden from
+        // screen readers (the keyboard path is C, then a card, announced by the live region).
+        <p
+          className="cv-connect-hint"
+          data-testid="connect-hint"
+          aria-hidden
+          style={{ left: pt(drag.point)[0] + 18, top: pt(drag.point)[1] + 18 }}
+        >
+          {target ? 'Release to connect.' : 'Release on a card to connect. Release on empty canvas to add a new text card there.'}
+        </p>
       )}
       {dotNodes.map((id) => {
         const b = box(id)!;

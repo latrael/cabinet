@@ -1,7 +1,7 @@
 // Pure geometry for arrows: which sides they leave and enter, and the curve between them.
 // Used by the canvas edge layer, the connector and the schematic previews on the list page.
 
-import type { CanvasSide } from '@cabinet/core/canvas';
+import type { CanvasEdge, CanvasSide } from '@cabinet/core/canvas';
 import type { Box, Point } from './geometry.ts';
 
 export function sideAnchor(box: Box, side: CanvasSide): Point {
@@ -136,4 +136,32 @@ export function arrowheadPath(tip: Point, side: CanvasSide, length = ARROWHEAD, 
 /** Move a point `by` pixels out along a side's normal (to stop a line short of an arrowhead's tip). */
 export function offsetAlong(point: Point, side: CanvasSide, by: number): Point {
   return [point[0] + NORMAL[side][0] * by, point[1] + NORMAL[side][1] * by];
+}
+
+/**
+ * Each card's arrows in words, for screen readers (the arrows themselves are drawn in SVG):
+ * "2 arrows: Supports to Choosing bulb colour temperature; Informs from What makes a room calm."
+ * `nameOf` gives a card's name, or null when the card is not on the canvas.
+ */
+export function arrowDescriptions(edges: readonly CanvasEdge[], nameOf: (id: string) => string | null): Map<string, string> {
+  const parts = new Map<string, string[]>();
+  const add = (id: string, text: string) => {
+    const list = parts.get(id);
+    if (list) list.push(text);
+    else parts.set(id, [text]);
+  };
+  for (const e of edges) {
+    const from = nameOf(e.fromNode);
+    const to = nameOf(e.toNode);
+    if (from === null || to === null || e.fromNode === e.toNode) continue;
+    const label = typeof e.label === 'string' && e.label.trim() ? `${e.label.trim()} ` : '';
+    const toArrow = (e.toEnd ?? 'arrow') === 'arrow';
+    const fromArrow = (e.fromEnd ?? 'none') === 'arrow';
+    const both = toArrow === fromArrow; // both ends or neither: no direction to tell
+    add(e.fromNode, `${label}${both ? 'with' : toArrow ? 'to' : 'from'} ${to}`);
+    add(e.toNode, `${label}${both ? 'with' : toArrow ? 'from' : 'to'} ${from}`);
+  }
+  const out = new Map<string, string>();
+  for (const [id, list] of parts) out.set(id, `${list.length === 1 ? 'Arrow' : `${list.length} arrows`}: ${list.join('; ')}.`);
+  return out;
 }

@@ -9,6 +9,7 @@ import { CANVAS_COLOR_PRESETS, canvasColorName, resolveCanvasColor } from '../sr
 import { ColorPicker } from '../src/canvas/ColorPicker.tsx';
 import { NodeView } from '../src/canvas/NodeView.tsx';
 import { contextLine, plainLinks } from '../src/canvas/nodes/FileCard.tsx';
+import { wikiTargets } from '../src/canvas/link-titles.ts';
 import { renderCanvasMarkdown } from '../src/canvas/nodes/TextCard.tsx';
 import { CanvasStore } from '../src/canvas/store.ts';
 
@@ -122,6 +123,15 @@ describe('text, free text, links, groups and unknown nodes', () => {
     expect(renderCanvasMarkdown('see [[reading-corner]] and [[A Title]]')).toMatch(/data-target="reading-corner"[^>]*>reading corner<\/a>.*>A Title<\/a>/);
   });
 
+  test('resolved wikilinks show the item title and open it by id; aliases win; unknown ones stay words', () => {
+    const resolve = (t: string) => (t === 'reading-corner' ? { id: 'r1', title: 'Reading corner | v2' } : null);
+    const html = renderCanvasMarkdown('see [[reading-corner]], [[reading-corner#Light|the corner]] and [[old-idea]]', resolve);
+    expect(html).toContain('<a class="wikilink" data-id="r1" href="/item/r1">Reading corner | v2</a>');
+    expect(html).toContain('data-id="r1" href="/item/r1">the corner</a>');
+    expect(html).toMatch(/data-target="old-idea"[^>]*>old idea<\/a>/);
+    expect(wikiTargets('[[a]] ![[pic.png]] [[b#h|x]] [[ ]]')).toEqual(['a', 'b']);
+  });
+
   test('a group: dashed frame with its name on a tab; editing shows the name field', () => {
     const group: CanvasNode = { id: 'g', type: 'group', label: 'Lighting', x: 0, y: 0, width: 400, height: 300 };
     expect(render(group)).toContain('<span class="cv-group-label">Lighting</span>');
@@ -139,7 +149,7 @@ describe('text, free text, links, groups and unknown nodes', () => {
   });
 
   test('colours: presets and hex become the node colour; anything else is ignored', () => {
-    expect(render(fileNode({ color: '3' }), item())).toContain('--node-color:#8a6d00');
+    expect(render(fileNode({ color: '3' }), item())).toContain('--node-color:var(--color-canvas-3, #836800)');
     expect(render(fileNode({ color: '#3366ff' }), item())).toContain('--node-color:#3366ff');
     expect(render(fileNode({ color: 'blue' }), item())).not.toContain('--node-color');
   });
@@ -150,12 +160,12 @@ describe('colours', () => {
     expect(CANVAS_COLOR_PRESETS.map((p) => [p.id, p.name, p.hex])).toEqual([
       ['1', 'Red', '#a3271b'],
       ['2', 'Orange', '#a8561a'],
-      ['3', 'Yellow', '#8a6d00'],
+      ['3', 'Yellow', '#836800'],
       ['4', 'Green', '#2f6b4a'],
       ['5', 'Cyan', '#1f6f78'],
       ['6', 'Purple', '#5b3f7a'],
     ]);
-    expect(resolveCanvasColor('5')).toBe('#1f6f78');
+    expect(resolveCanvasColor('5')).toBe('var(--color-canvas-5, #1f6f78)');
     expect(resolveCanvasColor('#abc')).toBe('#abc');
     expect(resolveCanvasColor('#a1b2c3')).toBe('#a1b2c3');
     expect(resolveCanvasColor('7')).toBeUndefined();

@@ -434,10 +434,16 @@ export function createApp(ctx: ServerContext) {
     return c.json({ id, item: id ? ctx.lib.index.getSummary(id) : null });
   });
 
+  /**
+   * Title and slug matches first, then full-text hits. `offset` pages through the same ranking;
+   * `more` says whether another page follows.
+   */
   app.get('/api/suggest', (c) => {
     const q = (c.req.query('q') ?? '').trim();
     const types = c.req.query('type')?.split(',').filter(Boolean);
-    const limit = Number(c.req.query('limit') ?? 8);
+    const limit = Math.max(0, Number(c.req.query('limit') ?? 8) || 0);
+    const offset = Math.max(0, Number(c.req.query('offset') ?? 0) || 0);
+    const want = offset + limit + 1; // one extra row tells us whether there is a next page
     const params: unknown[] = [];
     let where = '1=1';
     if (types?.length) {
@@ -446,21 +452,21 @@ export function createApp(ctx: ServerContext) {
     }
     let rows: any[];
     if (!q) {
-      rows = ctx.lib.index.db.prepare(`SELECT id FROM items WHERE ${where} ORDER BY updated DESC LIMIT ?`).all(...(params as any[]), limit);
+      rows = ctx.lib.index.db.prepare(`SELECT id FROM items WHERE ${where} ORDER BY updated DESC LIMIT ?`).all(...(params as any[]), want);
     } else {
       rows = ctx.lib.index.db
         .prepare(
           `SELECT id, CASE WHEN lower(title) = lower(?) OR lower(slug) = lower(?) THEN 0
                   WHEN lower(title) LIKE lower(?) OR slug LIKE lower(?) THEN 1 ELSE 2 END AS rank
-           FROM items WHERE ${where} AND (title LIKE ? OR slug LIKE ?) ORDER BY rank, length(title) LIMIT ?`,
+           FROM items WHERE ${where} AND (title LIKE ? OR slug LIKE ?) ORDER BY rank, length(title), id LIMIT ?`,
         )
-        .all(q, q, q + '%', q + '%', ...(params as any[]), '%' + q + '%', '%' + q.replace(/\s+/g, '-') + '%', limit);
-      if (rows.length < limit) {
-        const more = ctx.lib.index.search(q, { limit, type: types }).map((h) => ({ id: h.item.id }));
+        .all(q, q, q + '%', q + '%', ...(params as any[]), '%' + q + '%', '%' + q.replace(/\s+/g, '-') + '%', want);
+      if (rows.length < want) {
+        const more = ctx.lib.index.search(q, { limit: want, type: types }).map((h) => ({ id: h.item.id }));
         for (const m of more) if (!rows.some((r) => r.id === m.id)) rows.push(m);
       }
     }
-    return c.json({ items: ctx.lib.index.getSummaries(rows.slice(0, limit).map((r) => r.id)) });
+    return c.json({ items: ctx.lib.index.getSummaries(rows.slice(offset, offset + limit).map((r) => r.id)), more: rows.length > offset + limit });
   });
 
   // ------------------------------------------------------------ search

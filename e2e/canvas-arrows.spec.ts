@@ -27,7 +27,7 @@ const reset = async (doc: CanvasDocument = mainCanvasDoc()) => {
 test.beforeAll(async () => {
   lib = tempLibrary();
   srv = await startCabinet(lib.dir, PORT);
-  await api('/api/canvases'); // seeds Main
+  await api('/api/canvases'); // Main comes with the sample library; seeded if not
 });
 
 test.afterAll(async () => {
@@ -86,8 +86,10 @@ test('hover shows four dots; dragging from one to a card connects at its nearest
   await dragTo(page, d, drop, { release: false });
   await expect(page.getByTestId('connect-line')).toBeVisible();
   await expect(page.getByTestId('connect-target')).toHaveAttribute('data-node', 'n-primer');
+  await expect(page.getByTestId('connect-hint')).toHaveText('Release to connect.');
   await page.mouse.up();
   await expect(page.getByTestId('connect-line')).toHaveCount(0);
+  await expect(page.getByTestId('connect-hint')).toHaveCount(0);
 
   await expect.poll(() => edges().length).toBe(5);
   const made = edges().at(-1)!;
@@ -145,7 +147,12 @@ test('dropping on empty canvas makes a connected text card there; self-loops are
 
   await page.mouse.move(primer.x, primer.y);
   const drop = { x: d.x + 220, y: d.y + 10 };
-  await dragTo(page, d, drop);
+  await dragTo(page, d, drop, { release: false });
+  // Mockup 05: the hint says what releasing here will do.
+  await expect(page.getByTestId('connect-hint')).toHaveText(
+    'Release on a card to connect. Release on empty canvas to add a new text card there.',
+  );
+  await page.mouse.up();
   await expect.poll(() => file().nodes.length).toBe(8);
   const node = file().nodes.at(-1)!;
   expect(node.type).toBe('text');

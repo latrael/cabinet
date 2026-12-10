@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 async function openSample(opts: Parameters<typeof Library.open>[1] = { git: false }) {
-  const t = tempSample();
+  const t = tempSample({ canvases: false });
   const lib = await Library.open(t.dir, opts);
   cleanups.push(t.cleanup, () => lib.close());
   return lib;
@@ -30,7 +30,7 @@ describe('canvas folder', () => {
     Library.initStructure(join(t.dir, 'fresh'));
     expect(readdirSync(join(t.dir, 'fresh', 'canvases'))).toEqual([]);
 
-    const s = tempSample();
+    const s = tempSample({ canvases: false });
     cleanups.push(s.cleanup);
     expect(existsSync(join(s.dir, 'canvases'))).toBe(false);
     const lib = await Library.open(s.dir, { git: false });
@@ -45,6 +45,19 @@ describe('canvas folder', () => {
     expect(lib.canvases.list()).toHaveLength(1);
     lib.canvases.delete('main');
     expect(lib.canvases.list()).toEqual([]);
+  });
+
+  test('the sample library ships a "Main" canvas whose cards all point at real items', async () => {
+    const t = tempSample();
+    cleanups.push(t.cleanup);
+    const text = readFileSync(join(t.dir, 'canvases', 'main.canvas'), 'utf8');
+    expect(serializeCanvas(JSON.parse(text))).toBe(text); // already canonical
+    const lib = await Library.open(t.dir, { git: false });
+    cleanups.push(() => lib.close());
+    expect(lib.canvases.list().map((c) => [c.slug, c.name, c.nodeCount, c.edgeCount])).toEqual([['main', 'Main', 7, 4]]);
+    const doc = lib.canvases.get('main').doc;
+    for (const n of doc.nodes) if (n.type === 'file') expect(existsSync(join(t.dir, n.file as string))).toBe(true);
+    expect(doc.edges.every((e) => e.label)).toBe(true);
   });
 
   test('canvases are not indexed as items', async () => {
@@ -133,12 +146,14 @@ describe('canvas store', () => {
     expect(existsSync(join(lib.root, 'escape.canvas'))).toBe(false);
   });
 
-  test('renaming an item rewrites file paths in every canvas; deleting an item leaves the node', async () => {
+  test('renaming an item rewrites file paths and text-card links in every canvas; deleting an item leaves the node', async () => {
     const lib = await openSample();
     const rooms = lib.find('japanese-listening-rooms')!;
     const a = lib.canvases.create('A', 'you', { nodes: [card('n1', rooms.path), card('n2', 'notes/vinyl-care.md')], edges: [] });
     const b = lib.canvases.create('B', 'you', { nodes: [card('n1', rooms.path, 50)], edges: [], extra: { keep: true } });
     const untouched = lib.canvases.create('C', 'you', { nodes: [card('n1', 'notes/vinyl-care.md')], edges: [] });
+    const text = (id: string, t: string) => ({ id, type: 'text' as const, text: t, x: 0, y: 300, width: 250, height: 80 });
+    const linked = lib.canvases.create('D', 'you', { nodes: [text('t1', 'See [[japanese-listening-rooms#Light|the rooms]] and [[Japanese listening rooms]], not [[vinyl-care]]')], edges: [] });
     const cBefore = readFileSync(join(lib.root, untouched.path), 'utf8');
     const events: any[] = [];
     lib.on('event', (e) => events.push(e));
@@ -151,9 +166,12 @@ describe('canvas store', () => {
     expect(bAfter.doc.extra).toEqual({ keep: true });
     expect(bAfter.items['sources/listening-rooms-of-japan.md']).toMatchObject({ missing: false, id: rooms.id });
     expect(readFileSync(join(lib.root, untouched.path), 'utf8')).toBe(cBefore);
+    // [[links]] in text cards follow the new slug, by old slug or old title, keeping headings and aliases.
+    expect((lib.canvases.get(linked.slug).doc.nodes[0] as { text: string }).text).toBe('See [[listening-rooms-of-japan#Light|the rooms]] and [[listening-rooms-of-japan]], not [[vinyl-care]]');
     expect(events.filter((e) => e.kind === 'canvas').map((e) => e.data)).toEqual([
       { change: 'updated', slug: 'a' },
       { change: 'updated', slug: 'b' },
+      { change: 'updated', slug: 'd' },
     ]);
 
     lib.delete(lib.find('vinyl-care')!.id);

@@ -7,6 +7,14 @@ import type { Page } from '@playwright/test';
 export const ROOT = new URL('..', import.meta.url).pathname;
 export const SHOTS = join(ROOT, 'docs/screenshots');
 
+/**
+ * Save a documentation screenshot to docs/screenshots. Transient notifications (`role=status`)
+ * are hidden unless `keepStatus` is set.
+ */
+export function shot(page: Page, name: string, opts: { keepStatus?: boolean } = {}) {
+  return page.screenshot({ path: join(SHOTS, name), style: opts.keepStatus ? '' : '[role="status"] { visibility: hidden !important; }' });
+}
+
 export function tempLibrary(): { dir: string; cleanup: () => void } {
   const base = mkdtempSync(join(tmpdir(), 'cabinet-e2e-'));
   const dir = join(base, 'Cabinet');

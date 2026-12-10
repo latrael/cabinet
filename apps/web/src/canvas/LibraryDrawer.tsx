@@ -16,7 +16,7 @@ import { api, type ItemSummary } from '../lib/api.ts';
 import { revealBox, screenToWorld, worldToScreen } from '../lib/camera.ts';
 import { onLibraryEvent } from '../lib/events.ts';
 import { acceptLibraryItemDrag, readLibraryItemDrag, writeLibraryItemDrag } from '../lib/library-drag.ts';
-import { host, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
+import { host, shortDate, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 import { itemRef, type DrawerProps } from './CanvasEditor.tsx';
 import { cards } from './commands.ts';
 import { addNodes, nodeBox, updateNodes } from './doc-ops.ts';
@@ -47,19 +47,13 @@ function listUrl(chip: Chip, offset: number) {
   return `/api/items?${p}`;
 }
 
-/** The filter goes through `/api/suggest`, like the project Board's picker. */
-function suggestUrl(chip: Chip, q: string) {
+/** The filter goes through `/api/suggest`, like the project Board's picker: best matches first, 40 at a time. */
+function suggestUrl(chip: Chip, q: string, offset: number) {
   const types = chip === 'notes' ? ['note'] : chip === 'sources' ? SOURCE_KINDS : ADDABLE;
-  return `/api/suggest?${new URLSearchParams({ q, limit: String(PAGE), type: types.join(',') })}`;
+  return `/api/suggest?${new URLSearchParams({ q, limit: String(PAGE), offset: String(offset), type: types.join(',') })}`;
 }
 
 const addable = (item: ItemSummary, chip: Chip) => !EXCLUDED.has(item.type) && item.status !== 'archived' && (chip !== 'inbox' || item.status === 'inbox');
-
-function shortDate(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
-}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -124,7 +118,10 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
     enabled: open,
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      if (q) return { items: (await api<{ items: ItemSummary[] }>(suggestUrl(chip, q))).items, next: undefined };
+      if (q) {
+        const r = await api<{ items: ItemSummary[]; more?: boolean }>(suggestUrl(chip, q, pageParam));
+        return { items: r.items, next: r.more ? pageParam + r.items.length : undefined };
+      }
       const r = await api<{ items: ItemSummary[]; total: number }>(listUrl(chip, pageParam));
       const next = pageParam + r.items.length;
       return { items: r.items, next: r.items.length && next < r.total ? next : undefined };

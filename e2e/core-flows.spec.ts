@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { parseProject } from '../packages/core/src/project.ts';
 import { startFixtureServer } from './fixtures/server.ts';
-import { apiGet, blockInternet, pasteFile, pasteText, ROOT, SHOTS, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
+import { apiGet, blockInternet, pasteFile, pasteText, ROOT, shot as saveShot, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -29,12 +29,9 @@ test.beforeEach(async ({ page }) => {
   await blockInternet(page);
 });
 
-const shot = (page: Page, name: string) => page.screenshot({
-  path: join(SHOTS, name),
-  // Keep transient capture notifications out of documentation images. The
-  // Settings shot intentionally retains its successful-rebuild confirmation.
-  style: name === '12-settings.png' ? '' : '[role="status"] { visibility: hidden !important; }',
-});
+// Keep transient capture notifications out of documentation images. The
+// Settings shot intentionally retains its successful-rebuild confirmation.
+const shot = (page: Page, name: string) => saveShot(page, name, { keepStatus: name === '12-settings.png' });
 
 async function waitIdle(base: string) {
   for (let i = 0; i < 60; i++) {

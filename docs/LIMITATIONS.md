@@ -29,6 +29,37 @@ Earlier MCP documentation records a real Claude Code stdio check. Milestone 10 r
 - **Unattended operation:** no long-running launchd login/reboot/sleep test or home-server soak test was performed. The plist was rendered/linted and its Node/CLI startup path checked without installing it.
 - **Real Obsidian app:** standard YAML/Markdown/wikilink compatibility has a format-level test; no vault was opened in Obsidian during this milestone.
 
+## Canvases
+
+Canvases (`canvases/<slug>.canvas`, see [STORAGE.md](STORAGE.md#canvases)) are checked by unit and server tests (parsing, validation, the round trip of unknown properties, the store, the API and the watcher) and by Playwright against a real server and browser:
+
+| Check | Where |
+| --- | --- |
+| Create a canvas, add items from the drawer, move, connect, label, reload; the screen matches the file | `e2e/canvas-journeys.spec.ts` |
+| Drawer: `L`, filter, drag to a point, click to add at the centre, click an item already there | `e2e/canvas-drawer.spec.ts` |
+| Move with the 8px snap and the Alt override, resize, delete, undo and redo | `e2e/canvas-engine.spec.ts` |
+| Arrows: drag from a dot, label, follow a moved card, go with a deleted card, come back with undo | `e2e/canvas-arrows.spec.ts` |
+| Groups: wrap a selection, move it with its members | `e2e/canvas-cards.spec.ts`, `e2e/canvas-engine.spec.ts` |
+| External edits through the API and written straight to disk; the conflict dialog and its three choices | `e2e/canvas-engine.spec.ts`, `e2e/canvas-journeys.spec.ts` |
+| An item renamed (its card, path and `[[links]]` follow) and deleted (the Missing state) | `e2e/canvas-journeys.spec.ts`, `e2e/canvas-cards.spec.ts` |
+| Canvases from Obsidian and other tools keep unknown properties and node types | `e2e/canvas-cards.spec.ts`, `e2e/canvas-arrows.spec.ts` |
+| Keyboard only: create, place, connect and label two cards | `e2e/canvas-journeys.spec.ts` |
+| Phone (390×844): pan, pinch, add from the bottom sheet | `e2e/canvas-journeys.spec.ts` |
+| 1,000 cards are virtualised; dragging all 1,000 with 1,600 arrows has a median frame time of about 16.7 ms | `e2e/canvas-engine.spec.ts` |
+| Screen-reader names, WCAG AA contrast in light and dark themes, reduced motion | `e2e/canvas-journeys.spec.ts` |
+
+Not verified, or not supported:
+
+- **No collaboration.** One person edits a canvas at a time. A change from another tab, editor or agent while you have unsaved edits opens the conflict dialog; there is no live merging.
+- **No MCP tools for canvases.** Agents can read the files; the generated `AGENTS.md` asks them to let the app write them.
+- **Limits.** A canvas can hold at most 5,000 nodes and 2 MB; larger files are refused, not truncated. Cards are virtualised above 300 nodes.
+- **Performance** was measured in headless Chromium on a Mac, not on slower machines, Safari or Firefox.
+- **Touch** (pan, pinch, connection dots, the bottom sheet) was tested with emulated touch events, not on a phone or tablet.
+- **The Mac app** was not run for this check. Its View menu zoom sends the `cabinet:board-zoom` event, which the canvas handles and cancels (tested in the browser), so the window does not zoom the page as well. Files dropped on the window arrive as ordinary browser drop events, the path the capture sheet test uses.
+- **Drag images.** The drawer's drag image is the real card rendered off-screen; the element is checked at the moment the drag starts, but the operating system's snapshot of it cannot be captured headless. Alt-drag to add a copy is not automated, because synthetic drags do not carry modifier keys reliably (Alt-click is tested).
+- **Real Obsidian.** Round trips are checked at the file level; no vault was opened in Obsidian.
+- Overlapping arrow labels are not moved apart. Two canvases edited within the same second can swap places in the list, because file times have one-second resolution.
+
 ## Data and recovery
 
 Markdown and attachments are durable library content. The search index and embedding cache are rebuildable; chat history, unaccepted suggestions/digests, opens and Telegram deduplication state in `.cabinet/state.sqlite` are not reconstructable exactly from Markdown. Saving a chat answer as a note makes that answer normal library content.

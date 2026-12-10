@@ -85,6 +85,21 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-lamp) 22%, transparent);
   pointer-events: none;
 }
+/* What releasing does, next to the pointer while drawing an arrow. */
+.cv-connect-hint {
+  position: absolute;
+  max-width: 280px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-paper) 88%, transparent);
+  color: var(--color-lamp);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  pointer-events: none;
+}
 
 /* The arrow editor: label, suggestions, direction, colour, delete. */
 .cv-float.cv-arrow-editor {

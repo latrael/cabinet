@@ -47,8 +47,9 @@ flowchart LR
 
 1. **Capture anything with context** — Paste a URL, drop an image or PDF, jot a quote, or send a voice note from Telegram. Record *why* you saved it and connect it to existing items while articles/PDFs/audio are extracted in the background.
 2. **Think in linked Markdown** — Read clean extracted content side-by-side with your own notes, link ideas with `[[wikilinks]]`, inspect backlinks, and explore connections in a focused neighborhood graph.
-3. **Organize living projects** — Group relevant sources into project sections with per-project context, track open questions, and work through checklists without duplicating underlying files. Lay items out on named canvases with labelled arrows, saved as open [JSON Canvas](https://jsoncanvas.org) files that Obsidian can open too.
-4. **Recall and collaborate with agents** — Find anything via keyword or meaning search with match explanations, ask cited questions against your library, or let MCP agents read briefings (`get_context`) and save durable `memories/` as tracked Git commits.
+3. **Organize living projects** — Group relevant sources into project sections with per-project context, track open questions, and work through checklists without duplicating underlying files.
+4. **Arrange items on open canvases and connect them with labelled arrows** — Drag saved items onto an endless dotted canvas, add text and groups, and draw arrows that say how things relate ("Supports", "Derives from"). Each canvas is an open [JSON Canvas](https://jsoncanvas.org) file in your library that Obsidian can open too.
+5. **Recall and collaborate with agents** — Find anything via keyword or meaning search with match explanations, ask cited questions against your library, or let MCP agents read briefings (`get_context`) and save durable `memories/` as tracked Git commits.
 
 ## Screenshots
 
@@ -59,6 +60,7 @@ All screenshots below use the included synthetic demo library (`sample-library/`
 | ![Saving a link with a reason and suggested connections](docs/screenshots/02-capture-sheet.png)<br>**Capture** a link, record why you saved it, and link it to existing items. | ![An extracted article with notes and connections](docs/screenshots/03-article.png)<br>**Read** extracted articles alongside your notes and connections. |
 | ![A project with material sections, checklist and questions](docs/screenshots/08-project.png)<br>**Projects** organize material into sections with checklists and open questions. | ![The graph around one project](docs/screenshots/07-graph.png)<br>**Graph** visualizes local neighborhoods around any item or project. |
 | ![A linked Markdown note in the editor](docs/screenshots/05-note-editor.png)<br>**Notes** use plain Markdown with `[[links]]` and live backlinks. | ![Search results with match explanations](docs/screenshots/11-search.png)<br>**Search** explains exactly where and why each result matched. |
+| ![A canvas with library cards, a Lighting group and labelled arrows such as Supports and Derives from](docs/screenshots/14-canvas.png)<br>**Canvases** lay items out freely, with groups and labelled arrows between them. | ![The canvas library drawer open, with an item being dragged onto the canvas](docs/screenshots/15-canvas-library.png)<br>**Library drawer** drags anything you have saved onto a canvas. |
 
 ## Quick start
 
@@ -139,7 +141,7 @@ For a remote or passphrase-protected server, create a **device token** in **Sett
 | [Mac app](apps/mac/README.md) | Building and running the native wrapper, choosing a server, shortcuts, and the `.dmg` workflow |
 | [Telegram & voice](docs/TELEGRAM.md) | Long-polling bot pairing, mobile capture, and local `whisper.cpp` transcription |
 | [Limitations](docs/LIMITATIONS.md) | Current scope, security model, backup caveats, and verification boundaries |
-| [Screenshots](docs/screenshots/README.md) | Complete visual tour of capture, reader, editor, projects, graph, search, Settings, and Telegram |
+| [Screenshots](docs/screenshots/README.md) | Complete visual tour of capture, reader, editor, projects, graph, search, Settings, Telegram, and canvases |
 
 ### Repository layout
 
