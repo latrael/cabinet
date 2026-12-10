@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { PanelRight } from 'lucide-react';
 import { isKnownCanvasNode, type CanvasDetail, type CanvasFileRef, type CanvasItemRef, type CanvasNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
-import { getCanvas } from '../lib/api.ts';
+import { api, getCanvas, type ItemDetail } from '../lib/api.ts';
 import { localCameraStorage, unionBoxes, visibleWorld, worldToScreen, type Camera } from '../lib/camera.ts';
 import { onCanvasEvent, onLibraryEvent } from '../lib/events.ts';
 import { onCapturePlaced, openCanvasDialog, provideCapturePlacement, toast } from '../lib/store.ts';
@@ -11,14 +11,14 @@ import { useBoardCamera } from '../lib/useBoardCamera.ts';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { useCanvasActions } from './actions.ts';
 import { useCanvasAutosave } from './autosave.ts';
-import { cards, createNode, placeItem, removeSelection, type CreateKind } from './commands.ts';
-import { nodeBox } from './doc-ops.ts';
+import { cards, createNode, editText, groupSelection, placeItem, removeSelection, renameGroup, type CreateKind } from './commands.ts';
+import { nodeBox, updateNodes } from './doc-ops.ts';
 import { EdgeLayer } from './EdgeLayer.tsx';
 import { EmptyHint } from './EmptyHint.tsx';
-import { DOT_SPACING, grow, intersects, VIRTUALIZE_ABOVE, type Box, type Point } from './geometry.ts';
+import { DOT_SPACING, grow, IMAGE_COVER_MAX, intersects, snap, VIRTUALIZE_ABOVE, type Box, type Point } from './geometry.ts';
 import { NameChip } from './NameChip.tsx';
 import { NodeEventsContext, NodeView, type NodeEvents } from './NodeView.tsx';
-import { isBackLayer, openTarget } from './nodes/index.tsx';
+import { isBackLayer, isEditable, openTarget } from './nodes/index.tsx';
 import { SelectionBar } from './SelectionBar.tsx';
 import { SelectionOverlay } from './SelectionOverlay.tsx';
 import type { SelectionAction, SelectionContext } from './selection-actions.tsx';
@@ -32,6 +32,29 @@ import './canvas.css';
 
 /** Cameras live in localStorage per canvas slug, never in the `.canvas` file. */
 const cameraStorage = localCameraStorage('cabinet.canvas.camera.');
+
+/** The card that was opened, so coming Back to the canvas selects it again. Per tab. */
+const RETURN_KEY = 'cabinet.canvas.return.';
+function rememberReturn(slug: string, ids: string[]) {
+  try {
+    sessionStorage.setItem(RETURN_KEY + slug, JSON.stringify(ids));
+  } catch {
+    /* storage blocked: Back still returns to the same camera */
+  }
+}
+function takeReturn(slug: string): string[] {
+  try {
+    const raw = sessionStorage.getItem(RETURN_KEY + slug);
+    sessionStorage.removeItem(RETURN_KEY + slug);
+    const v = JSON.parse(raw ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Label of the undo step that places a library card (see `placeItem`); an image's fitted height is folded into it. */
+const PLACE_LABEL = 'Add card';
 
 /** Extension points for the card, arrow and library features. */
 export interface CanvasEditorSlots {
@@ -101,6 +124,12 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
   const [moving, setMoving] = useState<ReadonlySet<string> | null>(null);
   const [resize, setResize] = useState<{ id: string; box: Box } | null>(null);
   const [marquee, setMarquee] = useState<Box | null>(null);
+  /** The text card, free text or group whose text or name is being edited in place. */
+  const [editing, setEditing] = useState<string | null>(null);
+  /** Image cards placed in this visit whose height should follow their picture once it loads. */
+  const pendingFit = useRef(new Set<string>());
+  /** The text node whose edit was the latest step, so its rendered height can be folded into it. */
+  const lastTextEdit = useRef<{ id: string; label: string } | null>(null);
   const [message, setMessage] = useState('');
   const [size, setSize] = useState({ width: 0, height: 0 });
   const root = useRef<HTMLDivElement>(null);
@@ -167,21 +196,38 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
   // ------------------------------------------------------------ actions
   const revealNode = useCallback((n: { x: number; y: number; width: number; height: number }) => reveal([n.x, n.y], n.width, n.height), [reveal]);
 
+  /** Open an item page; Back (or Esc there) returns to this canvas, the same view and the same card. */
+  const openItem = useCallback(
+    (itemId: string, nodeIds: string[] = []) => {
+      if (nodeIds.length) rememberReturn(slug, nodeIds);
+      void navigate({ to: '/item/$id', params: { id: itemId }, state: (prev) => ({ ...prev, cabinetCanvas: slug }) });
+    },
+    [navigate, slug],
+  );
+
+  /** Double-click, Enter or Open: open a library item or link; edit a text card or a group's name in place. */
   const open = useCallback(
     (id: string) => {
       const node = store.doc.nodes.find((n) => n.id === id);
       if (!node) return;
+      if (isEditable(node)) {
+        if (!store.selection.has(id)) store.select([id]);
+        setEditing(id);
+        return;
+      }
       const target = openTarget(node, itemFor(node));
-      if (target?.kind === 'item') void navigate({ to: '/item/$id', params: { id: target.id } });
+      if (target?.kind === 'item') openItem(target.id, [id]);
       else if (target?.kind === 'url') window.open(target.url, '_blank', 'noopener');
     },
-    [itemFor, navigate, store],
+    [itemFor, openItem, store],
   );
 
   const place = useCallback(
     (kind: CreateKind, at: Point) => {
-      createNode(store, kind, at);
-      announce(kind === 'group' ? 'Added a group' : kind === 'plain' ? 'Added free text' : 'Added a text card');
+      const id = createNode(store, kind, at);
+      announce(kind === 'group' ? 'Added a group' : kind === 'plain' ? 'Added free text. Type to write it.' : 'Added a text card. Type to write it.');
+      // Open it for typing once the click that placed it is over (its mousedown would take the focus back).
+      if (kind !== 'group') requestAnimationFrame(() => setEditing(id));
     },
     [announce, store],
   );
@@ -193,14 +239,22 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
         setLibraryOpen((o) => !o);
         return;
       }
-      if (viaKeyboard && (id === 'text' || id === 'plain' || id === 'group')) {
+      // Group wraps the selection, or drops an empty group in the middle of the view.
+      if (id === 'group') {
+        if (store.selection.size) {
+          if (groupSelection(store)) announce('Grouped the selection');
+        } else placeAtCentre('group');
+        setTool('select');
+        return;
+      }
+      if (viaKeyboard && (id === 'text' || id === 'plain')) {
         placeAtCentre(id);
         setTool('select');
         return;
       }
       setTool(id);
     },
-    [placeAtCentre],
+    [announce, placeAtCentre, store],
   );
 
   useEffect(() => {
@@ -227,11 +281,27 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     (item, at) => {
       registerItems([item]);
       const point = at ?? world(center());
-      placeItem(store, item, point);
+      const id = placeItem(store, item, point);
+      if (item.type === 'image') pendingFit.current.add(id);
       announce(`Added ${item.title}`);
     },
     [announce, center, registerItems, store, world],
   );
+
+  /** A link pasted on the canvas is saved to the inbox at once and placed where the pointer is. */
+  const pasteLinkRef = useRef<(url: string) => Promise<void>>(async () => {});
+  pasteLinkRef.current = async (url: string) => {
+    const at = pointerWorld() ?? world(center());
+    toast('Saving the link…', { ms: 1600 });
+    try {
+      const result = await api<ItemDetail & { duplicate?: boolean }>('/api/capture', { method: 'POST', json: { url } });
+      addItem(result.item, at);
+      toast(result.duplicate ? 'Already in your library. Placed it here.' : 'Saved to your inbox', { tone: 'ok' });
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not save the link', { tone: 'error' });
+    }
+  };
+  const pasteLink = (url: string) => pasteLinkRef.current(url);
 
   // ------------------------------------------------------------ gestures and keys
   const gestures = useCanvasGestures({
@@ -267,6 +337,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     },
     panBy: (dx, dy) => pan(cameraRef.current.x + dx, cameraRef.current.y + dy),
     pastePoint: pointerWorld,
+    pasteLink: (url) => void pasteLink(url),
     revealSelection: () => {
       const box = unionBoxes(store.selectedNodes().map(nodeBox));
       if (box) revealNode(box);
@@ -275,16 +346,84 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     blocked: () => !!autosave.conflict,
   });
 
+  /** Focus moved to a card by the app itself (after editing, or coming Back): keep the camera still. */
+  const quietFocus = useRef(false);
+  const focusQuietly = useCallback((id: string) => {
+    const el = root.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    quietFocus.current = true;
+    el.focus({ preventScroll: true });
+    quietFocus.current = false;
+  }, []);
+
+  const followLink = useRef<NodeEvents['followLink']>(() => {});
+  followLink.current = (link) => {
+    if (link.url) window.open(link.url, '_blank', 'noopener');
+    else if (link.id) openItem(link.id, [...store.selection]);
+    else if (link.ref)
+      void api<{ id: string | null }>(`/api/resolve?ref=${encodeURIComponent(link.ref)}`)
+        .then((r) => (r.id ? openItem(r.id, [...store.selection]) : toast(`“${link.ref}” is not in your library yet`)))
+        .catch(() => toast('Could not follow that link', { tone: 'error' }));
+  };
+
   const nodeEvents = useMemo<NodeEvents>(
     () => ({
       focus: (id) => {
         if (!store.selection.has(id)) store.select([id]);
         const n = store.doc.nodes.find((x) => x.id === id);
-        if (n) revealNode(n);
+        if (n && !quietFocus.current) revealNode(n);
       },
+      finishEditing: (id, value, fitHeight) => {
+        setEditing((cur) => (cur === id ? null : cur));
+        const node = store.doc.nodes.find((n) => n.id === id);
+        if (!node) return;
+        if (node.type === 'group') {
+          if (renameGroup(store, id, value)) announce(value.trim() ? `Renamed the group to ${value.trim()}` : 'Removed the group name');
+        } else if (editText(store, id, value, fitHeight)) {
+          lastTextEdit.current = { id, label: node.cabinetStyle === 'plain' ? 'Edit free text' : 'Edit text card' };
+          announce('Saved the text');
+        } else lastTextEdit.current = null;
+        // Give the keyboard back to the card, unless the person clicked somewhere else.
+        requestAnimationFrame(() => {
+          const active = document.activeElement;
+          if (!active || active === document.body) focusQuietly(id);
+        });
+      },
+      fitText: (id, height) => {
+        const last = lastTextEdit.current;
+        lastTextEdit.current = null;
+        if (!last || last.id !== id) return;
+        store.amend(last.label, (doc) => {
+          const n = doc.nodes.find((x) => x.id === id);
+          return n && height > n.height ? updateNodes(doc, { [id]: { height: Math.ceil(height / 8) * 8 } }) : doc;
+        });
+      },
+      imageLoaded: (id, natural, bodyHeight) => {
+        if (!pendingFit.current.delete(id)) return;
+        store.amend(PLACE_LABEL, (doc) => {
+          const n = doc.nodes.find((x) => x.id === id);
+          if (!n) return doc;
+          const picture = Math.min(IMAGE_COVER_MAX, (n.width * natural.height) / natural.width);
+          const height = Math.max(snap(picture + bodyHeight), 120);
+          return height === n.height ? doc : updateNodes(doc, { [id]: { height } });
+        });
+      },
+      followLink: (link) => followLink.current(link),
     }),
-    [revealNode, store],
+    [announce, focusQuietly, revealNode, store],
   );
+
+  // Coming Back from an item page: select the card that was opened and give it the keyboard.
+  useEffect(() => {
+    const ids = takeReturn(slug).filter((id) => store.doc.nodes.some((n) => n.id === id));
+    if (!ids.length) return;
+    store.select(ids);
+    requestAnimationFrame(() => focusQuietly(ids[0]));
+  }, [focusQuietly, slug, store]);
+
+  // Editing ends if the node goes away (undo, an external change).
+  const editingNode = editing ? doc.nodes.find((n) => n.id === editing) : undefined;
+  const editingId = editingNode ? editing : null;
 
   // ------------------------------------------------------------ paste / drop placement and live updates
   useEffect(() => {
@@ -384,6 +523,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
     itemFor,
     open: (n) => open(n.id),
     remove: removeSelected,
+    announce,
   };
 
   const cursor = spaceHeld || tool === 'pan' ? 'grab' : tool === 'select' ? undefined : 'crosshair';
@@ -415,7 +555,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
           <div ref={plane} className="cv-plane" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }} data-testid="canvas-plane">
             <div className="cv-layer cv-layer-back">
               {shownNodes.filter(isBackLayer).map((n) => (
-                <NodeView key={n.id} node={n} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} describedBy={instructions} />
+                <NodeView key={n.id} node={n} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} />
               ))}
             </div>
             <EdgeLayer edges={shownEdges} nodes={nodeById} selected={edgeSelection} moving={moving} drag={drag} />
@@ -423,7 +563,7 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
               {shownNodes
                 .filter((n) => !isBackLayer(n))
                 .map((n) => (
-                  <NodeView key={n.id} node={n} item={itemFor(n)} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} describedBy={instructions} />
+                  <NodeView key={n.id} node={n} item={itemFor(n)} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} />
                 ))}
             </div>
           </div>
@@ -470,11 +610,11 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
           <PanelRight size={18} strokeWidth={1.7} aria-hidden /> <span>Library</span>
         </button>
         <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} />
-        {selectionBox && selectedNodes.length > 0 && <SelectionBar box={toScreen(selectionBox)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
+        {selectionBox && selectedNodes.length > 0 && <SelectionBar box={barBox(toScreen(selectionBox), selectionBox, selectedNodes)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
         {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, registerItems, clientToWorld, viewport, camera, setCamera, announce })}
 
         <p id={instructions} className="sr-only">
-          Arrow keys move the selected card. Enter opens it. Alt with an arrow key resizes it. Delete removes it from the canvas.
+          Arrow keys move the selected card. Enter opens it, or edits a text card or a group name. Alt with an arrow key resizes it. Delete removes it from the canvas.
           {` This canvas has ${plural(doc.nodes.length, 'card')} and ${plural(doc.edges.length, 'arrow')}.`}
         </p>
         <div className="sr-only" aria-live="polite" data-testid="canvas-announcer">
@@ -484,6 +624,13 @@ export function CanvasEditor({ detail, slots = {} }: { detail: CanvasDetail; slo
       </div>
     </NodeEventsContext.Provider>
   );
+}
+
+/** A group's name tab sticks out above its frame: keep the selection bar clear of it so the tab can still be dragged. */
+const GROUP_TAB_RISE = 18;
+function barBox(screen: Box, world: Box, nodes: CanvasNode[]): Box {
+  const tabOnTop = nodes.some((n) => isBackLayer(n) && n.y === world.y);
+  return tabOnTop ? { ...screen, y: screen.y - GROUP_TAB_RISE, height: screen.height + GROUP_TAB_RISE } : screen;
 }
 
 function toXY([x, y]: Point) {

@@ -1,8 +1,12 @@
 // The selection bar's buttons, in order. Each card or arrow feature adds its action here:
-// Connect (#35) and Colour (#34) are listed but not available yet, so they are hidden.
+// Connect (#35) is listed but not available yet, so it is hidden.
 
+import type { ReactNode } from 'react';
 import { ExternalLink, Palette, Spline, Trash2, type LucideIcon } from 'lucide-react';
 import type { CanvasFileRef, CanvasNode } from '@cabinet/core/canvas';
+import { ColorPicker } from './ColorPicker.tsx';
+import { canvasColorName } from './colors.ts';
+import { colorSelection } from './commands.ts';
 import { openTarget } from './nodes/index.tsx';
 import type { CanvasStore } from './store.ts';
 
@@ -14,6 +18,8 @@ export interface SelectionContext {
   itemFor: (node: CanvasNode) => CanvasFileRef | undefined;
   open: (node: CanvasNode) => void;
   remove: () => void;
+  /** Tell screen reader users what happened. */
+  announce?: (message: string) => void;
 }
 
 export interface SelectionAction {
@@ -26,6 +32,14 @@ export interface SelectionAction {
   /** Shown for this selection? */
   when: (ctx: SelectionContext) => boolean;
   run: (ctx: SelectionContext) => void;
+  /** Instead of running at once, the button opens a small popover with this content. */
+  popover?: (ctx: SelectionContext, close: () => void) => ReactNode;
+}
+
+/** The colour shared by the selected nodes: a value, `undefined` for none, or `null` when they differ. */
+export function sharedColor(nodes: CanvasNode[]): string | undefined | null {
+  const colors = new Set(nodes.map((n) => (typeof n.color === 'string' && n.color ? n.color : undefined)));
+  return colors.size === 1 ? [...colors][0] : null;
 }
 
 const single = (ctx: SelectionContext) => ctx.nodes.length === 1;
@@ -49,8 +63,18 @@ export const SELECTION_ACTIONS: SelectionAction[] = [
     id: 'colour',
     label: 'Colour',
     icon: Palette,
-    when: () => false, // colours: #34
+    when: (ctx) => ctx.nodes.length > 0,
     run: () => {},
+    popover: (ctx, close) => (
+      <ColorPicker
+        value={sharedColor(ctx.nodes)}
+        onChange={(color) => {
+          const n = colorSelection(ctx.store, color);
+          if (n) ctx.announce?.(color ? `Coloured ${n === 1 ? 'it' : `${n} cards`} ${canvasColorName(color).toLowerCase()}` : 'Removed the colour');
+          close();
+        }}
+      />
+    ),
   },
   {
     id: 'remove',

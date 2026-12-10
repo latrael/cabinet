@@ -43,6 +43,17 @@ export class History<T> {
     return entry;
   }
 
+  /** The most recent step, if any. */
+  get last(): HistoryEntry<T> | undefined {
+    return this.past.at(-1);
+  }
+
+  /** Change what the most recent step leads to (a follow-up that belongs to it, e.g. fitting a new image card). */
+  amendLast(after: T) {
+    const entry = this.past.at(-1);
+    if (entry) this.past[this.past.length - 1] = { ...entry, after };
+  }
+
   clear() {
     this.past = [];
     this.future = [];

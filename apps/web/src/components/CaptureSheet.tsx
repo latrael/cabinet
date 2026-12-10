@@ -121,6 +121,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
     setSaving(true);
     setError(null);
     const collections = targets.filter((t) => t.kind === 'collection').map((t) => t.title);
+    const extraPlaced: Array<[ItemDetail['item'], NonNullable<CaptureSeed['placement']>]> = [];
     try {
       let result: ItemDetail;
       const common = {
@@ -141,11 +142,13 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
           fd.append(k, Array.isArray(v) ? v.join(',') : String(v ?? ''));
         }
         result = await api<ItemDetail>('/api/capture', { method: 'POST', body: fd });
-        for (const extra of files.slice(1)) {
+        for (const [i, extra] of files.slice(1).entries()) {
           const f2 = new FormData();
           f2.append('file', extra);
           if (project?.id) f2.append('projectId', project.id);
-          await api('/api/capture', { method: 'POST', body: f2 });
+          const more = await api<ItemDetail>('/api/capture', { method: 'POST', body: f2 });
+          // Dropped on a canvas: the other files are placed next to the first, fanned out.
+          if (seed.placement && more?.item) extraPlaced.push([more.item, { ...seed.placement, x: seed.placement.x + 32 * (i + 1), y: seed.placement.y + 32 * (i + 1) }]);
         }
       } else if (mode === 'url') {
         result = await api<ItemDetail>('/api/capture', {
@@ -159,6 +162,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
       (window as any).__lastCaptureMs = ms;
       setUi({ capture: null });
       if (seed.placement) notifyCapturePlaced(result.item, seed.placement);
+      for (const [item, placement] of extraPlaced) notifyCapturePlaced(item, placement);
       qc.invalidateQueries();
       const where = project ? `to ${project.title}` : result.item.status === 'inbox' ? 'to your inbox' : '';
       if (result.duplicate) toast('Already in your library', { action: { label: 'Open', run: () => navigate({ to: '/item/$id', params: { id: result.item.id } }) } });

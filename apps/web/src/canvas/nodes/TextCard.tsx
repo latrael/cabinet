@@ -1,5 +1,8 @@
-import { memo } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import type { CanvasNode, CanvasTextNode } from '@cabinet/core/canvas';
+import { renderMarkdown } from '../../lib/markdown.ts';
+import { useNodeEvents } from '../NodeView.tsx';
+import { linkWords } from './FileCard.tsx';
 import type { NodeRenderProps } from './index.tsx';
 
 function firstLine(text: string) {
@@ -14,15 +17,121 @@ export function textCardLabel(node: CanvasNode) {
 }
 
 /**
- * A text card, or free text (`cabinetStyle: "plain"`, no box). Shows the Markdown source as
- * plain text for now; rendering and editing come with the card work (#34).
+ * Text Markdown for a card: headings, emphasis, lists and `[[links]]`. Wikilinks are resolved
+ * when clicked (the canvas has no title index), so they all render as links here.
  */
-export const TextCard = memo(function TextCard({ node }: NodeRenderProps) {
+export function renderCanvasMarkdown(text: string): string {
+  // `[[reading-corner]]` reads as "reading corner"; the link still targets the slug.
+  const words = text.replace(/(?<!!)\[\[([^\]|\n]+)\]\]/g, (_, target: string) => `[[${target}|${linkWords(target)}]]`);
+  return renderMarkdown(words, () => null);
+}
+
+/** A pointer that moved more than this between down and click was a drag, not a click on a link. */
+const CLICK_SLOP = 4;
+
+/**
+ * A text card, or free text (`cabinetStyle: "plain"`, no box), drawn as Markdown. Double-click
+ * or Enter edits it in place with a plain textarea; Esc or clicking away saves.
+ */
+export const TextCard = memo(function TextCard({ node, editing }: NodeRenderProps) {
   const t = node as CanvasTextNode;
-  const text = t.text ?? '';
+  const plain = t.cabinetStyle === 'plain';
+  const text = typeof t.text === 'string' ? t.text : '';
+  const justEdited = useRef(false);
+  if (editing) {
+    justEdited.current = true;
+    return <TextEditor id={node.id} initial={text} plain={plain} />;
+  }
+  return <TextView id={node.id} text={text} plain={plain} height={node.height} justEdited={justEdited} />;
+});
+
+function TextView({ id, text, plain, height, justEdited }: { id: string; text: string; plain: boolean; height: number; justEdited: { current: boolean } }) {
+  const events = useNodeEvents();
+  const html = useMemo(() => (text.trim() ? renderCanvasMarkdown(text) : ''), [text]);
+  const ref = useRef<HTMLDivElement>(null);
+  const down = useRef<[number, number] | null>(null);
+
+  // Right after an edit, grow the card if the rendered Markdown (headings are taller than the
+  // raw text) needs more room. Folded into the edit's undo step; never shrinks the card.
+  useLayoutEffect(() => {
+    if (!justEdited.current) return;
+    justEdited.current = false;
+    const el = ref.current;
+    if (el && el.scrollHeight > el.clientHeight + 1) events.fitText(id, height + (el.scrollHeight - el.clientHeight));
+  }, [events, height, id, justEdited, text]);
+
+  const onPointerDown = (e: PointerEvent) => {
+    down.current = [e.clientX, e.clientY];
+  };
+  const onClick = (e: MouseEvent) => {
+    const a = (e.target as Element).closest<HTMLAnchorElement>('a');
+    if (!a) return;
+    e.preventDefault();
+    const start = down.current;
+    if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > CLICK_SLOP) return;
+    if (a.dataset.id) events.followLink({ id: a.dataset.id });
+    else if (a.dataset.target) events.followLink({ ref: a.dataset.target });
+    else if (/^https?:\/\//i.test(a.href)) events.followLink({ url: a.href });
+  };
+
   return (
-    <div className={t.cabinetStyle === 'plain' ? 'cv-plain' : 'cv-card-body cv-text'} data-wheel-scroll>
-      {text.trim() ? text : <span className="cv-placeholder">{t.cabinetStyle === 'plain' ? 'Free text' : 'Text card'}</span>}
+    <div ref={ref} className={plain ? 'cv-plain' : 'cv-card-body cv-text'} data-wheel-scroll onPointerDown={onPointerDown} onClick={onClick}>
+      {html ? <div className="cv-md" dangerouslySetInnerHTML={{ __html: html }} /> : <span className="cv-placeholder">{plain ? 'Free text' : 'Text card'}</span>}
     </div>
   );
-});
+}
+
+function TextEditor({ id, initial, plain }: { id: string; initial: string; plain: boolean }) {
+  const events = useNodeEvents();
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const done = useRef(false);
+
+  const autosize = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  };
+  useLayoutEffect(() => {
+    autosize();
+    const el = ref.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+
+  const finish = () => {
+    if (done.current) return;
+    done.current = true;
+    const shell = ref.current?.closest<HTMLElement>('.cv-node');
+    events.finishEditing(id, ref.current?.value ?? value, shell?.offsetHeight);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    e.stopPropagation();
+    if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
+      e.preventDefault();
+      finish();
+    }
+  };
+
+  return (
+    <div className={plain ? 'cv-plain cv-editing' : 'cv-card-body cv-text cv-editing'}>
+      <textarea
+        ref={ref}
+        className="cv-textarea"
+        value={value}
+        aria-label={plain ? 'Free text' : 'Text card'}
+        placeholder={plain ? 'Free text' : 'Write in Markdown'}
+        spellCheck
+        data-wheel-scroll
+        onChange={(e) => {
+          setValue(e.target.value);
+          autosize();
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={finish}
+      />
+    </div>
+  );
+}

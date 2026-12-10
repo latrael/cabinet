@@ -125,6 +125,24 @@ export class CanvasStore {
     return true;
   }
 
+  /**
+   * Fold a follow-up change into the most recent step instead of recording a new one, when that
+   * step is still the latest and the document has not changed since (e.g. an image card placed a
+   * moment ago takes the height of its picture once it loads). Returns false and changes nothing
+   * otherwise, so the caller never rewrites an older step.
+   */
+  amend(label: string, recipe: (doc: CanvasDocument) => CanvasDocument): boolean {
+    const last = this.history.last;
+    const before = this.snapshot.doc;
+    if (!last || last.label !== label || last.after !== before) return false;
+    const after = recipe(before);
+    if (after === before) return false;
+    this.history.amendLast(after);
+    this.set({ doc: after, ...this.pruned(after) });
+    for (const fn of this.editListeners) fn(after, label, 'commit');
+    return true;
+  }
+
   /** Add nodes (and edges between them) and select the new nodes. */
   addNodes(label: string, nodes: CanvasNode[], edges: CanvasEdge[] = []) {
     return this.commit(label, (d) => ops.addNodes(d, nodes, edges), { select: nodes.map((n) => n.id) });

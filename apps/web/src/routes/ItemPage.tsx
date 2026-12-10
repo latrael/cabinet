@@ -76,8 +76,10 @@ export function ItemPage() {
   const it = useItem(id);
   const router = useRouter();
   const fromBoard = useRouterState({ select: (state) => (state.location.state as { cabinetBoard?: string }).cabinetBoard });
+  // Opened from a canvas: Esc goes back to it, like Back, at the same view.
+  const fromCanvas = useRouterState({ select: (state) => (state.location.state as { cabinetCanvas?: string }).cabinetCanvas });
   useEffect(() => {
-    if (!fromBoard || fromBoard === id) return;
+    if (!fromCanvas && (!fromBoard || fromBoard === id)) return;
     const escape = (event: KeyboardEvent) => {
       const { capture, palette } = getUi();
       if (event.key !== 'Escape' || event.defaultPrevented || capture || palette || document.querySelector('[role="dialog"], [role="menu"]')) return;
@@ -87,7 +89,7 @@ export function ItemPage() {
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [fromBoard, id, router]);
+  }, [fromBoard, fromCanvas, id, router]);
   const d = it.data;
   if (it.query.isError) return <p className="font-serif text-[18px] text-faded">This item isn't in your cabinet. It may have been deleted or renamed.</p>;
   if (!d) return <Loader2 className="animate-spin text-faded" />;
