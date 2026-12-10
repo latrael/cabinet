@@ -22,6 +22,8 @@ import './panels.css';
 const PHONE_QUERY = '(max-width: 899px)';
 /** Below this canvas-area width the floating controls take their phone places (toolbar at the bottom). */
 const COMPACT_BELOW = 640;
+/** The library drawer's width over the canvas area (library-drawer.css). */
+const DRAWER_WIDTH = 330;
 const ASK_OPEN_KEY = 'cabinet.canvas.askOpen';
 
 type PanelId = 'reader' | 'ask';
@@ -83,11 +85,11 @@ export function CanvasPanels(props: PanelsProps) {
   const [readerWidth, setReaderWidth] = usePanelWidth(READER_SIZE);
   const [askWidth, setAskWidth] = usePanelWidth(ASK_SIZE);
 
-  const [compact, setCompact] = useState(false);
+  const [areaWidth, setAreaWidth] = useState(0);
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const on = () => setCompact(el.clientWidth < COMPACT_BELOW);
+    const on = () => setAreaWidth(el.clientWidth);
     on();
     const ro = new ResizeObserver(on);
     ro.observe(el);
@@ -221,9 +223,11 @@ export function CanvasPanels(props: PanelsProps) {
   }, [announce, blocked, root, store]);
 
   const readerOpen = !!reader;
+  // What is left of the canvas area beside the panels (and over it, the drawer).
+  const compact = (readerOpen || askOpen) && areaWidth > 0 && areaWidth - (libraryOpen ? DRAWER_WIDTH : 0) < COMPACT_BELOW;
   return (
     <PanelsContext.Provider value={{ askOpen, toggleAsk }}>
-      <div className="cv-shell" data-reader={readerOpen || undefined} data-ask={askOpen || undefined} data-compact={(compact && (readerOpen || askOpen)) || undefined}>
+      <div className="cv-shell" data-reader={readerOpen || undefined} data-ask={askOpen || undefined} data-compact={compact || undefined}>
         {reader && (
           <ReaderPanel
             trail={reader.trail}
