@@ -3,7 +3,7 @@
 // keep snapshots cheaply.
 
 import { isKnownCanvasNode, type CanvasDocument, type CanvasEdge, type CanvasNode } from '@cabinet/core/canvas';
-import { center, containsPoint, type Box } from './geometry.ts';
+import { center, containsPoint, displayBox, sizeFix, type Box } from './geometry.ts';
 
 /** A random 16-hex-digit id, the form Obsidian uses for canvas nodes and edges. */
 export function newId(): string {
@@ -20,8 +20,9 @@ export interface CanvasFragment {
   edges: CanvasEdge[];
 }
 
+/** The box a node is drawn and hit-tested with (see `displayBox`: sizes below the minimum are raised). */
 export function nodeBox(node: CanvasNode): Box {
-  return { x: node.x, y: node.y, width: node.width, height: node.height };
+  return displayBox(node);
 }
 
 export function isGroup(node: CanvasNode): boolean {
@@ -54,7 +55,8 @@ export function moveNodes(doc: CanvasDocument, ids: Iterable<string>, dx: number
   if (!dx && !dy) return doc;
   const set = new Set(ids);
   const patches = new Map<string, NodePatch>();
-  for (const n of doc.nodes) if (set.has(n.id)) patches.set(n.id, { x: Math.round(n.x + dx), y: Math.round(n.y + dy) });
+  // A card stored smaller than it is drawn gets its drawn size written once it is moved.
+  for (const n of doc.nodes) if (set.has(n.id)) patches.set(n.id, { x: Math.round(n.x + dx), y: Math.round(n.y + dy), ...sizeFix(n) });
   return updateNodes(doc, patches);
 }
 
@@ -121,7 +123,7 @@ export function instantiateFragment(fragment: CanvasFragment, dx: number, dy: nu
   const nodes = fragment.nodes.map((n) => {
     const id = makeId();
     ids.set(n.id, id);
-    return { ...structuredClone(n), id, x: Math.round(n.x + dx), y: Math.round(n.y + dy) } as CanvasNode;
+    return { ...structuredClone(n), id, x: Math.round(n.x + dx), y: Math.round(n.y + dy), ...sizeFix(n) } as CanvasNode;
   });
   const edges = fragment.edges
     .filter((e) => ids.has(e.fromNode) && ids.has(e.toNode))

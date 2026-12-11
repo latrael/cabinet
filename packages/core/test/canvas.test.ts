@@ -4,10 +4,13 @@ import {
   MAX_CANVAS_BYTES,
   MAX_CANVAS_NODES,
   assertCanvasSlug,
+  canvasDisplayBox,
+  canvasMinSize,
   canvasName,
   canvasNameFromSlug,
   canvasFilePaths,
   canvasPreview,
+  canvasNodeUndersized,
   canvasSlugFromPath,
   isCanvasPath,
   isKnownCanvasNode,
@@ -211,5 +214,46 @@ describe('paths, names and helpers', () => {
     expect(p.nodes[1]).toEqual({ id: 'n2', type: 'text', x: 84, y: 62, width: 420, height: 60, color: '4' });
     expect(p.edges).toEqual([{ fromNode: 'n1', toNode: 'n2' }]);
     expect(canvasPreview({ nodes: [], edges: [] })).toEqual({ bounds: null, nodes: [], edges: [] });
+  });
+});
+
+describe('undersized nodes (#54)', () => {
+  const ODD = '{"nodes":[{"id":"a","type":"text","text":"x","x":0,"y":0,"width":-5,"height":1},{"id":"b","type":"file","file":"notes/a.md","x":400,"y":0,"width":0,"height":0},{"id":"c","type":"group","x":0,"y":300,"width":500,"height":-40},{"id":"d","type":"text","text":"ok","x":40,"y":40,"width":260,"height":140}],"edges":[{"id":"e","fromNode":"a","toNode":"b"}]}';
+
+  test('zero and negative sizes are valid and kept exactly as stored', () => {
+    const r = parseCanvas(ODD);
+    expect(r.doc.nodes.map((n) => [n.width, n.height])).toEqual([[-5, 1], [0, 0], [500, -40], [260, 140]]);
+    const out = serializeCanvas(r.doc);
+    expect(out).toContain('"width": -5');
+    expect(serializeCanvas(parseCanvas(out).doc)).toBe(out);
+  });
+
+  test('non-finite sizes are still rejected', () => {
+    expect(() => validateCanvas({ nodes: [node('a', { width: Number.NaN })], edges: [] })).toThrow(CanvasValidationError);
+    expect(() => validateCanvas({ nodes: [node('a', { height: Number.POSITIVE_INFINITY })], edges: [] })).toThrow(CanvasValidationError);
+    expect(() => validateCanvas({ nodes: [node('a', { width: '5' })], edges: [] })).toThrow(CanvasValidationError);
+  });
+
+  test('the display box raises each size to the type minimum and leaves bigger ones alone', () => {
+    const [a, b, c, d] = parseCanvas(ODD).doc.nodes;
+    expect(canvasDisplayBox(a)).toEqual({ x: 0, y: 0, width: 120, height: 48 });
+    expect(canvasDisplayBox(b)).toEqual({ x: 400, y: 0, width: 160, height: 72 });
+    expect(canvasDisplayBox(c)).toEqual({ x: 0, y: 300, width: 500, height: 80 });
+    expect(canvasDisplayBox(d)).toEqual({ x: 40, y: 40, width: 260, height: 140 });
+    expect(canvasDisplayBox(node('p', { cabinetStyle: 'plain', width: 10, height: 10 }) as never)).toMatchObject({ width: 120, height: 32 });
+    expect(canvasDisplayBox(node('u', { type: 'whiteboard', width: -1, height: -1 }) as never)).toMatchObject({ width: 120, height: 48 });
+    expect(canvasDisplayBox({ ...d, width: Number.NaN })).toMatchObject({ width: 120 });
+    expect([a, b, c, d].map(canvasNodeUndersized)).toEqual([true, true, true, false]);
+    expect(canvasMinSize(b)).toEqual({ width: 160, height: 72 });
+  });
+
+  test('the tile preview draws undersized nodes at their display size', () => {
+    const p = canvasPreview(parseCanvas(ODD).doc);
+    for (const n of p.nodes) {
+      expect(n.width).toBeGreaterThan(0);
+      expect(n.height).toBeGreaterThan(0);
+    }
+    expect(p.nodes[0]).toEqual({ id: 'a', type: 'text', x: 0, y: 0, width: 120, height: 48 });
+    expect(p.bounds).toEqual({ x: 0, y: 0, width: 560, height: 380 });
   });
 });

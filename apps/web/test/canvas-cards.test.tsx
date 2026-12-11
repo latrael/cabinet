@@ -184,8 +184,8 @@ describe('colours', () => {
 describe('card commands', () => {
   const doc = (): CanvasDocument => ({
     nodes: [
-      { id: 'a', type: 'text', text: 'a', x: 0, y: 0, width: 100, height: 60 },
-      { id: 'b', type: 'text', text: 'b', x: 200, y: 40, width: 100, height: 60 },
+      { id: 'a', type: 'text', text: 'a', x: 0, y: 0, width: 120, height: 60 },
+      { id: 'b', type: 'text', text: 'b', x: 200, y: 40, width: 120, height: 60 },
     ],
     edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }],
   });
@@ -207,7 +207,7 @@ describe('card commands', () => {
     store.selectAll();
     const id = groupSelection(store)!;
     const g = store.doc.nodes[0];
-    expect([g.id, g.type, g.x, g.y, g.width, g.height]).toEqual([id, 'group', -24, -24, 352, 152]);
+    expect([g.id, g.type, g.x, g.y, g.width, g.height]).toEqual([id, 'group', -24, -24, 368, 152]);
   });
 
   test('editing text grows the card but never shrinks it; renaming a group', () => {

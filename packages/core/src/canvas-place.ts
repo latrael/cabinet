@@ -2,7 +2,7 @@
 // spot. Pure module (no Node imports) so the web app's library drawer and the MCP
 // `add_to_canvas` tool place cards the same way.
 
-import { isKnownCanvasNode, type CanvasNode, type CanvasSide } from './canvas.ts';
+import { canvasDisplayBox, isKnownCanvasNode, type CanvasNode, type CanvasSide } from './canvas.ts';
 import type { ItemType } from './types.ts';
 
 /** An axis-aligned box in world coordinates. */
@@ -59,8 +59,9 @@ export function unionBoxes(boxes: readonly Box[]): Box | null {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+/** The box a node is drawn and placed around: sizes below the type minimum are raised (see `canvasDisplayBox`). */
 export function nodeBox(node: CanvasNode): Box {
-  return { x: node.x, y: node.y, width: node.width, height: node.height };
+  return canvasDisplayBox(node);
 }
 
 export function isGroupNode(node: CanvasNode): boolean {
@@ -176,12 +177,14 @@ export function placeInFreeSpot(obstacles: readonly Box[], sizes: readonly Size[
 
 /** The innermost group whose frame contains `point` (the smallest, when groups nest). */
 export function groupAt(nodes: readonly CanvasNode[], point: Point, exclude?: string): CanvasNode | null {
-  let best: CanvasNode | null = null;
+  let best: { node: CanvasNode; area: number } | null = null;
   for (const n of nodes) {
-    if (n.id === exclude || !isGroupNode(n) || !boxContainsPoint(nodeBox(n), point)) continue;
-    if (!best || n.width * n.height < best.width * best.height) best = n;
+    const box = nodeBox(n);
+    if (n.id === exclude || !isGroupNode(n) || !boxContainsPoint(box, point)) continue;
+    const area = box.width * box.height;
+    if (!best || area < best.area) best = { node: n, area };
   }
-  return best;
+  return best?.node ?? null;
 }
 
 /** Sides facing each other: horizontal when the boxes are further apart sideways than vertically. */

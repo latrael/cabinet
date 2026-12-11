@@ -1,6 +1,6 @@
 // Pure geometry for the canvas: snapping, hit tests, resizing and per-type sizes.
 
-import { isKnownCanvasNode, type CanvasNode } from '@cabinet/core/canvas';
+import { canvasDisplayBox, canvasMinSize, canvasNodeUndersized, type CanvasNode } from '@cabinet/core/canvas';
 import { CANVAS_GRID, NEW_CARD_SIZE, snapToGrid } from '@cabinet/core/canvas-place';
 import type { Box, Point } from '../lib/camera.ts';
 
@@ -66,18 +66,34 @@ export function resizeBox(start: Box, handle: Handle, dx: number, dy: number, mi
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-/** Smallest size a node can be resized to, by type. */
+/** Smallest size a node can be resized to (and is drawn at), by type. */
 export function minSize(node: CanvasNode): Size {
-  if (!isKnownCanvasNode(node)) return { width: 120, height: 48 };
-  switch (node.type) {
-    case 'file':
-    case 'link':
-      return { width: 160, height: 72 };
-    case 'text':
-      return node.cabinetStyle === 'plain' ? { width: 120, height: 32 } : { width: 120, height: 48 };
-    case 'group':
-      return { width: 120, height: 80 };
-  }
+  return canvasMinSize(node);
+}
+
+/**
+ * The box a node is drawn, hit-tested, connected, selected, laid out and exported with: its
+ * stored geometry with the size raised to `minSize`. A file from another tool can hold a zero,
+ * negative or tiny size; it stays as it is on disk until the person moves or resizes the card,
+ * which writes this size. Read geometry through this (or `nodeBox`), never `node.width`.
+ */
+export function displayBox(node: CanvasNode): Box {
+  return canvasDisplayBox(node);
+}
+
+/** The node as drawn: the same object when its stored size is fine, else a copy with `displayBox`'s size. */
+export function displayNode<T extends CanvasNode>(node: T): T {
+  return canvasNodeUndersized(node) ? { ...node, ...displayBox(node) } : node;
+}
+
+/**
+ * Patch that writes a node's drawn size when the stored one is smaller (empty otherwise). Moves,
+ * resizes and fits add it, so the file is only corrected when the person changes that card.
+ */
+export function sizeFix(node: CanvasNode): Partial<Size> {
+  if (!canvasNodeUndersized(node)) return {};
+  const { width, height } = displayBox(node);
+  return { width, height };
 }
 
 /** Size of a newly created node. */

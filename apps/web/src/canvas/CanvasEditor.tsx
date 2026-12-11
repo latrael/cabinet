@@ -18,7 +18,7 @@ import { nodeBox, updateNodes } from './doc-ops.ts';
 import { EdgeLayer } from './EdgeLayer.tsx';
 import { arrowDescriptions } from './edges.ts';
 import { EmptyHint } from './EmptyHint.tsx';
-import { DOT_SPACING, grow, IMAGE_COVER_MAX, intersects, snap, VIRTUALIZE_ABOVE, type Box, type Point } from './geometry.ts';
+import { displayNode, DOT_SPACING, grow, IMAGE_COVER_MAX, intersects, sizeFix, snap, VIRTUALIZE_ABOVE, type Box, type Point } from './geometry.ts';
 import { LinkTitlesContext, useCanvasLinkTitles } from './link-titles.ts';
 import { NameChip } from './NameChip.tsx';
 import { NodeEventsContext, NodeView, type NodeEvents } from './NodeView.tsx';
@@ -204,10 +204,8 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
   });
 
   // ------------------------------------------------------------ nodes as drawn (with the live resize)
-  const nodes = useMemo(() => {
-    if (!resize) return doc.nodes;
-    return doc.nodes.map((n) => (n.id === resize.id ? ({ ...n, ...resize.box } as CanvasNode) : n));
-  }, [doc.nodes, resize]);
+  // Sizes below a card's minimum (files from other tools) are drawn at the minimum; see `displayBox`.
+  const nodes = useMemo(() => doc.nodes.map((n) => (resize && n.id === resize.id ? ({ ...n, ...resize.box } as CanvasNode) : displayNode(n))), [doc.nodes, resize]);
   const nodeById = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const boxes = useMemo(() => doc.nodes.map(nodeBox), [doc.nodes]);
   const itemFor = useCallback((n: CanvasNode) => (isKnownCanvasNode(n) && n.type === 'file' ? items[n.file] : undefined), [items]);
@@ -433,7 +431,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
       focus: (id) => {
         if (!store.selection.has(id)) store.select([id]);
         const n = store.doc.nodes.find((x) => x.id === id);
-        if (n && !quietFocus.current) revealNode(n);
+        if (n && !quietFocus.current) revealNode(nodeBox(n));
       },
       finishEditing: (id, value, fitHeight) => {
         setEditing((cur) => (cur === id ? null : cur));
@@ -457,7 +455,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
         if (!last || last.id !== id) return;
         store.amend(last.label, (doc) => {
           const n = doc.nodes.find((x) => x.id === id);
-          return n && height > n.height ? updateNodes(doc, { [id]: { height: Math.ceil(height / 8) * 8 } }) : doc;
+          return n && height > nodeBox(n).height ? updateNodes(doc, { [id]: { ...sizeFix(n), height: Math.ceil(height / 8) * 8 } }) : doc;
         });
       },
       imageLoaded: (id, natural, bodyHeight) => {
@@ -465,9 +463,9 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
         store.amend(PLACE_LABEL, (doc) => {
           const n = doc.nodes.find((x) => x.id === id);
           if (!n) return doc;
-          const picture = Math.min(IMAGE_COVER_MAX, (n.width * natural.height) / natural.width);
+          const picture = Math.min(IMAGE_COVER_MAX, (nodeBox(n).width * natural.height) / natural.width);
           const height = Math.max(snap(picture + bodyHeight), 120);
-          return height === n.height ? doc : updateNodes(doc, { [id]: { height } });
+          return height === n.height ? doc : updateNodes(doc, { [id]: { ...sizeFix(n), height } });
         });
       },
       followLink: (link) => followLink.current(link),

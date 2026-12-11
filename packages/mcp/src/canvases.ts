@@ -138,15 +138,21 @@ export function describeCanvas(detail: CanvasDetail) {
   // Membership is geometric, as in the app: the smallest group whose frame holds the card's
   // centre. A group only sits inside a larger group.
   const groupNodes = doc.nodes.filter(isGroupNode);
+  // Boxes as drawn: sizes below a card's minimum (files from other tools) count at the minimum.
+  const areaOf = (node: CanvasNode) => {
+    const b = nodeBox(node);
+    return b.width * b.height;
+  };
   for (const n of doc.nodes) {
     const c = boxCenter(nodeBox(n));
-    const area = n.width * n.height;
-    let best: CanvasNode | null = null;
+    const area = areaOf(n);
+    let best: { node: CanvasNode; area: number } | null = null;
     for (const g of groupNodes) {
-      if (g.id === n.id || g.width * g.height <= area || !boxContainsPoint(nodeBox(g), c)) continue;
-      if (!best || g.width * g.height < best.width * best.height) best = g;
+      const ga = areaOf(g);
+      if (g.id === n.id || ga <= area || !boxContainsPoint(nodeBox(g), c)) continue;
+      if (!best || ga < best.area) best = { node: g, area: ga };
     }
-    if (best) groupOf.set(n.id, best);
+    if (best) groupOf.set(n.id, best.node);
   }
   const cards = doc.nodes
     .filter((n) => !isGroupNode(n))

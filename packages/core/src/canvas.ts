@@ -117,6 +117,40 @@ export function isUnknownCanvasNode(node: CanvasNode): node is CanvasUnknownNode
   return !isKnownCanvasNode(node);
 }
 
+// ------------------------------------------------------------------ display geometry
+
+/** Smallest size a node is drawn at (and can be resized to), by type. */
+export function canvasMinSize(node: CanvasNode): { width: number; height: number } {
+  if (!isKnownCanvasNode(node)) return { width: 120, height: 48 };
+  switch (node.type) {
+    case 'file':
+    case 'link':
+      return { width: 160, height: 72 };
+    case 'text':
+      return node.cabinetStyle === 'plain' ? { width: 120, height: 32 } : { width: 120, height: 48 };
+    case 'group':
+      return { width: 120, height: 80 };
+  }
+}
+
+/**
+ * The box a node is drawn, hit-tested, connected and laid out with: its stored geometry, with
+ * `width` and `height` raised to the type's minimum. Files from other tools may hold zero,
+ * negative or tiny sizes; they are kept as they are on disk (round-trip rule) and only drawn
+ * bigger. Use this, never `node.width`/`node.height`, wherever geometry is read.
+ */
+export function canvasDisplayBox(node: CanvasNode): { x: number; y: number; width: number; height: number } {
+  const min = canvasMinSize(node);
+  const clamp = (v: number, lo: number) => (Number.isFinite(v) && v > lo ? v : lo);
+  return { x: node.x, y: node.y, width: clamp(node.width, min.width), height: clamp(node.height, min.height) };
+}
+
+/** Is a node stored smaller than it is drawn (see `canvasDisplayBox`)? */
+export function canvasNodeUndersized(node: CanvasNode): boolean {
+  const box = canvasDisplayBox(node);
+  return box.width !== node.width || box.height !== node.height;
+}
+
 /** An arrow between two nodes. `toEnd` defaults to `arrow` and `fromEnd` to `none`. */
 export interface CanvasEdge {
   id: string;
@@ -542,14 +576,15 @@ export function canvasPreview(doc: CanvasDocument): CanvasPreview {
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const n of doc.nodes) {
-    minX = Math.min(minX, n.x);
-    minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + n.width);
-    maxY = Math.max(maxY, n.y + n.height);
+  const boxes = doc.nodes.map(canvasDisplayBox);
+  for (const b of boxes) {
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.y);
+    maxX = Math.max(maxX, b.x + b.width);
+    maxY = Math.max(maxY, b.y + b.height);
   }
-  const nodes = doc.nodes.slice(0, PREVIEW_NODE_LIMIT).map((n) => {
-    const box: CanvasPreview['nodes'][number] = { id: n.id, type: n.type, x: n.x, y: n.y, width: n.width, height: n.height };
+  const nodes = doc.nodes.slice(0, PREVIEW_NODE_LIMIT).map((n, i) => {
+    const box: CanvasPreview['nodes'][number] = { id: n.id, type: n.type, ...boxes[i] };
     if (typeof n.color === 'string') box.color = n.color;
     return box;
   });

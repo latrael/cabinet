@@ -149,6 +149,20 @@ describe('export plan', () => {
     expect(plan.bounds.x + plan.bounds.width).toBeGreaterThan(150);
   });
 
+  test('cards stored with zero or negative sizes export at their drawn size (#54)', () => {
+    const d: CanvasDocument = {
+      nodes: [
+        { id: 'a', type: 'text', text: '', x: 0, y: 0, width: -5, height: 0 },
+        { id: 'b', type: 'file', file: 'a.md', x: 400, y: 0, width: 0, height: -10 },
+      ],
+      edges: [{ id: 'e', fromNode: 'a', toNode: 'b' }],
+    };
+    const plan = exportPlan(d, null, width, 0)!;
+    expect(plan.nodes.map((n) => [n.width, n.height])).toEqual([[120, 48], [160, 72]]);
+    expect(plan.bounds).toMatchObject({ x: 0, y: 0, width: 560, height: 72 });
+    expect(d.nodes[0].width).toBe(-5); // the document is untouched
+  });
+
   test('cubicBounds finds the extrema between the ends', () => {
     const b = cubicBounds([0, 0], [100, 0], [100, 100], [0, 100]);
     expect(b.x).toBe(0);

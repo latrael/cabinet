@@ -4,7 +4,7 @@
 import type { CanvasFileNode, CanvasGroupNode, CanvasNode, CanvasTextNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
 import { copyFragment, instantiateFragment, newId, nodeBox, withGroupContents, type CanvasFragment, type NodePatch } from './doc-ops.ts';
-import { DUPLICATE_OFFSET, GROUP_PADDING, minSize, NEW_SIZE, snap, unionBoxes, type Point } from './geometry.ts';
+import { DUPLICATE_OFFSET, GROUP_PADDING, minSize, NEW_SIZE, sizeFix, snap, unionBoxes, type Point } from './geometry.ts';
 import type { CanvasStore } from './store.ts';
 
 export type CreateKind = 'text' | 'plain' | 'group';
@@ -78,7 +78,7 @@ export function editText(store: CanvasStore, id: string, text: string, fitHeight
   if (!node || node.type !== 'text') return false;
   const patch: NodePatch = {};
   if (node.text !== text) patch.text = text;
-  if (fitHeight && fitHeight > node.height) patch.height = Math.ceil(fitHeight / 8) * 8;
+  if (fitHeight && fitHeight > nodeBox(node).height) Object.assign(patch, sizeFix(node), { height: Math.ceil(fitHeight / 8) * 8 });
   if (!Object.keys(patch).length) return false;
   return store.updateNodes(node.cabinetStyle === 'plain' ? 'Edit free text' : 'Edit text card', { [id]: patch });
 }
@@ -140,7 +140,8 @@ export function resizeSelection(store: CanvasStore, dw: number, dh: number): num
   const patches = new Map<string, NodePatch>();
   for (const n of nodes) {
     const min = minSize(n);
-    patches.set(n.id, { width: Math.max(min.width, n.width + dw), height: Math.max(min.height, n.height + dh) });
+    const box = nodeBox(n);
+    patches.set(n.id, { width: Math.max(min.width, box.width + dw), height: Math.max(min.height, box.height + dh) });
   }
   store.updateNodes(`Resize ${cards(nodes.length)}`, patches);
   return nodes.length;
