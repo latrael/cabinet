@@ -401,6 +401,10 @@ html.cabinet-mac .cv-panel-head {
     padding: 0 9px;
     font-size: 0;
   }
+  /* The toolbar takes the minimap's place above the zoom control. */
+  .cv-shell[data-compact] .cv-float.cv-minimap {
+    display: none;
+  }
   .cv-shell[data-compact] .cv-zoom-fit,
   .cv-shell[data-compact] .cv-zoom-fit-divider,
   .cv-shell[data-compact] .cv-zoom-chevron {
