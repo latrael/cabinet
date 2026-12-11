@@ -421,6 +421,11 @@ html.cabinet-mac .cv-panel-head {
   .cv-panel-resize {
     display: none;
   }
+  /* Read makes five actions: Open and Read show their icons only, so Remove stays on screen. */
+  .cv-selection-bar:has(.cv-bar-btn[data-action='read']) .cv-bar-btn:is([data-action='open'], [data-action='read']) {
+    gap: 0;
+    font-size: 0;
+  }
   .cv-panel-head {
     min-height: 60px;
     padding-top: calc(10px + env(safe-area-inset-top));
