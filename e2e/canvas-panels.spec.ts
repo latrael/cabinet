@@ -14,7 +14,6 @@ import type { CanvasDocument } from '../packages/core/src/canvas.ts';
 import { mainCanvasDoc } from './fixtures/canvas.ts';
 import { blockInternet, shot, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
-const PORT = 4871;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -25,7 +24,7 @@ const api = async (path: string, method = 'GET', body?: unknown) => {
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
   await api('/api/canvases');
 });
 

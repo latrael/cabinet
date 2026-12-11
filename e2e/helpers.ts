@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -24,12 +25,44 @@ export function tempLibrary(): { dir: string; cleanup: () => void } {
 
 export interface ServerHandle {
   url: string;
+  port: number;
   proc: ChildProcess;
   stop: () => Promise<void>;
 }
 
-/** Start Cabinet as a real child process with outbound internet blocked. */
-export async function startCabinet(library: string, port: number, opts: { ai?: boolean } = {}): Promise<ServerHandle> {
+/** A TCP port that is free on 127.0.0.1 right now (the OS picks it). */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createServer();
+    s.unref();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo;
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+/**
+ * Start Cabinet as a real child process with outbound internet blocked, on a free port unless
+ * `port` is given (a restart reusing its old port). Specs never share fixed ports, so e2e runs
+ * in several worktrees at once cannot reach each other's servers; and the server that answers
+ * is checked to be this one, serving `library`.
+ */
+export async function startCabinet(library: string, port?: number, opts: { ai?: boolean } = {}): Promise<ServerHandle> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await launch(library, port ?? (await freePort()), opts);
+    } catch (e) {
+      // Another process took a picked port between picking and binding: pick again.
+      if (port !== undefined || attempt >= 3 || !(e instanceof PortTakenError)) throw e;
+    }
+  }
+}
+
+class PortTakenError extends Error {}
+
+async function launch(library: string, port: number, opts: { ai?: boolean }): Promise<ServerHandle> {
   const args = [join(ROOT, 'apps/cli/src/main.ts'), 'start', '--library', library, '--port', String(port), '--no-telegram', '--quiet'];
   if (!opts.ai) args.push('--no-ai');
   const proc = spawn(process.execPath, args, {
@@ -40,28 +73,34 @@ export async function startCabinet(library: string, port: number, opts: { ai?: b
   proc.stdout!.on('data', (d) => (log += d));
   proc.stderr!.on('data', (d) => (log += d));
   const url = `http://127.0.0.1:${port}`;
+  const stop = () =>
+    new Promise<void>((resolve) => {
+      if (proc.exitCode !== null) return resolve();
+      proc.once('exit', () => resolve());
+      proc.kill('SIGTERM');
+    });
   const start = Date.now();
   for (;;) {
+    if (proc.exitCode !== null) throw new (/EADDRINUSE/.test(log) ? PortTakenError : Error)('Cabinet exited:\n' + log);
     try {
       const r = await fetch(url + '/api/health');
       if (r.ok) break;
     } catch {
       /* not up yet */
     }
-    if (Date.now() - start > 20_000) throw new Error('Cabinet did not start:\n' + log);
-    if (proc.exitCode !== null) throw new Error('Cabinet exited:\n' + log);
+    if (Date.now() - start > 20_000) {
+      await stop();
+      throw new Error('Cabinet did not start:\n' + log);
+    }
     await new Promise((r) => setTimeout(r, 150));
   }
-  return {
-    url,
-    proc,
-    stop: () =>
-      new Promise((resolve) => {
-        if (proc.exitCode !== null) return resolve();
-        proc.once('exit', () => resolve());
-        proc.kill('SIGTERM');
-      }),
-  };
+  // Something answered: make sure it is this server and not one another run left on the port.
+  const settings = (await (await fetch(url + '/api/settings')).json()) as { libraryPath?: string };
+  if (!settings.libraryPath || realpathSync(settings.libraryPath) !== realpathSync(library)) {
+    await stop();
+    throw new PortTakenError(`Port ${port} is served by another Cabinet (${settings.libraryPath}), not this test's library`);
+  }
+  return { url, port, proc, stop };
 }
 
 /** Simulate ⌘V with a URL or text when nothing is focused. */

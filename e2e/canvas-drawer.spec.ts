@@ -10,7 +10,6 @@ import { mainCanvasDoc } from './fixtures/canvas.ts';
 import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
 
-const PORT = 4846;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -21,7 +20,7 @@ const api = async (path: string, method = 'GET', body?: unknown) => {
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
   await api('/api/canvases'); // Main comes with the sample library; seeded if not
 });
 
@@ -64,6 +63,9 @@ async function openDrawer(page: Page) {
 
 /** Drag a row with the mouse (Chromium turns this into HTML drag and drop) to a client point. */
 async function dragRow(page: Page, from: Locator, x: number, y: number, whileOver?: () => Promise<void>) {
+  // The list updates a moment after the filter changes (debounced, and the old rows stay until the
+  // new ones arrive): measure the row only once it is settled, or it moves away from the pointer.
+  await expect(page.getByRole('listbox', { name: 'Library items' })).not.toHaveAttribute('aria-busy', 'true');
   const b = (await from.boundingBox())!;
   await page.mouse.move(b.x + 40, b.y + b.height / 2);
   await page.mouse.down();

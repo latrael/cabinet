@@ -11,14 +11,13 @@ declare global {
   }
 }
 
-const PORT = 4797;
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CabinetMac/0.1.0';
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {

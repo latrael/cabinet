@@ -11,7 +11,6 @@ import { ROOT, blockInternet, startCabinet, tempLibrary, type ServerHandle } fro
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4867;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 let token: string;
@@ -39,7 +38,7 @@ test.beforeAll(async () => {
   // Tokens made from the CLI are read when the server starts.
   const out = spawnSync(process.execPath, [join(ROOT, 'apps/cli/src/main.ts'), 'token', 'canvas-bot', '--library', lib.dir], { encoding: 'utf8' });
   token = /cab_[A-Za-z0-9_-]+/.exec(out.stdout)![0];
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {

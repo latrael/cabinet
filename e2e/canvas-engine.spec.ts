@@ -9,7 +9,6 @@ import { blockInternet, pasteText, startCabinet, tempLibrary, type ServerHandle 
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4832;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -20,7 +19,7 @@ const api = async (path: string, method = 'GET', body?: unknown) => {
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
   await api('/api/canvases'); // Main comes with the sample library; seeded if not
 });
 

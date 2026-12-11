@@ -6,7 +6,7 @@ let server: ServerHandle;
 
 test.beforeAll(async () => {
   library = tempLibrary();
-  server = await startCabinet(library.dir, 4799);
+  server = await startCabinet(library.dir);
 });
 
 test.afterAll(async () => {
