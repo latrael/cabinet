@@ -20,7 +20,7 @@ import { host, shortDate, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 import { itemRef, type DrawerProps } from './CanvasEditor.tsx';
 import { cards } from './commands.ts';
 import { addNodes, nodeBox, updateNodes } from './doc-ops.ts';
-import { unionBoxes, type Box, type Point } from './geometry.ts';
+import { center, unionBoxes, type Box, type Point } from './geometry.ts';
 import { cardSize, planPlacement } from './library-place.ts';
 import { NodeView } from './NodeView.tsx';
 import './library-drawer.css';
@@ -205,7 +205,8 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
       let best: { id: string; d: number } | null = null;
       for (const n of store.doc.nodes) {
         if ((n as CanvasFileNode).file !== item.path || n.type !== 'file') continue;
-        const d = Math.hypot(n.x + n.width / 2 - cx, n.y + n.height / 2 - cy);
+        const [nx, ny] = center(nodeBox(n));
+        const d = Math.hypot(nx - cx, ny - cy);
         if (!best || d < best.d) best = { id: n.id, d };
       }
       if (best) ids.push(best.id);
@@ -562,7 +563,9 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
             role="listbox"
             aria-label="Library items"
             aria-multiselectable="true"
-            aria-busy={list.isFetching || undefined}
+            // Busy from the keystroke until the filtered rows arrive: the filter waits 200ms and the old
+            // rows stay on screen meanwhile, so they are about to change.
+            aria-busy={list.isFetching || filter.trim() !== q || undefined}
             aria-activedescendant={activeRow ? `${uid}-o-${activeRow.id}` : undefined}
             tabIndex={rows.length ? 0 : -1}
             className="cv-lib-list"

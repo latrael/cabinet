@@ -19,7 +19,6 @@ import { blockInternet, shot, startCabinet, tempLibrary, type ServerHandle } fro
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4851;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -35,7 +34,7 @@ async function putCanvas(slug: string, doc: CanvasDocument) {
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {
@@ -95,6 +94,9 @@ async function centreOf(l: Locator) {
 
 /** Drag a drawer row (HTML drag and drop in Chromium) to a client point. */
 async function dragRow(page: Page, from: Locator, x: number, y: number) {
+  // The list updates a moment after the filter changes (debounced, and the old rows stay until the
+  // new ones arrive): measure the row only once it is settled, or it moves away from the pointer.
+  await expect(page.getByRole('listbox', { name: 'Library items' })).not.toHaveAttribute('aria-busy', 'true');
   const b = (await from.boundingBox())!;
   await page.mouse.move(b.x + 40, b.y + b.height / 2);
   await page.mouse.down();

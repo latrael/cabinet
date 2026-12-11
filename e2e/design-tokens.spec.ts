@@ -4,13 +4,12 @@ import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './h
 // The design tokens in apps/web/src/styles.css are a contract other components build
 // on (the sidebar, folder cards, floating controls), so check they reach the page.
 
-const PORT = 4793;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {

@@ -10,7 +10,8 @@ import { arrowDescriptions, arrowheadPath, bezierMidpoint, controlDistance, curv
 import { CanvasStore } from '../src/canvas/store.ts';
 import { duplicateSelection, pasteFragment } from '../src/canvas/commands.ts';
 
-const text = (id: string, x = 0, y = 0, width = 100, height = 60): CanvasNode => ({ id, type: 'text', text: id, x, y, width, height });
+// 120 × 60: a text card's smallest drawn size is 120 × 48 (see `displayBox`).
+const text = (id: string, x = 0, y = 0, width = 120, height = 60): CanvasNode => ({ id, type: 'text', text: id, x, y, width, height });
 
 describe('curve', () => {
   test('control points extend clamp(0.38 × distance, 50, 190) along each side’s normal', () => {
@@ -90,7 +91,7 @@ describe('finding cards', () => {
     { id: 'g', type: 'group', label: 'G', x: 0, y: 0, width: 600, height: 400 },
     text('a', 40, 40),
     text('b', 300, 40),
-    text('c', 40, 300),
+    text('c', 40, 320),
     text('d', 800, 60),
   ];
   test('nodeAt: cards above groups, later above earlier, skipping the source', () => {

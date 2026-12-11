@@ -3,6 +3,7 @@ import type { CanvasNode } from '@cabinet/core/canvas';
 import { unionBoxes, visibleWorld, type Camera, type Point } from '../lib/camera.ts';
 import { subscribeTheme } from '../lib/theme.ts';
 import { resolveCanvasColor } from './colors.ts';
+import { displayNode } from './geometry.ts';
 import { cameraCentredOn, cameraDraggedBy, hitsView, miniToWorld, MINIMAP_SIZE, minimapTransform, viewRect, type MiniTransform } from './minimap.ts';
 import { isBackLayer } from './nodes/index.tsx';
 import './minimap-export.css';
@@ -56,7 +57,9 @@ interface Drag {
  *
  * Hidden from assistive technology: keyboard and screen-reader users have Zoom to fit.
  */
-export function Minimap({ nodes, camera, viewport, setCamera }: MinimapInput) {
+export function Minimap({ nodes: given, camera, viewport, setCamera }: MinimapInput) {
+  // Cards as drawn: sizes below the minimum (files from other tools) show at the minimum.
+  const nodes = useMemo(() => given.map(displayNode), [given]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<{ el: HTMLCanvasElement; key: string; nodes: readonly CanvasNode[] } | null>(null);
   const drag = useRef<Drag | null>(null);

@@ -7,7 +7,6 @@ import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './h
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4853;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -15,7 +14,7 @@ test.beforeAll(async () => {
   lib = tempLibrary();
   // Start like a new library: the first list seeds an empty "Main".
   rmSync(join(lib.dir, 'canvases'), { recursive: true, force: true });
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {

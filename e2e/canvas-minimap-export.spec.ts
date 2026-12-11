@@ -8,7 +8,6 @@ import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './h
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4861;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -37,7 +36,7 @@ A lantern.
 test.beforeAll(async () => {
   lib = tempLibrary();
   writeFileSync(join(lib.dir, 'sources', 'lantern-remote-cover.md'), REMOTE_COVER);
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
   await api('/api/canvases');
 });
 

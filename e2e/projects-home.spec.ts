@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { apiGet, blockInternet, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
-const PORT = 4776;
 const libraryItemMime = 'application/x-cabinet-library-item';
 let library: ReturnType<typeof tempLibrary>;
 let server: ServerHandle;
 
 test.beforeAll(async () => {
   library = tempLibrary();
-  server = await startCabinet(library.dir, PORT);
+  server = await startCabinet(library.dir);
 });
 
 test.afterAll(async () => {

@@ -13,7 +13,8 @@ import {
   worldToScreen,
   zoomAt,
 } from '../src/lib/camera.ts';
-import { boxFromPoints, contains, intersects, minSize, resizeBox, snap, snapDelta } from '../src/canvas/geometry.ts';
+import { boxFromPoints, contains, displayBox, displayNode, intersects, minSize, resizeBox, sizeFix, snap, snapDelta } from '../src/canvas/geometry.ts';
+import { moveNodes, nodeBox } from '../src/canvas/doc-ops.ts';
 import { edgeGeometry, facingSides } from '../src/canvas/edges.ts';
 
 describe('camera transform', () => {
@@ -129,6 +130,35 @@ describe('snapping and boxes', () => {
     expect(minSize({ ...base, type: 'text', text: '', cabinetStyle: 'plain' })).toEqual({ width: 120, height: 32 });
     expect(minSize({ ...base, type: 'group' })).toEqual({ width: 120, height: 80 });
     expect(minSize({ ...base, type: 'whiteboard' })).toEqual({ width: 120, height: 48 });
+  });
+
+  test('display box: zero, negative and tiny sizes are drawn at the minimum (#54)', () => {
+    const bad = { id: 'a', type: 'text', text: 'x', x: 10, y: 20, width: -5, height: 0 } as const;
+    const ok = { id: 'b', type: 'file', file: 'a.md', x: 0, y: 0, width: 250, height: 150 } as const;
+    expect(displayBox(bad)).toEqual({ x: 10, y: 20, width: 120, height: 48 });
+    expect(nodeBox(bad)).toEqual(displayBox(bad));
+    expect(displayBox({ ...ok, height: 10 })).toEqual({ x: 0, y: 0, width: 250, height: 72 });
+    expect(displayBox(ok)).toEqual({ x: 0, y: 0, width: 250, height: 150 });
+    // A well-sized node is drawn as the same object, so memoised cards do not re-render.
+    expect(displayNode(ok)).toBe(ok);
+    expect(displayNode(bad)).toMatchObject({ id: 'a', text: 'x', width: 120, height: 48 });
+    expect(sizeFix(ok)).toEqual({});
+    expect(sizeFix(bad)).toEqual({ width: 120, height: 48 });
+    // Resizing starts from the drawn box, never from the stored negative size.
+    expect(resizeBox(displayBox(bad), 'se', 40, 40, minSize(bad), true)).toEqual({ x: 10, y: 20, width: 160, height: 88 });
+  });
+
+  test('moving an undersized card writes its drawn size; other cards keep what is stored', () => {
+    const doc = {
+      nodes: [
+        { id: 'a', type: 'text', text: 'x', x: 0, y: 0, width: -5, height: 1 },
+        { id: 'b', type: 'text', text: 'y', x: 0, y: 0, width: 0, height: 0 },
+      ],
+      edges: [],
+    };
+    const moved = moveNodes(doc, ['a'], 16, 8);
+    expect(moved.nodes[0]).toMatchObject({ x: 16, y: 8, width: 120, height: 48 });
+    expect(moved.nodes[1]).toBe(doc.nodes[1]);
   });
 });
 

@@ -9,7 +9,6 @@ import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './h
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4861;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
@@ -24,7 +23,7 @@ const unsavedKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
   await api('/api/canvases');
 });
 

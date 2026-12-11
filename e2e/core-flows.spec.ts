@@ -7,7 +7,6 @@ import { apiGet, blockInternet, pasteFile, pasteText, ROOT, shot as saveShot, st
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4799;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 let fx: Awaited<ReturnType<typeof startFixtureServer>>;
@@ -16,7 +15,7 @@ const ids: Record<string, string> = {};
 test.beforeAll(async () => {
   lib = tempLibrary();
   fx = await startFixtureServer();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {
@@ -260,8 +259,10 @@ test('4. a project made by hand: paste into it, gather into sections, reorder; t
 
 test('5. restart the server: everything is intact', async ({ page }) => {
   const before = await apiGet(srv.url, '/api/items?limit=500');
+  // Same port, so the browser keeps the same origin (and its localStorage) across the restart.
+  const port = srv.port;
   await srv.stop();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir, port);
   const after = await apiGet(srv.url, '/api/items?limit=500');
   expect(after.total).toBe(before.total);
   await page.goto(srv.url + `/item/${ids.project}`);

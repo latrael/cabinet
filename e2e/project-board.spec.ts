@@ -10,7 +10,7 @@ let srv: ServerHandle;
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, 4813);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {

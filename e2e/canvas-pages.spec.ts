@@ -8,13 +8,12 @@ import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './h
 
 test.describe.configure({ mode: 'serial' });
 
-const PORT = 4831;
 let lib: ReturnType<typeof tempLibrary>;
 let srv: ServerHandle;
 
 test.beforeAll(async () => {
   lib = tempLibrary();
-  srv = await startCabinet(lib.dir, PORT);
+  srv = await startCabinet(lib.dir);
 });
 
 test.afterAll(async () => {

@@ -4,6 +4,7 @@
 import { isKnownCanvasNode, type CanvasDocument, type CanvasEdge, type CanvasNode } from '@cabinet/core/canvas';
 import { unionBoxes, type Box, type Point } from '../lib/camera.ts';
 import { withGroupContents } from './doc-ops.ts';
+import { displayNode } from './geometry.ts';
 import { edgeGeometry } from './edges.ts';
 
 /** Paper around the content, in world pixels. */
@@ -80,7 +81,8 @@ function nodeExtent(n: CanvasNode): Box {
  */
 export function exportPlan(doc: CanvasDocument, selection: ReadonlySet<string> | null, labelWidth: (label: string) => number, margin = EXPORT_MARGIN): ExportPlan | null {
   const ids = selection && selection.size ? withGroupContents(doc, selection) : null;
-  const nodes = ids ? doc.nodes.filter((n) => ids.has(n.id)) : doc.nodes;
+  // Cards as drawn: sizes below the minimum (files from other tools) export at the minimum.
+  const nodes = (ids ? doc.nodes.filter((n) => ids.has(n.id)) : doc.nodes).map(displayNode);
   if (!nodes.length) return null;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges = doc.edges.filter((e) => byId.has(e.fromNode) && byId.has(e.toNode));
