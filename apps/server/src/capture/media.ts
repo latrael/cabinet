@@ -50,11 +50,17 @@ export class Thumbs {
     return join(this.root, '.cabinet', 'cache', 'remote', sha1(url));
   }
 
-  /** Returns a path to a webp thumbnail, generating it if needed. Null if unavailable. */
-  get(src: string, width = 480): Promise<string | null> {
+  /**
+   * Returns a path to a webp thumbnail, generating it if needed. Null if unavailable. With
+   * `offline`, a remote image is only used if its original is already cached (canvas export
+   * skips the rest instead of waiting on the network).
+   */
+  get(src: string, width = 480, opts: { offline?: boolean } = {}): Promise<string | null> {
     const w = Math.max(64, Math.min(1600, Math.round(width / 80) * 80 || 480));
     const out = this.thumbPath(src, w);
     if (existsSync(out)) return Promise.resolve(out);
+    const offline = !!opts.offline && /^https?:\/\//i.test(src);
+    if (offline && !existsSync(this.remoteCachePath(src))) return Promise.resolve(null);
     const key = out;
     let p = this.inflight.get(key);
     if (!p) {

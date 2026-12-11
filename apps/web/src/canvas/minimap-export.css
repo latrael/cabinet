@@ -1,0 +1,141 @@
+/* The canvas minimap (#49) and the export dialog (#50). */
+
+/* ------------------------------------------------------------ minimap: above the zoom control
+   (two classes: this file can load before canvas.css, whose .cv-float sets display) */
+.cv-float.cv-minimap {
+  left: 16px;
+  bottom: 66px;
+  padding: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.cv-minimap canvas {
+  display: block;
+  cursor: pointer;
+}
+.cv-minimap canvas[data-dragging] {
+  cursor: grabbing !important;
+}
+
+/* A checkbox item in a canvas menu (the zoom menu's Minimap switch). */
+.cv-menu-item.cv-menu-check {
+  padding-left: 6px;
+}
+.cv-menu-check-box {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--color-lamp);
+}
+
+/* Phones: no minimap, so no switch either. */
+@media (max-width: 899px) {
+  .cv-float.cv-minimap,
+  .cv-menu-item.cv-menu-minimap {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ export dialog */
+.cv-export-dialog {
+  top: 12vh;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24vh);
+  overflow-y: auto;
+}
+.cv-export-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.cv-choice {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cv-choice-legend {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--color-ink-soft);
+}
+.cv-choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+  background: var(--color-paper);
+}
+.cv-choice-option {
+  position: relative;
+  flex: 1 1 auto;
+}
+.cv-choice-option input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.cv-choice-option span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-ink-soft);
+}
+.cv-choice-option:hover span {
+  color: var(--color-ink);
+}
+.cv-choice-option input:checked + span {
+  background: var(--color-card);
+  box-shadow:
+    0 0 0 1px var(--color-rule),
+    0 1px 2px rgb(0 0 0 / 8%);
+  color: var(--color-ink);
+}
+.cv-choice-option input:focus-visible + span {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 1px;
+}
+.cv-choice-option[data-disabled] span {
+  opacity: 0.45;
+}
+.cv-choice-option[data-disabled] input {
+  cursor: default;
+}
+.cv-export-summary {
+  margin-top: 14px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--color-faded);
+  font-variant-numeric: tabular-nums;
+}
+.cv-export-go {
+  min-width: 112px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 899px) {
+  .cv-choice {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .cv-choice-option span {
+    height: 36px;
+  }
+}
