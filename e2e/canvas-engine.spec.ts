@@ -120,7 +120,7 @@ test('select, shift-click, marquee, select all, nudge, keyboard resize, delete a
   await card(page, 'n-rooms').click();
   await expect(card(page, 'n-rooms')).toHaveAttribute('aria-pressed', 'true');
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Connect', 'Colour', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Read', 'Connect', 'Colour', 'Remove']);
   await card(page, 'n-primer').click({ modifiers: ['Shift'] });
   await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(2);
   await expect(bar.getByRole('button')).toHaveText(['Colour', 'Remove']);

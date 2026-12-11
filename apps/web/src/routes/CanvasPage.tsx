@@ -4,8 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError, canvasQuery } from '../lib/api.ts';
 import { CanvasEditor, type CanvasEditorSlots } from '../canvas/CanvasEditor.tsx';
 import { libraryDrawer } from '../canvas/LibraryDrawer.tsx';
+import { AskToolButton, canvasPanels } from '../canvas/panels/CanvasPanels.tsx';
 
-const slots: CanvasEditorSlots = { drawer: libraryDrawer };
+const slots: CanvasEditorSlots = { drawer: libraryDrawer, panels: canvasPanels, toolbarExtra: <AskToolButton /> };
 
 /** `/canvases/$slug`: one canvas, full bleed. */
 export function CanvasPage() {

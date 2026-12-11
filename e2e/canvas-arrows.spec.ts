@@ -201,7 +201,7 @@ test('keyboard: C, arrow keys and Enter connect with no mouse; Connect in the se
   // Connect in the selection bar, by keyboard.
   await card(page, 'n-primer').click();
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Connect', 'Colour', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Read', 'Connect', 'Colour', 'Remove']);
   await bar.getByRole('button', { name: 'Connect' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('connect-target')).toHaveAttribute('data-node', 'n-rooms');

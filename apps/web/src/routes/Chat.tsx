@@ -7,14 +7,9 @@ import { api, type ItemDetail } from '../lib/api.ts';
 import { renderMarkdown } from '../lib/markdown.ts';
 import { relTime } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
+import { applyChatEvent, streamChat, toolLabel, type ChatMsg } from '../lib/chat.ts';
 
-interface Msg {
-  role: 'user' | 'assistant';
-  content: string;
-  items?: Record<string, { id: string; title: string; type: string }>;
-  tools?: Array<{ name: string; input: any }>;
-  error?: string;
-}
+type Msg = ChatMsg;
 
 function Answer({ msg }: { msg: Msg }) {
   const navigate = useNavigate();
@@ -38,14 +33,6 @@ function Answer({ msg }: { msg: Msg }) {
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
-}
-
-function toolLabel(t: { name: string; input: any }) {
-  if (t.name === 'search') return `Searched for “${t.input?.query ?? ''}”`;
-  if (t.name === 'get_item') return `Read ${t.input?.ref ?? 'an item'}`;
-  if (t.name === 'list_projects') return 'Looked at your projects';
-  if (t.name === 'list_recent') return 'Looked at recent saves';
-  return t.name;
 }
 
 export function ChatPage() {
@@ -85,36 +72,13 @@ export function ChatPage() {
     setBusy(true);
     const update = (fn: (m: Msg) => Msg) => setMsgs((all) => [...all.slice(0, -1), fn(all[all.length - 1])]);
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chatId, messages: history.map((m) => ({ role: m.role, content: m.content })) }),
+      await streamChat({ chatId, messages: history.map((m) => ({ role: m.role, content: m.content })) }, (ev) => {
+        if (ev.t === 'done') {
+          setChatId(ev.chatId);
+          if (!chatId) navigate({ to: '/chat', search: { id: ev.chatId } as any, replace: true });
+          qc.invalidateQueries({ queryKey: ['chats'] });
+        } else update((m) => applyChatEvent(m, ev));
       });
-      if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).message ?? `Chat failed (${res.status})`);
-      const reader = res.body.getReader();
-      const dec = new TextDecoder();
-      let buf = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl: number;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, nl);
-          buf = buf.slice(nl + 1);
-          if (!line.trim()) continue;
-          const ev = JSON.parse(line);
-          if (ev.t === 'text') update((m) => ({ ...m, content: m.content + ev.v }));
-          else if (ev.t === 'tool') update((m) => ({ ...m, tools: [...(m.tools ?? []), { name: ev.name, input: ev.input }] }));
-          else if (ev.t === 'items') update((m) => ({ ...m, items: ev.items }));
-          else if (ev.t === 'error') update((m) => ({ ...m, error: ev.message }));
-          else if (ev.t === 'done') {
-            setChatId(ev.chatId);
-            if (!chatId) navigate({ to: '/chat', search: { id: ev.chatId } as any, replace: true });
-            qc.invalidateQueries({ queryKey: ['chats'] });
-          }
-        }
-      }
     } catch (e) {
       update((m) => ({ ...m, error: (e as Error).message }));
     } finally {
