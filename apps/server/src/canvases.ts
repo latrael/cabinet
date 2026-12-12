@@ -91,6 +91,17 @@ export function canvasRoutes(ctx: ServerContext) {
     }
   });
 
+  /** Turn mirroring arrows between items into `[[links]]` in the notes on or off (#48). */
+  r.post('/:slug/link-notes', async (c) => {
+    try {
+      const b = await readJson<{ on?: unknown }>(c);
+      if (typeof b.on !== 'boolean') throw new CanvasValidationError('invalid', 'Expected { on: true | false }');
+      return c.json(ctx.lib.canvases.setLinkNotes(c.req.param('slug'), b.on, c.get('author')));
+    } catch (e) {
+      return errorResponse(c, e);
+    }
+  });
+
   r.post('/:slug/duplicate', async (c) => {
     try {
       const b = await readJson<{ name?: unknown }>(c, false);

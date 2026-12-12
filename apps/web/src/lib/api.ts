@@ -189,6 +189,11 @@ export function renameCanvas(slug: string, name: string): Promise<CanvasDetail> 
   return api<CanvasDetail>(canvasUrl(slug, '/rename'), { method: 'POST', json: { name } });
 }
 
+/** Mirror the canvas's arrows between library items into the notes as `[[links]]`, or stop (#48). */
+export function setCanvasLinkNotes(slug: string, on: boolean): Promise<CanvasDetail> {
+  return api<CanvasDetail>(canvasUrl(slug, '/link-notes'), { method: 'POST', json: { on } });
+}
+
 /** Copy a canvas. The default name is "<name> copy". */
 export function duplicateCanvas(slug: string, name?: string): Promise<CanvasDetail> {
   return api<CanvasDetail>(canvasUrl(slug, '/duplicate'), { method: 'POST', json: name ? { name } : {} });

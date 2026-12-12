@@ -174,6 +174,11 @@ export interface CanvasDocument {
    * rename, carried over on save). When absent, the name comes from the file name.
    */
   cabinetName?: string;
+  /**
+   * Cabinet-only: when true, arrows between two library items are mirrored into the notes as
+   * `[[links]]` (see `canvasItemLinks`). The server owns this field like `cabinetName`.
+   */
+  cabinetLinkNotes?: boolean;
   [key: string]: unknown;
 }
 
@@ -375,6 +380,7 @@ export function validateCanvas(value: unknown): ValidateCanvasResult {
     throw new CanvasValidationError('too_many_nodes', `A canvas can hold at most ${MAX_CANVAS_NODES.toLocaleString('en')} cards; this one has ${nodesIn.length.toLocaleString('en')}`);
   }
   if (value.cabinetName !== undefined && typeof value.cabinetName !== 'string') issues.push('"cabinetName" must be a string');
+  if (value.cabinetLinkNotes !== undefined && typeof value.cabinetLinkNotes !== 'boolean') issues.push('"cabinetLinkNotes" must be true or false');
 
   const nodes: CanvasNode[] = [];
   const nodeIds = new Set<string>();
@@ -565,6 +571,40 @@ export function rewriteCanvasLinks(doc: CanvasDocument, fromKeys: string[], toSl
     }
   }
   return n;
+}
+
+/** An arrow between two library files on a canvas, as mirrored into notes (#48). */
+export interface CanvasItemLink {
+  /** Library path of the node the arrow starts from. */
+  from: string;
+  /** Library path of the node the arrow ends at. */
+  to: string;
+  /** The arrow points at `to` (the JSON Canvas default). */
+  forward: boolean;
+  /** The arrow points back at `from`. */
+  back: boolean;
+  /** The arrow's label on one line, if any. */
+  label?: string;
+}
+
+/**
+ * Arrows whose both ends are `file` nodes on different files, in edge order. An arrow with no
+ * heads counts as pointing forward, so every connection is mirrored somewhere.
+ */
+export function canvasItemLinks(doc: CanvasDocument): CanvasItemLink[] {
+  const files = new Map<string, string>();
+  for (const n of doc.nodes) if (isKnownCanvasNode(n) && n.type === 'file' && typeof n.file === 'string') files.set(n.id, n.file);
+  const out: CanvasItemLink[] = [];
+  for (const e of doc.edges) {
+    const from = files.get(e.fromNode);
+    const to = files.get(e.toNode);
+    if (!from || !to || from === to) continue;
+    const back = e.fromEnd === 'arrow';
+    const forward = e.toEnd !== 'none' || !back;
+    const label = typeof e.label === 'string' ? e.label.replace(/\s+/g, ' ').trim() : '';
+    out.push(label ? { from, to, forward, back, label } : { from, to, forward, back });
+  }
+  return out;
 }
 
 const PREVIEW_NODE_LIMIT = 80;

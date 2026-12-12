@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { PanelRight } from 'lucide-react';
 import { isKnownCanvasNode, type CanvasDetail, type CanvasFileRef, type CanvasItemRef, type CanvasNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
-import { api, getCanvas, type ItemDetail } from '../lib/api.ts';
+import { api, getCanvas, setCanvasLinkNotes, type ItemDetail } from '../lib/api.ts';
 import { localCameraStorage, unionBoxes, visibleWorld, worldToScreen, type Camera } from '../lib/camera.ts';
 import { onCanvasEvent, onLibraryEvent } from '../lib/events.ts';
 import { onCapturePlaced, openCanvasDialog, provideCapturePlacement, toast } from '../lib/store.ts';
@@ -697,6 +697,17 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
               }}
               onDelete={() => openCanvasDialog({ kind: 'delete', slug, name, leave: true })}
               exportSource={() => ({ name, doc: store.doc, selection: store.selection, items, linkTitles })}
+              linkNotes={doc.cabinetLinkNotes === true}
+              onLinkNotes={async (on) => {
+                await autosave.flush();
+                try {
+                  await setCanvasLinkNotes(slug, on);
+                  await autosave.check();
+                  toast(on ? 'Arrows between notes now link them' : 'Arrows no longer link notes; the links they added are gone', { tone: 'ok' });
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : 'Could not change the setting', { tone: 'error' });
+                }
+              }}
             />
           </div>
           <Toolbar tool={tool} spacePan={spaceHeld} libraryOpen={libraryOpen} onChoose={chooseTool} extra={slots.toolbarExtra} />

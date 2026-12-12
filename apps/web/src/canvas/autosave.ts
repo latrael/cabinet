@@ -48,10 +48,10 @@ export function clearPending(slug: string) {
   }
 }
 
-/** Same content, ignoring the server-owned name. */
+/** Same content, ignoring the server-owned name and link-notes setting. */
 export function sameContent(a: CanvasDocument, b: CanvasDocument): boolean {
   const strip = (d: CanvasDocument) => {
-    const { cabinetName: _, ...rest } = d;
+    const { cabinetName: _, cabinetLinkNotes: __, ...rest } = d;
     return serializeCanvas(rest as CanvasDocument);
   };
   return strip(a) === strip(b);

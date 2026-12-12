@@ -73,6 +73,11 @@ export interface UpdateInput {
   renameFile?: boolean;
 }
 
+/** Item types a canvas may write `[[links]]` into: the owner's own writing, never saved sources or memories. */
+export const CANVAS_LINK_TYPES: ReadonlySet<string> = new Set(['note', 'project', 'collection']);
+/** The section of a note that canvases which link notes keep up to date. Hand edits there are replaced. */
+export const CANVAS_LINKS_HEADING = 'Canvas links';
+
 export const CONTENT_FOLDERS = ['notes', 'sources', 'projects', 'collections', 'memories'];
 
 export function normalizeTag(t: string): string {
@@ -113,6 +118,7 @@ export class Library extends EventEmitter {
       emitEvent: (e) => this.emitEvent(e),
       getState: (key) => this.state.get(key),
       setState: (key, value) => this.state.set(key, value),
+      syncCanvasLinks: (paths, author) => this.syncCanvasLinks(paths, author),
     });
   }
 
@@ -473,6 +479,7 @@ export class Library extends EventEmitter {
     this.index.remove(id);
     this.git?.track(path, author, `delete “${item.title}”`);
     this.emitEvent({ kind: 'deleted', id, path, origin: 'app', author });
+    this.canvases.itemRemoved(path, author);
   }
 
   /** Store a file under attachments/YYYY/MM/<id>-<name>. Returns the library-relative path. */
@@ -497,6 +504,59 @@ export class Library extends EventEmitter {
     const line = `- [[${to.slug}]]${note ? ': ' + note : ''}`;
     const body = setSection(from.body, 'Related', existing ? existing + '\n' + line : line, { before: ['Content', 'Timestamps'] });
     return this.update(fromId, { body }, author, `link “${from.title}” → “${to.title}”`);
+  }
+
+  /**
+   * The `## Canvas links` lines an item should have: one `- [[target]]: label` per arrow on a
+   * canvas that links notes (#48). A link is written into the note the arrow starts from, or
+   * into the other end when the start is a source, a memory or not an item. Empty when none.
+   */
+  canvasLinkLines(path: string): string[] {
+    const id = this.index.idForPath(path);
+    const self = id ? this.index.getSummary(id) : undefined;
+    if (!self || !CANVAS_LINK_TYPES.has(self.type)) return [];
+    const at = (p: string) => {
+      const otherId = this.index.idForPath(p);
+      return otherId ? this.index.getSummary(otherId) : undefined;
+    };
+    const lines: string[] = [];
+    for (const l of this.canvases.linksFor(path)) {
+      const ends = [at(l.from), at(l.to)];
+      if (!ends[0] || !ends[1]) continue;
+      const dirs: Array<[number, number]> = [];
+      if (l.forward) dirs.push([0, 1]);
+      if (l.back) dirs.push([1, 0]);
+      for (const [a, b] of dirs) {
+        const writer = CANVAS_LINK_TYPES.has(ends[a]!.type) ? a : CANVAS_LINK_TYPES.has(ends[b]!.type) ? b : -1;
+        if (writer < 0 || ends[writer]!.id !== self.id) continue;
+        const other = ends[writer === a ? b : a]!;
+        // Two items can share a slug (a note and a collection, say): then link by id, which always resolves.
+        const ref = this.index.resolve(other.slug) === other.id ? other.slug : `${other.id}|${other.title.replace(/[|[\]]/g, ' ').trim()}`;
+        const line = `- [[${ref}]]${l.label ? ': ' + l.label : ''}`;
+        if (!lines.includes(line)) lines.push(line);
+      }
+    }
+    return lines;
+  }
+
+  /** Rewrite the `## Canvas links` section of the items at `paths` (see `canvasLinkLines`). */
+  syncCanvasLinks(paths: string[], author: Author = 'you') {
+    for (const path of new Set(paths)) {
+      const id = this.index.idForPath(path);
+      if (!id || !existsSync(this.abs(path))) continue;
+      try {
+        const item = this.read(id);
+        if (!CANVAS_LINK_TYPES.has(item.type)) continue;
+        const lines = this.canvasLinkLines(path);
+        const current = getSection(item.body, CANVAS_LINKS_HEADING);
+        const next = lines.length ? lines.join('\n') : undefined;
+        if (current === next) continue;
+        const body = setSection(item.body, CANVAS_LINKS_HEADING, next ?? null, { before: ['Content', 'Timestamps'] });
+        this.update(id, { body }, author, `update canvas links in “${item.title}”`);
+      } catch (e) {
+        this.emit('error-log', e);
+      }
+    }
   }
 
   /** Reference an item from a project's Material (never duplicates content). */

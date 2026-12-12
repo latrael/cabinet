@@ -8,6 +8,7 @@ import {
   assertCanvasSlug,
   canvasFileNodes,
   canvasFilePaths,
+  canvasItemLinks,
   canvasName,
   canvasPath,
   canvasPreview,
@@ -22,6 +23,7 @@ import {
   type CanvasDocument,
   type CanvasEventData,
   type CanvasFileRef,
+  type CanvasItemLink,
   type CanvasMeta,
   type CanvasSummary,
   type ItemCanvasRef,
@@ -58,6 +60,16 @@ export interface CanvasStoreHost {
   /** Persisted flag store (`.cabinet/state.sqlite` kv). */
   getState(key: string): string | undefined;
   setState(key: string, value: string): void;
+  /**
+   * Rewrite the `## Canvas links` section of the items at these library paths from the canvases
+   * that link notes (#48). Paths that are not items are ignored.
+   */
+  syncCanvasLinks?(paths: string[], author: Author): void;
+}
+
+/** An arrow mirrored into notes, with the name of the canvas it is on. */
+export interface MirroredLink extends CanvasItemLink {
+  canvas: string;
 }
 
 export interface SaveCanvasResult {
@@ -88,6 +100,10 @@ export class CanvasStore {
    */
   private shown = new Map<string, { name: string; files: Map<string, string[]> }>();
   private byFile = new Map<string, Set<string>>();
+  /** Arrows between items on canvases that link notes, by canvas slug. */
+  private mirrored = new Map<string, CanvasItemLink[]>();
+  /** Item paths whose `## Canvas links` may be out of date; written by `syncLinks`. */
+  private linksDirty = new Set<string>();
 
   constructor(host: CanvasStoreHost) {
     this.host = host;
@@ -145,6 +161,8 @@ export class CanvasStore {
     this.known.clear();
     this.shown.clear();
     this.byFile.clear();
+    this.mirrored.clear();
+    this.linksDirty.clear();
     for (const slug of this.slugs()) {
       let text: string;
       try {
@@ -155,11 +173,61 @@ export class CanvasStore {
       this.known.set(canvasPath(slug), sha1(text));
       this.indexText(slug, text);
     }
+    // Catch up with canvases edited while the app was closed. Notes already up to date are not written.
+    this.syncLinks();
   }
 
   // ------------------------------------------------------------------ item → canvases index
 
+  /** Record the canvas's mirrored arrows and mark the items at both ends of any that changed. */
+  private setMirrored(slug: string, links: CanvasItemLink[]) {
+    const before = this.mirrored.get(slug) ?? [];
+    if (JSON.stringify(before) === JSON.stringify(links)) return;
+    if (links.length) this.mirrored.set(slug, links);
+    else this.mirrored.delete(slug);
+    for (const l of [...before, ...links]) {
+      this.linksDirty.add(l.from);
+      this.linksDirty.add(l.to);
+    }
+  }
+
+  /** Bring the notes marked by `setMirrored` or `itemRemoved` up to date. */
+  private syncLinks(author: Author = 'you') {
+    if (!this.linksDirty.size || !this.host.syncCanvasLinks) return;
+    const paths = [...this.linksDirty];
+    this.linksDirty.clear();
+    this.host.syncCanvasLinks(paths, author);
+  }
+
+  /** Arrows on canvases that link notes with an end at `path`, sorted by canvas name. */
+  linksFor(path: string): MirroredLink[] {
+    const out: MirroredLink[] = [];
+    const slugs = [...this.mirrored.keys()].sort((a, b) => (this.shown.get(a)?.name ?? a).localeCompare(this.shown.get(b)?.name ?? b, undefined, { sensitivity: 'base' }) || a.localeCompare(b));
+    for (const slug of slugs) {
+      const canvas = this.shown.get(slug)?.name ?? slug;
+      for (const l of this.mirrored.get(slug)!) if (l.from === path || l.to === path) out.push({ ...l, canvas });
+    }
+    return out;
+  }
+
+  /** An item was deleted: drop the links other notes hold to it through canvases. */
+  itemRemoved(path: string, author: Author = 'you') {
+    for (const links of this.mirrored.values()) {
+      for (const l of links) {
+        if (l.from === path) this.linksDirty.add(l.to);
+        if (l.to === path) this.linksDirty.add(l.from);
+      }
+    }
+    this.linksDirty.delete(path);
+    this.syncLinks(author);
+  }
+
   private unindex(slug: string) {
+    this.setMirrored(slug, []);
+    this.unindexFiles(slug);
+  }
+
+  private unindexFiles(slug: string) {
     const entry = this.shown.get(slug);
     if (!entry) return;
     this.shown.delete(slug);
@@ -171,7 +239,8 @@ export class CanvasStore {
   }
 
   private indexDoc(slug: string, doc: CanvasDocument) {
-    this.unindex(slug);
+    this.unindexFiles(slug);
+    this.setMirrored(slug, doc.cabinetLinkNotes === true ? canvasItemLinks(doc) : []);
     const files = canvasFileNodes(doc);
     this.shown.set(slug, { name: canvasName(doc, slug), files });
     for (const path of files.keys()) {
@@ -321,6 +390,7 @@ export class CanvasStore {
     this.write(slug, text, valid);
     this.host.git()?.track(canvasPath(slug), author, `add canvas “${clean}”`);
     this.announce({ change: 'created', slug }, author);
+    this.syncLinks(author);
     return this.get(slug);
   }
 
@@ -341,8 +411,16 @@ export class CanvasStore {
     } catch {
       currentName = undefined; // the file on disk is broken; the new document replaces it
     }
+    let currentLinkNotes: boolean | undefined;
+    try {
+      currentLinkNotes = parseCanvas(currentText).doc.cabinetLinkNotes;
+    } catch {
+      currentLinkNotes = undefined;
+    }
     delete doc.cabinetName;
+    delete doc.cabinetLinkNotes;
     if (currentName !== undefined) doc.cabinetName = currentName;
+    if (currentLinkNotes !== undefined) doc.cabinetLinkNotes = currentLinkNotes;
     const text = serializeCanvasChecked(doc);
     if (text === currentText) {
       return { canvas: { ...this.meta(slug, doc, text, mtime), doc, items: this.fileRefs(doc) }, droppedEdges };
@@ -350,6 +428,7 @@ export class CanvasStore {
     this.write(slug, text, doc);
     this.host.git()?.track(canvasPath(slug), author, opts.message ?? `edit canvas “${canvasName(doc, slug)}”`);
     this.announce({ change: 'updated', slug }, author);
+    this.syncLinks(author);
     return { canvas: this.get(slug), droppedEdges };
   }
 
@@ -377,6 +456,7 @@ export class CanvasStore {
     this.host.git()?.track(canvasPath(slug), author);
     this.host.git()?.track(canvasPath(next), author, `rename canvas “${oldName}” → “${clean}”`);
     this.announce({ change: 'renamed', slug: next, oldSlug: slug }, author);
+    this.syncLinks(author);
     return this.get(next);
   }
 
@@ -386,6 +466,25 @@ export class CanvasStore {
     const { doc } = parseCanvas(text);
     const copyName = name?.trim() || `${canvasName(doc, slug)} copy`;
     return this.create(copyName, author, doc);
+  }
+
+  /**
+   * Turn on or off mirroring this canvas's arrows between library items into the notes as
+   * `[[links]]` (#48). Turning it off removes the links it added.
+   */
+  setLinkNotes(slug: string, on: boolean, author: Author = 'you'): CanvasDetail {
+    const { text } = this.readText(slug);
+    const { doc } = parseCanvas(text);
+    if (on) doc.cabinetLinkNotes = true;
+    else delete doc.cabinetLinkNotes;
+    const out = serializeCanvasChecked(doc);
+    if (out === text) return this.get(slug);
+    const name = canvasName(doc, slug);
+    this.write(slug, out, doc);
+    this.host.git()?.track(canvasPath(slug), author, `${on ? 'link notes from' : 'stop linking notes from'} canvas “${name}”`);
+    this.announce({ change: 'updated', slug }, author);
+    this.syncLinks(author);
+    return this.get(slug);
   }
 
   /** Delete a canvas file. It stays recoverable from git history. */
@@ -402,6 +501,7 @@ export class CanvasStore {
     this.unindex(slug);
     this.host.git()?.track(canvasPath(slug), author, `delete canvas “${name}”`);
     this.announce({ change: 'deleted', slug }, author);
+    this.syncLinks(author);
   }
 
   /**
@@ -427,6 +527,7 @@ export class CanvasStore {
         /* unreadable or invalid canvas: skip */
       }
     }
+    this.syncLinks(author);
     return changed;
   }
 
@@ -443,6 +544,7 @@ export class CanvasStore {
       this.unindex(slug);
       this.host.git()?.track(rel, 'you', `delete canvas ${slug} (external)`);
       this.announce({ change: 'deleted', slug }, undefined, 'disk');
+      this.syncLinks();
       return;
     }
     let text: string;
@@ -465,5 +567,6 @@ export class CanvasStore {
     }
     this.host.git()?.track(rel, 'you', `${before ? 'edit' : 'add'} canvas “${name}” (external)`);
     this.announce({ change: before ? 'updated' : 'created', slug }, undefined, 'disk');
+    this.syncLinks();
   }
 }

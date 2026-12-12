@@ -336,3 +336,103 @@ describe('item → canvases index', () => {
     expect(lib.canvases.forItem('notes/what-makes-a-room-calm.md')).toEqual([]);
   });
 });
+
+describe('linking notes from arrows (#48)', () => {
+  const VINYL = 'notes/vinyl-care.md';
+  const WARM = 'notes/what-makes-a-room-calm.md';
+  const SHARED_SLUG = 'notes/warm-light.md'; // a collection is also called warm-light
+  const SOURDOUGH = 'notes/sourdough-log.md';
+  const LAMP = 'sources/akari-style-floor-lamp.md';
+  const PROJECT = 'projects/reading-corner.md';
+  const section = (lib: Library, path: string) => {
+    const id = lib.index.idForPath(path)!;
+    const body = lib.read(id).body;
+    const m = /## Canvas links\n([\s\S]*?)(?:\n## |\s*$)/.exec(body);
+    return m ? m[1].trim() : undefined;
+  };
+  const slugOf = (lib: Library, path: string) => lib.read(lib.index.idForPath(path)!).slug;
+  const doc = (edges: CanvasDocument['edges']): CanvasDocument => ({
+    nodes: [card('a', VINYL), card('b', WARM, 300), card('c', LAMP, 600), card('d', PROJECT, 900), card('e', SOURDOUGH, 1200), { id: 't', type: 'text', text: 'hi', x: 0, y: 300, width: 200, height: 60 }],
+    edges,
+  });
+
+  test('nothing is written until the canvas links notes; then arrows become [[links]] and leave again', async () => {
+    const lib = await openSample();
+    const vinylBefore = lib.rawText(lib.index.idForPath(VINYL)!);
+    lib.canvases.create('Ideas', 'you', doc([{ id: 'e1', fromNode: 'a', toNode: 'b', label: 'pairs\nwith' }]));
+    expect(lib.rawText(lib.index.idForPath(VINYL)!)).toBe(vinylBefore);
+
+    const on = lib.canvases.setLinkNotes('ideas', true);
+    expect(on.doc.cabinetLinkNotes).toBe(true);
+    expect(section(lib, VINYL)).toBe(`- [[${slugOf(lib, WARM)}]]: pairs with`);
+    expect(section(lib, WARM)).toBeUndefined(); // only the note the arrow starts from
+    const vinyl = lib.index.idForPath(VINYL)!;
+    expect(lib.index.backlinks(lib.index.idForPath(WARM)!).some((b) => b.sourceId === vinyl)).toBe(true);
+
+    // A save from the page cannot drop the setting: the server owns it.
+    const saved = lib.canvases.save('ideas', { ...doc([{ id: 'e1', fromNode: 'a', toNode: 'b' }, { id: 'e2', fromNode: 'a', toNode: 'e' }]) });
+    expect(saved.canvas.doc.cabinetLinkNotes).toBe(true);
+    expect(section(lib, VINYL)).toBe(`- [[${slugOf(lib, WARM)}]]\n- [[${slugOf(lib, SOURDOUGH)}]]`);
+
+    // Removing an arrow removes its link and leaves the rest of the note alone.
+    lib.canvases.save('ideas', doc([{ id: 'e2', fromNode: 'a', toNode: 'e' }]));
+    expect(section(lib, VINYL)).toBe(`- [[${slugOf(lib, SOURDOUGH)}]]`);
+
+    lib.canvases.setLinkNotes('ideas', false);
+    expect(section(lib, VINYL)).toBeUndefined();
+    expect(parseBody(lib.rawText(vinyl))).toBe(parseBody(vinylBefore));
+  });
+
+  test('sources are never edited: the link goes into the note at the other end', async () => {
+    const lib = await openSample();
+    lib.canvases.create('Lamps', 'you', { ...doc([{ id: 'e1', fromNode: 'c', toNode: 'b', label: 'inspired' }, { id: 'e2', fromNode: 'c', toNode: 'd' }]), cabinetLinkNotes: true });
+    const lampBefore = readFileSync(join(lib.root, LAMP), 'utf8');
+    expect(section(lib, WARM)).toBe(`- [[${slugOf(lib, LAMP)}]]: inspired`);
+    expect(section(lib, PROJECT)).toBe(`- [[${slugOf(lib, LAMP)}]]`);
+    expect(readFileSync(join(lib.root, LAMP), 'utf8')).toBe(lampBefore);
+  });
+
+  test('two-headed arrows link both ways; the same link from two canvases is written once', async () => {
+    const lib = await openSample();
+    lib.canvases.create('One', 'you', { ...doc([{ id: 'e1', fromNode: 'a', toNode: 'b', fromEnd: 'arrow' }]), cabinetLinkNotes: true });
+    lib.canvases.create('Two', 'you', { ...doc([{ id: 'e1', fromNode: 'a', toNode: 'b' }]), cabinetLinkNotes: true });
+    expect(section(lib, VINYL)).toBe(`- [[${slugOf(lib, WARM)}]]`);
+    expect(section(lib, WARM)).toBe(`- [[${slugOf(lib, VINYL)}]]`);
+    lib.canvases.delete('one');
+    expect(section(lib, VINYL)).toBe(`- [[${slugOf(lib, WARM)}]]`);
+    expect(section(lib, WARM)).toBeUndefined();
+  });
+
+  test('a slug two items share is linked by id, so the link reaches the right one', async () => {
+    const lib = await openSample();
+    lib.canvases.create('Light', 'you', { nodes: [card('a', VINYL), card('b', SHARED_SLUG, 300)], edges: [{ id: 'e1', fromNode: 'a', toNode: 'b' }], cabinetLinkNotes: true });
+    const target = lib.index.idForPath(SHARED_SLUG)!;
+    expect(section(lib, VINYL)).toBe(`- [[${target}|Warm light]]`);
+    expect(lib.index.backlinks(target).some((b) => b.sourceId === lib.index.idForPath(VINYL))).toBe(true);
+  });
+
+  test('renaming or deleting an item keeps the links right', async () => {
+    const lib = await openSample();
+    lib.canvases.create('Ideas', 'you', { ...doc([{ id: 'e1', fromNode: 'a', toNode: 'b' }, { id: 'e2', fromNode: 'a', toNode: 'e' }]), cabinetLinkNotes: true });
+    const warm = lib.index.idForPath(WARM)!;
+    const renamed = lib.rename(warm, 'Warm light at night');
+    expect(section(lib, VINYL)).toBe(`- [[${renamed.slug}]]\n- [[${slugOf(lib, SOURDOUGH)}]]`);
+    lib.delete(lib.index.idForPath(SOURDOUGH)!);
+    expect(section(lib, VINYL)).toBe(`- [[${renamed.slug}]]`);
+  });
+
+  test('a canvas edited outside Cabinet updates the notes; hand edits to the section are replaced', async () => {
+    const lib = await openSample({ git: false, watch: true });
+    const file = join(lib.root, 'canvases', 'outside.canvas');
+    writeFileSync(file, serializeCanvas({ ...doc([{ id: 'e1', fromNode: 'a', toNode: 'b' }]), cabinetLinkNotes: true }));
+    await waitFor(() => section(lib, VINYL) === `- [[${slugOf(lib, WARM)}]]`);
+    const vinyl = lib.index.idForPath(VINYL)!;
+    lib.update(vinyl, { body: lib.read(vinyl).body.replace(/## Canvas links\n[^\n]*/, '## Canvas links\n- my own line') });
+    writeFileSync(file, serializeCanvas({ ...doc([{ id: 'e1', fromNode: 'a', toNode: 'e' }]), cabinetLinkNotes: true }));
+    await waitFor(() => section(lib, VINYL) === `- [[${slugOf(lib, SOURDOUGH)}]]`);
+  });
+});
+
+function parseBody(text: string): string {
+  return text.replace(/^---[\s\S]*?\n---\n/, '').trim();
+}

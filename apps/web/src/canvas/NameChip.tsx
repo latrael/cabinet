@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { DropdownMenu } from 'radix-ui';
-import { ChevronDown, Copy, Frame, ImageDown, Pencil, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, Frame, ImageDown, Pencil, Trash2 } from 'lucide-react';
 import type { SaveStatus } from './autosave.ts';
 import { ExportDialog } from './ExportDialog.tsx';
 import type { ExportSource } from './export-render.tsx';
@@ -14,10 +14,13 @@ interface Props {
   onDelete: () => void;
   /** The canvas to export (#50), read when Export… is chosen. Without it there is no Export item. */
   exportSource?: () => ExportSource;
+  /** Arrows between library items are written into the notes as `[[links]]` (#48). Without `onLinkNotes` there is no switch. */
+  linkNotes?: boolean;
+  onLinkNotes?: (on: boolean) => void;
 }
 
 /** Canvas name, its menu (rename, duplicate, export, delete) and the save status. Top left. */
-export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelete, exportSource }: Props) {
+export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelete, exportSource, linkNotes = false, onLinkNotes }: Props) {
   const [editing, setEditing] = useState(false);
   const [exporting, setExporting] = useState<ExportSource | null>(null);
   const [value, setValue] = useState(name);
@@ -90,6 +93,25 @@ export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelet
                 <DropdownMenu.Item className="cv-menu-item" onSelect={() => setExporting(exportSource())} data-testid="canvas-export">
                   <ImageDown size={14} aria-hidden /> Export…
                 </DropdownMenu.Item>
+              )}
+              {onLinkNotes && (
+                <>
+                  <DropdownMenu.Separator className="cv-menu-sep" />
+                  <DropdownMenu.CheckboxItem
+                    className="cv-menu-item cv-menu-check"
+                    checked={linkNotes}
+                    onCheckedChange={(on) => onLinkNotes(on === true)}
+                    title="Arrows between your notes add [[links]] to them, so they show in backlinks and the graph. Saved sources are never changed."
+                    data-testid="canvas-link-notes"
+                  >
+                    <span className="cv-menu-check-box" aria-hidden>
+                      <DropdownMenu.ItemIndicator>
+                        <Check size={14} strokeWidth={2} />
+                      </DropdownMenu.ItemIndicator>
+                    </span>
+                    Link notes from arrows
+                  </DropdownMenu.CheckboxItem>
+                </>
               )}
               <DropdownMenu.Separator className="cv-menu-sep" />
               <DropdownMenu.Item className="cv-menu-item cv-menu-danger" onSelect={onDelete}>
