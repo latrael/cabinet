@@ -277,4 +277,22 @@ describe('canvas live updates', () => {
     expect(buf).toMatch(/"origin":"disk","data":\{"change":"updated","slug":"live"\}/);
     await waitFor(() => srv.ctx.lib.canvases.get('live').doc.nodes.length === 0);
   });
+
+  test('link-notes turns mirroring on and off (#48)', async () => {
+    const created = await api('/api/canvases', {
+      method: 'POST',
+      json: { name: 'Mirror', doc: { nodes: [card('a', 'notes/sourdough-log.md'), card('b', 'projects/sourdough.md')], edges: [{ id: 'e1', fromNode: 'a', toNode: 'b', label: 'also' }] } },
+    });
+    expect(created.status).toBe(201);
+    const bad = await api('/api/canvases/mirror/link-notes', { method: 'POST', json: { on: 'yes' } });
+    expect(bad.status).toBe(400);
+    const on = await api('/api/canvases/mirror/link-notes', { method: 'POST', json: { on: true } });
+    expect(on.status).toBe(200);
+    expect(on.data.doc.cabinetLinkNotes).toBe(true);
+    const note = () => readFileSync(join(srv.ctx.lib.root, 'notes/sourdough-log.md'), 'utf8');
+    expect(note()).toContain('## Canvas links\n- [[sourdough]]: also');
+    const off = await api('/api/canvases/mirror/link-notes', { method: 'POST', json: { on: false } });
+    expect(off.data.doc.cabinetLinkNotes).toBeUndefined();
+    expect(note()).not.toContain('Canvas links');
+  });
 });

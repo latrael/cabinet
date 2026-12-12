@@ -14,7 +14,7 @@ If you can, prefer the Cabinet MCP server (`cabinet mcp`), which keeps the index
 | `projects/` | Hobby projects (`type: project`). |
 | `collections/` | Optional description/cover for a collection (`type: collection`). |
 | `memories/` | Short atomic facts and memory proposals written by agents (`type: memory`). |
-| `canvases/` | Canvases as JSON Canvas files (`<slug>.canvas`, https://jsoncanvas.org). A library item is a `file` node whose `file` is the item's `.md` path. Read them with the MCP tools `list_canvases` and `get_canvas`, and change them with `add_to_canvas` (see below) rather than editing the files. If you must edit one by hand, keep ids, node order and unknown properties. `cabinetName` and `cabinetStyle` are Cabinet's. |
+| `canvases/` | Canvases as JSON Canvas files (`<slug>.canvas`, https://jsoncanvas.org). A library item is a `file` node whose `file` is the item's `.md` path. Read them with the MCP tools `list_canvases` and `get_canvas`, and change them with `add_to_canvas` (see below) rather than editing the files. If you must edit one by hand, keep ids, node order and unknown properties. `cabinetName`, `cabinetStyle` and `cabinetLinkNotes` are Cabinet's. When a canvas has `cabinetLinkNotes: true`, Cabinet writes its arrows between notes as `[[links]]` into a `## Canvas links` section of each note and rewrites that section whenever the canvas changes: don't edit it by hand; draw or remove the arrow instead. |
 | `attachments/YYYY/MM/` | Binary files (images, PDFs, audio). |
 | `.cabinet/` | App config. `index.sqlite`, `cache/`, `thumbs/`, `secrets.json` are generated/private — never edit them. |
 
