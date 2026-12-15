@@ -586,3 +586,100 @@ export function rejectProposal(
   emitMemoryEvent(lib, updated, proposal, 'app', author);
   return proposal;
 }
+
+function statusToLifecycle(status: unknown): MemoryLifecycle | null {
+  switch (status) {
+    case 'library':
+      return 'active';
+    case 'archived':
+      return 'rejected';
+    case 'inbox':
+      return 'proposed';
+    default:
+      return null;
+  }
+}
+
+/**
+ * When a human updates a memory item's `status` via normal item editing (e.g. Inbox triage or
+ * ItemPage), keep `frontmatter.memory.lifecycle` in sync so approved memories become recallable
+ * and archived memories become rejected.
+ */
+export function syncMemoryLifecycleForStatus(
+  existing: Item | null | undefined,
+  frontmatter: Record<string, unknown> | undefined,
+  author: Author,
+): { frontmatter: Record<string, unknown> | undefined; transitioned: boolean } {
+  if (!existing || !frontmatter || typeof frontmatter !== 'object' || author.startsWith('agent:')) {
+    return { frontmatter, transitioned: false };
+  }
+  if ('memory' in frontmatter || !('status' in frontmatter)) {
+    return { frontmatter, transitioned: false };
+  }
+  const prev = rawMemoryObj(existing);
+  if (!prev) return { frontmatter, transitioned: false };
+  const target = statusToLifecycle(frontmatter.status);
+  if (!target || prev.lifecycle === target) return { frontmatter, transitioned: false };
+
+  const nextMemory: Record<string, unknown> = { ...prev, lifecycle: target };
+  if (target === 'proposed') {
+    delete nextMemory.decided_by;
+    delete nextMemory.decided_at;
+    delete nextMemory.reject_reason;
+  } else {
+    nextMemory.decided_by = author;
+    nextMemory.decided_at = nowIso();
+    if (target === 'active') delete nextMemory.reject_reason;
+  }
+  return {
+    frontmatter: { ...frontmatter, memory: nextMemory as unknown as MemoryFrontmatter },
+    transitioned: true,
+  };
+}
+
+export function emitMemoryLifecycleEvent(lib: Library, item: Item, author: Author): void {
+  const proposal = itemToProposal(item);
+  if (proposal) emitMemoryEvent(lib, item, proposal, 'app', author);
+}
+
+/**
+ * Repair legacy memory files that were moved to `library` or `archived` while their
+ * `memory.lifecycle` remained `proposed`, making them invisible to `recall` and `get_context`.
+ */
+export function reconcileMemoryLifecycles(
+  lib: Library,
+  author: Author = 'you',
+): { activated: number; rejected: number } {
+  let activated = 0;
+  let rejected = 0;
+  const rows = lib.index.list({ type: 'memory', limit: 100_000 }).items;
+  for (const row of rows) {
+    if (row.status !== 'library' && row.status !== 'archived') continue;
+    let item: Item;
+    try {
+      item = lib.read(row.id);
+    } catch {
+      continue;
+    }
+    const prev = rawMemoryObj(item);
+    if (!prev || prev.lifecycle !== 'proposed') continue;
+    const target: MemoryLifecycle = item.status === 'library' ? 'active' : 'rejected';
+    const nextMemory: Record<string, unknown> = {
+      ...prev,
+      lifecycle: target,
+      decided_by: author,
+      decided_at: item.updated || nowIso(),
+    };
+    const verb = target === 'active' ? 'approve' : 'reject';
+    const updated = lib.update(
+      item.id,
+      { frontmatter: { memory: nextMemory as unknown as MemoryFrontmatter }, baseHash: item.hash },
+      author,
+      `reconcile ${verb} memory “${item.title}”`,
+    );
+    emitMemoryLifecycleEvent(lib, updated, author);
+    if (target === 'active') activated++;
+    else rejected++;
+  }
+  return { activated, rejected };
+}

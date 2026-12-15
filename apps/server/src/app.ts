@@ -13,8 +13,10 @@ import {
   currentInterests,
   exportLibrary,
   ITEM_TYPES,
+  emitMemoryLifecycleEvent,
   proposeMemory,
   revisit,
+  syncMemoryLifecycleForStatus,
   validateExport,
   type Item,
   type LibraryEvent,
@@ -294,8 +296,8 @@ export function createApp(ctx: ServerContext) {
       const b = await c.req.json<any>();
       const author = c.get('author');
       const id = c.req.param('id');
+      const existing = ctx.lib.find(id);
       if (author.startsWith('agent:')) {
-        const existing = ctx.lib.find(id);
         if (existing && existing.type === 'memory') {
           const fm = b.frontmatter;
           if (fm && typeof fm === 'object' && ('memory' in fm || 'status' in fm)) {
@@ -303,11 +305,13 @@ export function createApp(ctx: ServerContext) {
           }
         }
       }
+      const synced = syncMemoryLifecycleForStatus(existing, b.frontmatter, author);
       const item = ctx.lib.update(
         id,
-        { body: b.body, frontmatter: b.frontmatter, baseHash: b.baseHash, renameFile: b.renameFile },
+        { body: b.body, frontmatter: synced.frontmatter, baseHash: b.baseHash, renameFile: b.renameFile },
         author,
       );
+      if (synced.transitioned) emitMemoryLifecycleEvent(ctx.lib, item, author);
       ctx.ai?.onItemChanged(item.id, author);
       return c.json(itemDetail(ctx, item));
     } catch (e) {

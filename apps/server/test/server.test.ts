@@ -878,6 +878,41 @@ describe('memory proposals API', () => {
     expect(memoryEvents[0].data).toMatchObject({ status: 'proposed', project_ids: [], thread_id: 'sse-t1' });
     expect(memoryEvents[1].data).toMatchObject({ status: 'approved', project_ids: [], thread_id: 'sse-t1' });
   });
+
+  test('PUT /api/items/:id on a memory proposal syncs lifecycle on file, undo, and archive', async () => {
+    const tok = (await api('/api/settings/tokens', { method: 'POST', json: { name: 'inbox-triage-agent' } })).data;
+    const created = await mcpRemember(tok.token, { fact: 'Inbox triage should activate lifecycle.', thread_id: 't-inbox' });
+    const id = created.data.id;
+
+    // Filing from Inbox -> Library sets lifecycle: active
+    const d1 = await api(`/api/items/${id}`);
+    const filed = await api(`/api/items/${id}`, {
+      method: 'PUT',
+      json: { frontmatter: { status: 'library' }, baseHash: d1.data.item.hash },
+    });
+    expect(filed.status).toBe(200);
+    expect(filed.data.item.status).toBe('library');
+    expect(filed.data.item.frontmatter.memory.lifecycle).toBe('active');
+    expect((await api(`/api/memory/proposals/${id}`)).data.proposal.status).toBe('approved');
+
+    // Undo back to Inbox restores lifecycle: proposed
+    const undone = await api(`/api/items/${id}`, {
+      method: 'PUT',
+      json: { frontmatter: { status: 'inbox' }, baseHash: filed.data.item.hash },
+    });
+    expect(undone.status).toBe(200);
+    expect(undone.data.item.frontmatter.memory.lifecycle).toBe('proposed');
+    expect((await api(`/api/memory/proposals/${id}`)).data.proposal.status).toBe('proposed');
+
+    // Archiving sets lifecycle: rejected
+    const archived = await api(`/api/items/${id}`, {
+      method: 'PUT',
+      json: { frontmatter: { status: 'archived' }, baseHash: undone.data.item.hash },
+    });
+    expect(archived.status).toBe(200);
+    expect(archived.data.item.frontmatter.memory.lifecycle).toBe('rejected');
+    expect((await api(`/api/memory/proposals/${id}`)).data.proposal.status).toBe('rejected');
+  });
 });
 
 describe('export / restore over HTTP', () => {

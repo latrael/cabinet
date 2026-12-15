@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serve, type ServerType } from '@hono/node-server';
-import { Library } from '@cabinet/core';
+import { Library, reconcileMemoryLifecycles } from '@cabinet/core';
 import { createApp } from './app.ts';
 import { Auth } from './auth.ts';
 import { CapturePipeline } from './capture/pipeline.ts';
@@ -42,8 +42,14 @@ export function defaultWebDist(): string | null {
 }
 
 export async function buildContext(opts: StartOptions): Promise<ServerContext> {
-  const openLib = () =>
-    Library.open(opts.library, { watch: opts.watch ?? true, git: opts.git, debounceMs: opts.gitDebounceMs });
+  const openLib = async () => {
+    const opened = await Library.open(opts.library, { watch: opts.watch ?? true, git: opts.git, debounceMs: opts.gitDebounceMs });
+    const repaired = reconcileMemoryLifecycles(opened);
+    if (!opts.quiet && (repaired.activated > 0 || repaired.rejected > 0)) {
+      console.log(`[cabinet] reconciled memory lifecycles: ${repaired.activated} activated, ${repaired.rejected} rejected`);
+    }
+    return opened;
+  };
   const lib = await openLib();
   const jobs = new JobRunner(lib);
   const thumbs = new Thumbs(lib.root);

@@ -14,9 +14,11 @@ import {
   listProposals,
   proposalCounts,
   proposeMemory,
+  reconcileMemoryLifecycles,
   rejectProposal,
   serializeMarkdown,
   suggestProjects,
+  syncMemoryLifecycleForStatus,
   type LibraryEvent,
   type ProjectSuggestion,
 } from '../src/index.ts';
@@ -411,5 +413,57 @@ describe('memory proposals (core)', () => {
     const cappedTop = suggestProjects(lib, 'synth lab', 3);
     expect(cappedTop).toHaveLength(3);
     expect(new Set(cappedTop.map((s) => s.id)).size).toBe(3);
+  });
+
+  test('syncMemoryLifecycleForStatus keeps memory lifecycle in sync with status changes', async () => {
+    const lib = await openSample();
+    const p = proposeMemory(lib, { fact: 'Warm light at 2700K.', agent: 'claude' }, 'agent:claude');
+    const proposed = lib.read(p.id);
+
+    // Agents are ignored
+    expect(syncMemoryLifecycleForStatus(proposed, { status: 'library' }, 'agent:claude').transitioned).toBe(false);
+
+    // Filing in library activates memory
+    const toLib = syncMemoryLifecycleForStatus(proposed, { status: 'library' }, 'you');
+    expect(toLib.transitioned).toBe(true);
+    expect((toLib.frontmatter?.memory as any).lifecycle).toBe('active');
+    expect((toLib.frontmatter?.memory as any).decided_by).toBe('you');
+
+    const activated = lib.update(p.id, { frontmatter: toLib.frontmatter }, 'you');
+    expect(isActiveMemory(activated)).toBe(true);
+
+    // Undo back to inbox restores proposed lifecycle
+    const backToInbox = syncMemoryLifecycleForStatus(activated, { status: 'inbox' }, 'you');
+    expect(backToInbox.transitioned).toBe(true);
+    expect((backToInbox.frontmatter?.memory as any).lifecycle).toBe('proposed');
+    expect((backToInbox.frontmatter?.memory as any).decided_by).toBeUndefined();
+
+    // Archiving rejects memory
+    const toArch = syncMemoryLifecycleForStatus(proposed, { status: 'archived' }, 'you');
+    expect(toArch.transitioned).toBe(true);
+    expect((toArch.frontmatter?.memory as any).lifecycle).toBe('rejected');
+  });
+
+  test('reconcileMemoryLifecycles repairs stuck library/archived memories and leaves inbox proposals intact', async () => {
+    const lib = await openSample();
+    const pLib = proposeMemory(lib, { fact: 'Stuck in library.', agent: 'claude' }, 'agent:claude');
+    const pArch = proposeMemory(lib, { fact: 'Stuck in archived.', agent: 'claude' }, 'agent:claude');
+    const pInbox = proposeMemory(lib, { fact: 'Still in inbox.', agent: 'claude' }, 'agent:claude');
+
+    // Simulate the pre-fix bug: status updated without touching memory.lifecycle
+    lib.update(pLib.id, { frontmatter: { status: 'library' } }, 'you');
+    lib.update(pArch.id, { frontmatter: { status: 'archived' } }, 'you');
+    expect(isActiveMemory(lib.read(pLib.id))).toBe(false);
+
+    const res = reconcileMemoryLifecycles(lib);
+    expect(res).toEqual({ activated: 1, rejected: 1 });
+    expect(isActiveMemory(lib.read(pLib.id))).toBe(true);
+    expect(lib.read(pLib.id).frontmatter.memory?.lifecycle).toBe('active');
+    expect(lib.read(pArch.id).frontmatter.memory?.lifecycle).toBe('rejected');
+    expect(lib.read(pInbox.id).frontmatter.memory?.lifecycle).toBe('proposed');
+    expect(isActiveMemory(lib.read(pInbox.id))).toBe(false);
+
+    // Idempotent on second run
+    expect(reconcileMemoryLifecycles(lib)).toEqual({ activated: 0, rejected: 0 });
   });
 });
