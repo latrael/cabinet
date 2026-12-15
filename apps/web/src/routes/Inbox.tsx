@@ -12,7 +12,16 @@ export function InboxPage() {
     const d = await api<any>(`/api/items/${item.id}`);
     await api(`/api/items/${item.id}`, { method: 'PUT', json: { frontmatter: { status }, baseHash: d.item.hash } });
     qc.invalidateQueries();
-    toast(status === 'library' ? `Filed “${item.title}” in the library` : `Archived “${item.title}”`, {
+    const isMemory = item.type === 'memory';
+    toast(
+      status === 'library'
+        ? isMemory
+          ? `Approved memory “${item.title}”`
+          : `Filed “${item.title}” in the library`
+        : isMemory
+          ? `Rejected memory “${item.title}”`
+          : `Archived “${item.title}”`,
+      {
       action: { label: 'Undo', run: async () => {
         const d2 = await api<any>(`/api/items/${item.id}`);
         await api(`/api/items/${item.id}`, { method: 'PUT', json: { frontmatter: { status: 'inbox' }, baseHash: d2.item.hash } });
@@ -44,10 +53,10 @@ export function InboxPage() {
             footer={
               <div className="-mx-2 flex gap-1">
                 <button className="btn btn-sm btn-quiet" onClick={() => void setStatus(i, 'library')}>
-                  <Check size={13} /> File in library
+                  <Check size={13} /> {i.type === 'memory' ? 'Approve' : 'File in library'}
                 </button>
-                <button className="btn btn-sm btn-quiet ml-auto" onClick={() => void setStatus(i, 'archived')} aria-label={`Archive ${i.title}`}>
-                  <Archive size={13} /> Archive
+                <button className="btn btn-sm btn-quiet ml-auto" onClick={() => void setStatus(i, 'archived')} aria-label={`${i.type === 'memory' ? 'Reject' : 'Archive'} ${i.title}`}>
+                  <Archive size={13} /> {i.type === 'memory' ? 'Reject' : 'Archive'}
                 </button>
               </div>
             }
