@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import type { Bot } from 'grammy';
+import { HttpError, type Bot } from 'grammy';
 import type { Message, Update } from 'grammy/types';
 import { WhisperTranscriber } from '@cabinet/ai';
 import { loadSecrets } from '@cabinet/core';
 import { buildContext } from '../src/server.ts';
 import { createApp } from '../src/app.ts';
 import type { ServerContext } from '../src/context.ts';
-import { createTelegramBot, telegramPlugin } from '../src/telegram.ts';
+import { createTelegramBot, describeTelegramError, telegramPlugin } from '../src/telegram.ts';
 import { SAMPLE, tempSample, waitFor } from '../../../packages/core/test/helpers.ts';
 import { startFixtureServer } from '../../../e2e/fixtures/server.ts';
 
@@ -223,6 +223,52 @@ describe('Telegram capture and commands', () => {
     await oversized.send({ voice: { file_id: 'voice', file_unique_id: 'v', duration: 3 } });
     expect(oversized.sent.at(-1)).toContain('20 MB');
     expect(ctx.lib.index.counts().total).toBe(before);
+  });
+
+  test('saves a voice note after a dropped connection to Telegram, and logs why a request failed without the token', async () => {
+    const { ctx } = await setup();
+    const logged: string[] = [];
+    ctx.lib.on('error-log', (e: Error) => logged.push(e.message));
+    const ogg = readFileSync(new URL('../../../e2e/fixtures/voice-note.ogg', import.meta.url));
+    // The first getFile and the first two downloads fail the way a stale keep-alive socket does.
+    let downloads = 0;
+    const download = vi.fn<typeof fetch>(async () => {
+      if (++downloads === 1) throw new TypeError('fetch failed', { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) });
+      if (downloads === 2) return new Response('busy', { status: 502 });
+      return new Response(ogg);
+    });
+    const bot = createTelegramBot(ctx, TOKEN, download, 1);
+    const m = mockApi(bot);
+    let getFiles = 0;
+    bot.api.config.use(async (prev, method, payload, signal) => {
+      if (method === 'getFile' && ++getFiles === 1) throw new HttpError("Network request for 'getFile' failed!", new Error('read ECONNRESET'));
+      return prev(method, payload, signal);
+    });
+    await m.send({ voice: { file_id: 'voice.ogg', file_unique_id: 'v', duration: 3 } });
+    expect(m.sent.at(-1)).toMatch(/^Saved: Voice note/);
+    expect(getFiles).toBe(2);
+    expect(download).toHaveBeenCalledTimes(3);
+    expect(logged).toEqual([]);
+
+    // When every attempt fails, the reply stays plain and the log says what happened.
+    const failing = mockApi(createTelegramBot(ctx, TOKEN, async () => {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error(`connect ETIMEDOUT https://api.telegram.org/file/bot${TOKEN}/voice`), { code: 'ETIMEDOUT' }) });
+    }, 1));
+    const before = ctx.lib.index.counts().total;
+    await failing.send({ message_id: 1000, voice: { file_id: 'voice.ogg', file_unique_id: 'v2', duration: 3 } });
+    expect(failing.sent.at(-1)).toBe('That request failed. Please try again.');
+    expect(ctx.lib.index.counts().total).toBe(before);
+    expect(logged.at(-1)).toContain('Telegram request failed: TypeError: fetch failed <- Error: connect ETIMEDOUT');
+    expect(logged.at(-1)).toContain('(ETIMEDOUT)');
+    expect(logged.join('\n')).not.toContain(TOKEN);
+  });
+
+  test('describes errors without the bot token', () => {
+    const e = new HttpError("Network request for 'getFile' failed!", new Error(`GET https://api.telegram.org/bot${TOKEN}/getFile and /bot987:other-token_x/`));
+    const text = describeTelegramError(e, TOKEN);
+    expect(text).toContain("HttpError: Network request for 'getFile' failed! <- Error: GET https://api.telegram.org/bot<token>/getFile");
+    expect(text).not.toContain(TOKEN);
+    expect(text).not.toContain('other-token');
   });
 
   test('rechecks revocation while a file download is in flight', async () => {

@@ -210,6 +210,22 @@ describe('git auto-commit', () => {
     // generated files are ignored
     expect(status.files.some((f) => f.path.includes('index.sqlite'))).toBe(false);
   });
+
+  test('a capture renamed before its first commit is still committed, with no git error', async () => {
+    const lib = await openSample({ git: true, debounceMs: 60_000 });
+    const errors: unknown[] = [];
+    lib.on('error-log', (e) => errors.push(e));
+    // A voice note arrives from Telegram, and transcription renames it before the batch is committed.
+    const item = lib.create({ type: 'audio', title: 'Voice note 2026-12-18 20:07' }, 'telegram');
+    const renamed = lib.rename(item.id, 'Lamps at shoulder height', 'cabinet');
+    lib.create({ type: 'note', title: 'Written meanwhile' }, 'you');
+    await lib.git!.flush();
+    expect(errors).toEqual([]);
+    const tracked = (await simpleGit(lib.root).raw(['ls-files'])).split('\n');
+    expect(tracked).toContain(lib.index.pathForId(renamed.id));
+    expect(tracked).toContain('notes/written-meanwhile.md');
+    expect(tracked.some((f) => f.includes('voice-note-2026-12-18'))).toBe(false);
+  });
 });
 
 describe('export / restore', () => {
