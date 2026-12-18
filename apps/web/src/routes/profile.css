@@ -1,0 +1,178 @@
+/* Profile: the "how I work" page, its byte meter and the agents' suggested edits. */
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 36px;
+  align-items: start;
+}
+
+.profile-doc {
+  padding: 28px 32px;
+  border: 1px solid var(--color-rule);
+  border-radius: 14px;
+  background: var(--color-card);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--color-ink);
+  font-variation-settings: 'opsz' 14;
+  overflow-wrap: anywhere;
+}
+.profile-doc h1,
+.profile-doc h2,
+.profile-doc h3 {
+  margin: 22px 0 6px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+.profile-doc > :first-child {
+  margin-top: 0;
+}
+.profile-doc p {
+  margin: 0 0 8px;
+}
+.profile-doc ul {
+  margin: 0 0 8px;
+  padding-left: 1.2em;
+  list-style: disc;
+}
+.profile-doc ol {
+  margin: 0 0 8px;
+  padding-left: 1.3em;
+  list-style: decimal;
+}
+.profile-doc a {
+  color: var(--color-lamp);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.profile-doc code {
+  font-size: 0.86em;
+  background: var(--color-paper-deep);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+.profile-empty .btn {
+  margin-top: 8px;
+}
+.profile-editor {
+  padding: 14px 20px;
+}
+
+.profile-conflict {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-alert) 35%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--color-alert-wash);
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.profile-conflict p {
+  margin: 0 0 8px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-meter {
+  margin-bottom: 22px;
+  font-size: 13px;
+  color: var(--color-faded);
+}
+.profile-bar {
+  height: 6px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-rule);
+}
+.profile-bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-lamp);
+}
+.profile-meter[data-truncated] .profile-bar i {
+  background: var(--color-alert);
+}
+.profile-warn {
+  margin: 6px 0 0;
+  color: var(--color-alert);
+}
+.profile-words {
+  margin: 6px 0 0;
+}
+
+.profile-h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.profile-sugg {
+  margin-bottom: 10px;
+  padding: 14px;
+  border-radius: 12px;
+}
+.profile-from {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--color-faded);
+}
+.profile-change {
+  margin-bottom: 8px;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.profile-section {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 650;
+}
+.profile-change ins {
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--color-canvas-4) 16%, transparent);
+  text-decoration: none;
+}
+.profile-reason {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-ink-soft);
+}
+.profile-quote {
+  margin: 0 0 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--color-rule-strong);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-style: italic;
+  color: var(--color-ink-soft);
+}
+.profile-accept {
+  background: var(--color-lamp-wash);
+  border-color: transparent;
+  color: var(--color-lamp);
+  font-weight: 650;
+}
+
+@media (max-width: 1000px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .profile-doc {
+    padding: 20px 18px;
+  }
+}

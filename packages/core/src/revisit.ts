@@ -48,7 +48,7 @@ export function revisit(index: LibraryIndex, state: StateStore, opts: { now?: Da
   const minAge = opts.minAgeDays ?? 14;
   const cutoff = new Date(now.getTime() - minAge * 86400_000).toISOString();
   const candidates = index
-    .list({ excludeTypes: ['project', 'collection', 'memory'], status: ['library', 'inbox'], limit: 2000, sort: 'created', order: 'asc' })
+    .list({ excludeTypes: ['project', 'collection'], status: ['library', 'inbox'], limit: 2000, sort: 'created', order: 'asc' })
     .items.filter((i) => i.created && i.created < cutoff);
   if (!candidates.length) return [];
   const interests = currentInterests(index, now);

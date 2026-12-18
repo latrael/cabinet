@@ -1,0 +1,12 @@
+# User unit: ~/.config/systemd/user/cabinet-backup.timer
+[Unit]
+Description=Nightly Cabinet backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15m
+# Run a missed backup at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

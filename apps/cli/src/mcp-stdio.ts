@@ -33,7 +33,7 @@ export async function runStdio(opts: { library: string; agent: string; ai?: bool
     related: ai ? (t, o) => ai.related(t, o) : undefined,
     onChanged: (id) => ai?.queueEmbed(id),
     capture: async (input) => {
-      const fields = { why: input.why, tags: input.tags, projectId: input.projectId, section: input.section, context: input.context, title: input.title, via: input.via };
+      const fields = { why: input.why, tags: input.tags, title: input.title, via: input.via };
       return input.url ? capture.captureUrl({ url: input.url, ...fields }, author) : capture.captureText({ text: input.text ?? '', kind: input.kind, author: input.author, ...fields }, author);
     },
   });

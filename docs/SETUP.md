@@ -65,7 +65,7 @@ Tailscale does not replace Cabinet's passphrase. Agents use separate bearer toke
 
 ### Device tokens (native clients)
 
-Your own apps, such as a Mac quick-capture window or a share extension, use a **device token** instead of a browser session. Create one in **Settings → Devices** with a name for the device. The token (`cabd_…`) is shown once, so paste it into the app straight away. The list shows when each token was last used, and **Revoke** stops it working immediately.
+Your own apps, such as a Mac quick-capture window or a share extension, use a **device token** instead of a browser session. Create one in **Settings → Capture → Devices** with a name for the device. The token (`cabd_…`) is shown once, so paste it into the app straight away. The list shows when each token was last used, and **Revoke** stops it working immediately.
 
 Send it as a bearer token:
 
@@ -154,6 +154,58 @@ node scripts/smoke-docker.mjs
 
 This uses disposable host folders and containers to verify empty startup, synthetic-library capture/search, authentication, PDF/image processing, restart persistence, export/restore, MCP HTTP, and real OGG transcription when the local speech model is available. It does not use your main library or hosted AI. See [Limitations](LIMITATIONS.md) for the latest result.
 
+## Home server (Ubuntu + Tailscale)
+
+The recommended way to run Cabinet: always on, on a small Linux box, reachable only over your tailnet. This is the setup on `nabilinc` (Ubuntu 26.04, Docker Compose, NVIDIA GPU for Ollama).
+
+**1. Service.** Use the Docker setup above from a checkout such as `~/homelab/cabinet`, with `CABINET_DATA_DIR=$HOME/data` in `.env` (the library is then `~/data/Cabinet`). Compose has `restart: unless-stopped`, so Cabinet comes back after a crash or a reboot as long as the Docker daemon starts at boot:
+
+```sh
+sudo systemctl enable --now docker
+docker compose up -d --build
+docker compose ps        # STATUS should say (healthy)
+```
+
+**2. Tools.** The image bundles ffmpeg, whisper.cpp and yt-dlp (for YouTube transcripts). Put the speech model on the host, where the container reads it read-only:
+
+```sh
+mkdir -p ~/.cache/cabinet/whisper
+curl -L -o ~/.cache/cabinet/whisper/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+```
+
+Settings → AI shows whether transcription is ready.
+
+**3. AI.** Enrichment (title, summary, tags, connections) needs a chat model; related-item links need embeddings. With a GPU, Ollama for both is fine: `ollama pull qwen3:4b nomic-embed-text`, then in Settings → AI set the provider to Ollama and the address to `http://host.docker.internal:11434`. Ollama must listen beyond loopback for the container to reach it (`OLLAMA_HOST=0.0.0.0` in its systemd override). Without a GPU, use Anthropic with the cheapest Haiku model for enrichment and keep Ollama's `nomic-embed-text` for embeddings.
+
+**4. Tailscale.** Keep the Compose port on `127.0.0.1` and publish it to the tailnet only, with HTTPS on the MagicDNS name (iOS Shortcuts prefer HTTPS):
+
+```sh
+sudo tailscale serve --bg --https=443 http://127.0.0.1:4747
+tailscale serve status    # https://<box>.<tailnet>.ts.net (tailnet only)
+```
+
+Requests through `tailscale serve` arrive from loopback with a non-localhost Host header, so Cabinet asks for the passphrase (set it with `docker compose run --rm cabinet passphrase`). Phones and nabilcode use device or agent tokens instead.
+
+**5. Backups.** `scripts/backup-cabinet.sh` writes a `git bundle` of the whole library plus a copy of the private state (secrets, `state.sqlite`) every night, keeps 14 days and can rsync them to another disk or your laptop. Install it as a user timer that runs without a login session:
+
+```sh
+mkdir -p ~/.config/systemd/user
+cp deploy/systemd/cabinet-backup.{service,timer} ~/.config/systemd/user/
+# edit the Environment= lines in cabinet-backup.service if your paths differ
+loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user enable --now cabinet-backup.timer
+systemctl --user start cabinet-backup.service && journalctl --user -u cabinet-backup -n 5
+```
+
+Restore a bundle with `git clone ~/backups/cabinet/cabinet-YYYY-MM-DD.bundle ~/data/Cabinet` (stop Cabinet first, then copy `private/secrets-*.json` back to `.cabinet/secrets.json`).
+
+**6. Health.** `GET /api/health` answers without auth; nabilcode's Cabinet status dot uses it. `docker compose logs -f cabinet` for everything else.
+
+**7. Starting fresh.** To reset to an empty library and keep the old one: `docker compose stop`, `mv ~/data/Cabinet ~/Cabinet-archive-2026-12`, `docker compose run --rm cabinet init`, set the passphrase again, `docker compose up -d`. Create new device and agent tokens afterwards; the old ones lived in the archived library.
+
+**Reboot check.** `sudo reboot`, then from another device on the tailnet: `curl -s https://<box>.<tailnet>.ts.net/api/health` returns `{"ok":true,…}` and `systemctl --user list-timers | grep cabinet` shows the next backup.
+
 ## macOS background service
 
 Build the web app first. Render the supplied plist using your current Node executable and absolute repository/library paths:
@@ -194,7 +246,7 @@ After a Node version manager upgrade, the absolute Node path may change. Unload,
 | `CABINET_APP_CONFIG` | App defaults file instead of `~/.config/cabinet/app.json` |
 | `CABINET_PORT` | Server port (overridden by `--port`; Compose uses it for the host published port) |
 | `CABINET_WHISPER_MODEL` | Speech model file |
-| `CABINET_WHISPER_BIN`, `CABINET_FFMPEG_BIN` | Absolute executable paths |
+| `CABINET_WHISPER_BIN`, `CABINET_FFMPEG_BIN`, `CABINET_YTDLP` | Absolute executable paths |
 | `CABINET_AGENT` | Default MCP stdio agent name (overridden by `--agent`) |
 | `CABINET_BLOCK_NETWORK=1` | Test mode: server fetches outside loopback fail; do not set for normal capture/Telegram |
 

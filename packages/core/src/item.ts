@@ -38,7 +38,6 @@ const FOLDER_TYPES: Record<string, ItemType> = {
   sources: 'link',
   projects: 'project',
   collections: 'collection',
-  memories: 'memory',
 };
 
 export function inferType(relPath: string): ItemType {
@@ -137,6 +136,8 @@ export function summarize(item: Item): ItemSummary {
     excerpt: excerpt(item.type === 'project' ? asString(fm.intent) ?? getPreamble(item.body) : notes || content, 240) || undefined,
     pageCount: item.type === 'pdf' && typeof fm.page_count === 'number' && Number.isSafeInteger(fm.page_count) && fm.page_count > 0 ? fm.page_count : undefined,
     durationSeconds: item.type === 'video' && typeof fm.duration_seconds === 'number' && Number.isFinite(fm.duration_seconds) && fm.duration_seconds > 0 ? fm.duration_seconds : undefined,
+    capturedVia: typeof fm.captured_via === 'string' && fm.captured_via ? fm.captured_via : undefined,
+    category: typeof fm.category === 'string' && fm.category ? fm.category : undefined,
     extraction: asString(fm.extraction) as ItemSummary['extraction'],
     projectStatus: ps && (PROJECT_STATUSES as readonly string[]).includes(ps) ? (ps as ProjectStatus) : item.type === 'project' ? 'active' : undefined,
   };

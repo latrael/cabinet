@@ -512,38 +512,6 @@ The armchair is 95 cm tall, so the lamp should be at least 120 cm.
 `,
   );
 
-  // ---------------------------------------------------------------- memories
-  add(
-    'memories',
-    'prefers-warm-light',
-    '2026-09-10T12:00:00Z',
-    {
-      type: 'memory',
-      title: 'Prefers warm light around 2700 K',
-      status: 'library',
-      agent: 'claude',
-      tags: ['lighting', 'preferences'],
-      captured_via: 'mcp:claude',
-    },
-    `The owner prefers warm, low light (≤ 2700 K) in evening spaces. Relevant to [[reading-corner]].
-`,
-  );
-  add(
-    'memories',
-    'reading-corner-dimensions',
-    '2026-11-12T09:30:00Z',
-    {
-      type: 'memory',
-      title: 'Armchair in the reading corner is 95 cm tall',
-      status: 'library',
-      agent: 'claude',
-      tags: ['reading-corner'],
-      captured_via: 'mcp:claude',
-    },
-    `The armchair in the [[reading-corner]] is 95 cm tall; a floor lamp should be ≥ 120 cm.
-`,
-  );
-
   return specs;
 }
 
@@ -608,7 +576,7 @@ export function generateSampleLibrary(dir: string, opts: { clean?: boolean } = {
     writeFileSync(p, data);
     n++;
   };
-  for (const f of ['notes', 'sources', 'projects', 'collections', 'memories', 'canvases', 'attachments']) mkdirSync(join(dir, f), { recursive: true });
+  for (const f of ['notes', 'sources', 'projects', 'collections', 'canvases', 'attachments']) mkdirSync(join(dir, f), { recursive: true });
   const cfg = defaultConfig('Sample Cabinet');
   write('.cabinet/config.json', JSON.stringify(cfg, null, 2) + '\n');
   write('AGENTS.md', agentsMd());

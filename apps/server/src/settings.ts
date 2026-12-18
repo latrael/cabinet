@@ -18,14 +18,26 @@ export function settingsRoutes(ctx: ServerContext) {
         anthropicKey: !!s.anthropicKey,
         openaiKey: !!s.openaiKey,
         telegramToken: !!s.telegramToken,
+        imapPassword: !!s.imapPassword,
       },
       tokens: ctx.auth.listTokens(),
       devices: ctx.auth.listDevices(),
       telegram: ctx.extras.telegram?.status?.() ?? { running: false },
+      email: ctx.extras.email?.status?.() ?? emailFallback(),
       transcription: ctx.transcriber ? await ctx.transcriber.available() : { ok: false, reason: 'not configured' },
       jobs: { pending: ctx.jobs.pending, failures: ctx.jobs.failures.slice(0, 10) },
       version: ctx.version,
       mcp: { httpUrl: '/mcp', stdio: 'cabinet mcp' },
+    };
+  };
+
+  // Shown when the email plugin is not loaded (tests, `cabinet serve` without integrations).
+  const emailFallback = () => {
+    const e = ctx.lib.config.email;
+    return {
+      enabled: !!e?.enabled, running: false, address: e?.address?.trim() || e?.user || '', user: e?.user ?? '', host: e?.host ?? '',
+      port: e?.port ?? 993, secure: e?.secure ?? true, mailbox: e?.mailbox || 'INBOX', intervalMinutes: e?.intervalMinutes ?? 5,
+      lastPoll: null, lastError: null, imported: Number(ctx.lib.state.get('email:imported') ?? 0) || 0,
     };
   };
 
@@ -49,11 +61,12 @@ export function settingsRoutes(ctx: ServerContext) {
   });
 
   r.put('/secrets', async (c) => {
-    const b = await c.req.json<{ anthropicKey?: string | null; openaiKey?: string | null; telegramToken?: string | null }>();
-    for (const k of ['anthropicKey', 'openaiKey', 'telegramToken'] as const) {
+    const b = await c.req.json<{ anthropicKey?: string | null; openaiKey?: string | null; telegramToken?: string | null; imapPassword?: string | null }>();
+    for (const k of ['anthropicKey', 'openaiKey', 'telegramToken', 'imapPassword'] as const) {
       if (b[k] === undefined) continue;
       if (b[k] === null || b[k] === '') delete ctx.auth.secrets[k];
-      else ctx.auth.secrets[k] = String(b[k]).trim();
+      // Gmail shows app passwords in groups of four ("abcd efgh ijkl mnop"); IMAP wants them without spaces.
+      else ctx.auth.secrets[k] = k === 'imapPassword' && /^\s*[a-z]{4}(?: [a-z]{4}){3}\s*$/i.test(String(b[k])) ? String(b[k]).replace(/\s+/g, '') : String(b[k]).trim();
     }
     ctx.auth.save();
     await ctx.extras.onConfigChanged?.();
@@ -108,6 +121,12 @@ export function settingsRoutes(ctx: ServerContext) {
     cfg.telegram.allowedChats = cfg.telegram.allowedChats.filter((x) => x !== id);
     ctx.lib.saveConfig(cfg);
     return c.json(await view());
+  });
+
+  r.post('/email/poll', async (c) => {
+    const email = ctx.extras.email as { poll?: () => Promise<{ ok: boolean; imported: number; error?: string }> } | undefined;
+    if (!email?.poll) return c.json({ ok: false, imported: 0, error: 'Email capture is not available in this Cabinet.' });
+    return c.json(await email.poll());
   });
 
   r.put('/library-path', async (c) => {

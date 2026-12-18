@@ -7,16 +7,12 @@ import { streamSSE } from 'hono/streaming';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import {
-  AlreadyDecidedError,
   ConflictError,
   NotFoundError,
   currentInterests,
   exportLibrary,
   ITEM_TYPES,
-  emitMemoryLifecycleEvent,
-  proposeMemory,
   revisit,
-  syncMemoryLifecycleForStatus,
   validateExport,
   type Item,
   type LibraryEvent,
@@ -25,7 +21,8 @@ import { SESSION_COOKIE, deviceAllowed } from './auth.ts';
 import { previewUrl } from './capture/web.ts';
 import type { ServerContext, Vars } from './context.ts';
 import { canvasRoutes } from './canvases.ts';
-import { memoryRoutes } from './memory.ts';
+import { profileRoutes } from './profile.ts';
+import { itemStatusRoutes, todayRoutes } from './today.ts';
 import { settingsRoutes } from './settings.ts';
 
 const MIME: Record<string, string> = {
@@ -58,7 +55,6 @@ function remoteAddress(c: Context): string | undefined {
 }
 
 function errorResponse(c: Context, e: unknown) {
-  if (e instanceof AlreadyDecidedError) return c.json({ error: 'already_decided', message: e.message, current: e.current }, 409);
   if (e instanceof ConflictError) return c.json({ error: 'conflict', message: e.message, current: e.current }, 409);
   if (e instanceof NotFoundError) return c.json({ error: 'not_found', message: e.message }, 404);
   const msg = e instanceof Error ? e.message : String(e);
@@ -201,34 +197,18 @@ export function createApp(ctx: ServerContext) {
     return c.json({ center: edges[0]?.source ?? nodes[0]?.id ?? '', nodes, edges, total });
   });
 
-  app.get('/api/items', (c) => {
-    const q = c.req.query();
-    const r = listItems(q);
-    // `?materialCount=1` adds how many items each project gathers (for the sidebar).
-    // `?preview=1` adds a small preview (first material items, counts, next step) so
-    // list views don't fetch every project.
-    const wantCount = q.materialCount === '1';
-    const previews =
-      q.preview === '1' ? ctx.lib.index.projectPreviews(r.items.filter((i) => i.type === 'project').map((i) => i.id)) : null;
-    if (!wantCount && !previews) return c.json(r);
-    return c.json({
-      ...r,
-      items: r.items.map((i) => {
-        if (i.type !== 'project') return i;
-        const out: Record<string, unknown> = { ...i };
-        if (wantCount) out.materialCount = ctx.lib.index.outgoing(i.id).filter((o) => o.kind === 'material').length;
-        if (previews?.has(i.id)) out.preview = previews.get(i.id);
-        return out;
-      }),
-    });
-  });
+  app.get('/api/items', (c) => c.json(listItems(c.req.query())));
 
   app.get('/api/items/:id', (c) => {
     try {
       const ref = c.req.param('id');
-      const item = ctx.lib.find(ref);
+      let item = ctx.lib.find(ref);
       if (!item) return c.json({ error: 'not_found' }, 404);
-      if (c.req.query('open') === '1') ctx.lib.state.recordOpen(item.id);
+      if (c.req.query('open') === '1') {
+        ctx.lib.state.recordOpen(item.id);
+        // Opening an item from Today keeps it: it leaves the inbox for the library.
+        if (item.status === 'inbox') item = ctx.lib.update(item.id, { frontmatter: { status: 'library' } }, c.get('author'), `keep “${item.title}”`);
+      }
       return c.json(itemDetail(ctx, item));
     } catch (e) {
       return errorResponse(c, e);
@@ -248,28 +228,8 @@ export function createApp(ctx: ServerContext) {
       const b = await c.req.json<any>();
       if (!ITEM_TYPES.includes(b.type)) throw new Error('Unknown type');
       const author = c.get('author');
-      if (b.type === 'memory' && author.startsWith('agent:')) {
-        const agent = author.slice('agent:'.length);
-        const fact = String(b.body ?? '').trim() || String(b.title ?? '').trim();
-        const threadId = b.thread_id ?? b.threadId;
-        const proposal = proposeMemory(
-          ctx.lib,
-          {
-            fact,
-            title: b.title,
-            tags: b.tags,
-            project: typeof b.project === 'string' ? b.project : undefined,
-            threadId: typeof threadId === 'string' ? threadId : undefined,
-            sources: Array.isArray(b.sources) ? b.sources : undefined,
-            capturedVia: b.captured_via ?? 'web',
-            agent,
-          },
-          author,
-        );
-        const item = ctx.lib.read(proposal.id);
-        ctx.ai?.onItemChanged(item.id, author);
-        return c.json(itemDetail(ctx, item), 201);
-      }
+      if (b.type === 'memory') throw new Error('Memories were removed from Cabinet. Agents can suggest profile edits instead.');
+      if (b.type === 'project' || b.type === 'collection') throw new Error('Projects and collections were removed from Cabinet. Use tags.');
       const item = ctx.lib.create(
         {
           type: b.type,
@@ -296,22 +256,7 @@ export function createApp(ctx: ServerContext) {
       const b = await c.req.json<any>();
       const author = c.get('author');
       const id = c.req.param('id');
-      const existing = ctx.lib.find(id);
-      if (author.startsWith('agent:')) {
-        if (existing && existing.type === 'memory') {
-          const fm = b.frontmatter;
-          if (fm && typeof fm === 'object' && ('memory' in fm || 'status' in fm)) {
-            return c.json({ error: 'forbidden', message: 'Agents cannot modify memory proposal status or metadata' }, 403);
-          }
-        }
-      }
-      const synced = syncMemoryLifecycleForStatus(existing, b.frontmatter, author);
-      const item = ctx.lib.update(
-        id,
-        { body: b.body, frontmatter: synced.frontmatter, baseHash: b.baseHash, renameFile: b.renameFile },
-        author,
-      );
-      if (synced.transitioned) emitMemoryLifecycleEvent(ctx.lib, item, author);
+      const item = ctx.lib.update(id, { body: b.body, frontmatter: b.frontmatter, baseHash: b.baseHash, renameFile: b.renameFile }, author);
       ctx.ai?.onItemChanged(item.id, author);
       return c.json(itemDetail(ctx, item));
     } catch (e) {
@@ -341,16 +286,6 @@ export function createApp(ctx: ServerContext) {
     try {
       const { targetId, note } = await c.req.json<{ targetId: string; note?: string }>();
       return c.json(itemDetail(ctx, ctx.lib.linkItems(c.req.param('id'), targetId, c.get('author'), note)));
-    } catch (e) {
-      return errorResponse(c, e);
-    }
-  });
-
-  app.post('/api/items/:id/project', async (c) => {
-    try {
-      const { projectId, section, context } = await c.req.json<{ projectId: string; section?: string; context?: string }>();
-      ctx.lib.addToProject(projectId, c.req.param('id'), { section, context }, c.get('author'));
-      return c.json(itemDetail(ctx, ctx.lib.read(c.req.param('id'))));
     } catch (e) {
       return errorResponse(c, e);
     }
@@ -515,7 +450,7 @@ export function createApp(ctx: ServerContext) {
     const lib = ctx.lib;
     const now = new Date();
     const interests = currentInterests(lib.index, now);
-    const recent = lib.index.list({ excludeTypes: ['project', 'collection', 'memory'], limit: 12, sort: 'created' }).items;
+    const recent = lib.index.list({ excludeTypes: ['project', 'collection'], limit: 12, sort: 'created' }).items;
     const counts = lib.index.counts();
     const digest = lib.state.digests(1)[0] ?? null;
     // "Continue": the things opened most recently, newest first.
@@ -523,7 +458,7 @@ export function createApp(ctx: ServerContext) {
     const opened = new Map(lib.index.getSummaries(lastOpened.slice(0, 24)).map((i) => [i.id, i]));
     const resume = lastOpened
       .map((id) => opened.get(id))
-      .filter((i): i is NonNullable<typeof i> => !!i && i.type !== 'collection' && i.type !== 'memory' && i.status !== 'archived')
+      .filter((i): i is NonNullable<typeof i> => !!i && i.type !== 'collection' && i.status !== 'archived')
       .slice(0, 4);
     return c.json({
       interests,
@@ -689,7 +624,9 @@ export function createApp(ctx: ServerContext) {
     }
   });
 
-  app.route('/api/memory', memoryRoutes(ctx));
+  app.route('/api/profile', profileRoutes(ctx));
+  app.route('/api/today', todayRoutes(ctx));
+  app.route('/api/items', itemStatusRoutes(ctx));
   app.route('/api/canvases', canvasRoutes(ctx));
   app.route('/api/settings', settingsRoutes(ctx));
 

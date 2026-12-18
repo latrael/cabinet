@@ -6,7 +6,7 @@ import { capturePlacement, getUi, openCapture, setUi } from '../lib/store.ts';
 import { CanvasDialogs } from '../canvas/CanvasDialogs.tsx';
 import { CaptureSheet, isUrl } from './CaptureSheet.tsx';
 import { CommandPalette } from './CommandPalette.tsx';
-import { Sidebar } from './Sidebar.tsx';
+import { PhoneHeader, Sidebar, TabBar } from './Sidebar.tsx';
 import { Toasts } from './Toasts.tsx';
 import { Login } from './Login.tsx';
 
@@ -94,7 +94,7 @@ declare module '@tanstack/react-router' {
   }
 }
 
-/** Sidebar on the left, the page on the right. The SSE stream keeps both live. */
+/** Sidebar on the left (a tab bar at the bottom on phones), the page on the right. The SSE stream keeps both live. */
 function Shell() {
   useLibraryEvents();
   const fullBleed = useMatches({ select: (matches) => matches.some((m) => m.staticData?.fullBleed) });
@@ -102,14 +102,16 @@ function Shell() {
     <div className="app-shell" data-full-bleed={fullBleed || undefined}>
       <Sidebar />
       <main className="app-main">
+        <PhoneHeader />
         {fullBleed ? (
           <Outlet />
         ) : (
-          <div className="mx-auto w-full max-w-[1180px] px-5 pt-7 pb-24 md:px-9 md:pt-10">
+          <div className="mx-auto w-full max-w-[1140px] px-4 pt-4 pb-24 md:px-10 md:pt-8">
             <Outlet />
           </div>
         )}
       </main>
+      <TabBar />
       <CaptureSheet />
       <CommandPalette />
       <CanvasDialogs />

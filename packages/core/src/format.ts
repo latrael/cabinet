@@ -23,8 +23,6 @@ export const KEY_ORDER = [
   'intent',
   'view',
   'board',
-  'agent',
-  'memory',
 ] as const;
 
 const FLOW_KEYS = new Set(['tags', 'collections', 'aliases']);

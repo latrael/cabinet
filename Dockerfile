@@ -20,9 +20,13 @@ RUN pnpm install --frozen-lockfile \
     && pnpm install --prod --frozen-lockfile
 
 FROM node:26-bookworm-slim AS runtime
+# yt-dlp for YouTube transcripts: the standalone Linux build bundles its own Python.
+# On arm64 build with --build-arg YTDLP_URL=…/yt-dlp_linux_aarch64; pin with …/download/<tag>/yt-dlp_linux.
+ARG YTDLP_URL=https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git ffmpeg libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data /models && chown node:node /data /models
+ADD --chmod=755 ${YTDLP_URL} /usr/local/bin/yt-dlp
 WORKDIR /app
 COPY --from=app-build /app /app
 COPY --from=whisper-build /src/whisper/build/bin/whisper-cli /usr/local/bin/whisper-cli
@@ -30,7 +34,8 @@ COPY --from=whisper-build /src/whisper/LICENSE /usr/local/share/licenses/whisper
 ENV NODE_ENV=production \
     CABINET_LIBRARY=/data/Cabinet \
     CABINET_APP_CONFIG=/data/app.json \
-    CABINET_WHISPER_MODEL=/models/ggml-base.bin
+    CABINET_WHISPER_MODEL=/models/ggml-base.bin \
+    CABINET_YTDLP=/usr/local/bin/yt-dlp
 USER node
 EXPOSE 4747
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
