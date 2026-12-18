@@ -1,10 +1,47 @@
-import { Bot, type Context } from 'grammy';
+import { Bot, HttpError, type Context } from 'grammy';
 import type { ServerContext } from './context.ts';
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const HELP = 'Send text, a link, a photo, a PDF or a voice note to save it to your inbox.\n/search <words> searches your library.\n/ask <question> asks your library assistant.';
+const ATTEMPTS = 3;
 
 class TelegramInputError extends Error {}
+/** A failure worth another try: the connection dropped, timed out, or Telegram answered 5xx. */
+class TransientError extends Error {}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Run a Telegram request again after a network hiccup, such as a keep-alive connection that a
+ * router dropped while the bot sat idle. Telegram's own answers (4xx) and input errors are final.
+ */
+async function retrying<T>(fn: () => Promise<T>, delayMs: number): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      // fetch reports a failed connection as a TypeError, and AbortSignal.timeout as a TimeoutError.
+      const transient = e instanceof HttpError || e instanceof TransientError || e instanceof TypeError || (e instanceof Error && e.name === 'TimeoutError');
+      if (!transient || attempt >= ATTEMPTS) throw e;
+      await pause(delayMs * attempt);
+    }
+  }
+}
+
+/** The cause of a failure in one line, without the bot token (it is part of Telegram's URLs). */
+export function describeTelegramError(e: unknown, token: string): string {
+  const parts: string[] = [];
+  for (let cur: unknown = e, depth = 0; cur && depth < 4; depth++) {
+    if (!(cur instanceof Error)) {
+      parts.push(String(cur));
+      break;
+    }
+    const code = (cur as { code?: unknown }).code;
+    parts.push(`${cur.name}: ${cur.message}${typeof code === 'string' ? ` (${code})` : ''}`);
+    cur = cur instanceof HttpError ? cur.error : cur.cause;
+  }
+  return parts.join(' <- ').split(token).join('<token>').replace(/\/bot\d+:[\w-]+/g, '/bot<token>');
+}
 
 async function reply(ctx: Context, text: string) {
   // Plain text avoids interpreting saved Markdown as Telegram formatting. Splitting
@@ -16,6 +53,7 @@ async function reply(ctx: Context, text: string) {
 /** Download only from Telegram, with a timeout and a bound on actual bytes read. */
 async function downloadFile(url: string, download: typeof fetch): Promise<Uint8Array> {
   const res = await download(url, { signal: AbortSignal.timeout(60_000), redirect: 'error' });
+  if (res.status >= 500) throw new TransientError(`Telegram file download answered ${res.status}`);
   if (!res.ok || !res.body) throw new TelegramInputError('Could not download that file. Please send it again.');
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -36,7 +74,7 @@ async function downloadFile(url: string, download: typeof fetch): Promise<Uint8A
 }
 
 /** Separate construction from polling so real middleware can be tested offline. */
-export function createTelegramBot(ctx: ServerContext, token: string, download: typeof fetch = fetch): Bot {
+export function createTelegramBot(ctx: ServerContext, token: string, download: typeof fetch = fetch, retryDelayMs = 500): Bot {
   const bot = new Bot(token, { client: { timeoutSeconds: 30 } });
   let attemptedCode: string | undefined;
   let failedPairings = 0;
@@ -48,9 +86,9 @@ export function createTelegramBot(ctx: ServerContext, token: string, download: t
     try {
       await next();
     } catch (e) {
-      // Telegram errors can contain a download URL with the bot token. Never
-      // persist those raw errors in the library log, Settings or a chat reply.
-      ctx.lib.emit('error-log', new Error('Telegram request failed; check the bot connection and retry.'));
+      // Telegram errors can contain a download URL with the bot token. The server
+      // log gets the cause with the token removed; the chat gets a plain message.
+      ctx.lib.emit('error-log', new Error(`Telegram request failed: ${describeTelegramError(e, token)}`));
       await reply(tg, e instanceof TelegramInputError ? e.message : 'That request failed. Please try again.').catch(() => {});
     }
   });
@@ -125,11 +163,11 @@ export function createTelegramBot(ctx: ServerContext, token: string, download: t
       if (!msg.voice && !msg.audio && !photo && !/^(application\/pdf|image\/|audio\/|text\/)/.test(mime ?? '') && !/\.(pdf|png|jpe?g|gif|webp|avif|heic|mp3|m4a|ogg|oga|opus|wav|flac|webm|md|txt|markdown)$/i.test(filename)) {
         throw new TelegramInputError('Send a photo, PDF, audio file or text file.');
       }
-      const remote = await tg.api.getFile(file.file_id);
+      const remote = await retrying(() => tg.api.getFile(file.file_id), retryDelayMs);
       if (!remote.file_path) throw new TelegramInputError('That file is unavailable. Please send it again.');
       if ((remote.file_size ?? 0) > MAX_FILE_BYTES) throw new TelegramInputError('Files must be 20 MB or smaller.');
       const path = remote.file_path.split('/').map(encodeURIComponent).join('/');
-      const data = await downloadFile(`https://api.telegram.org/file/bot${token}/${path}`, download);
+      const data = await retrying(() => downloadFile(`https://api.telegram.org/file/bot${token}/${path}`, download), retryDelayMs);
       // Re-check after downloading in case Settings revoked this chat meanwhile.
       if (!ctx.lib.config.telegram.enabled || ctx.auth.secrets.telegramToken !== token || !ctx.lib.config.telegram.allowedChats.includes(tg.chat.id)) return;
       result = ctx.capture.captureFile({ data, filename, mime, why: msg.caption, via: 'telegram' }, 'telegram');

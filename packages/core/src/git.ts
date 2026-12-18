@@ -99,7 +99,10 @@ export class AutoCommitter {
   private async commitBatch(batch: Map<Author, Pending>) {
     let committed = false;
     for (const [author, p] of batch) {
-      const files = [...p.paths];
+      // A file created and then moved or deleted before the batch is committed (a voice note
+      // renamed after transcription) is neither on disk nor known to git: naming it fails the
+      // whole `git add`, so leave it out.
+      const files = await this.known([...p.paths]);
       if (!files.length) continue;
       await this.retry(() => this.git.raw(['add', '-A', '--', ...files]));
       const staged = (await this.git.raw(['diff', '--cached', '--name-only'])).trim();
@@ -120,6 +123,14 @@ export class AutoCommitter {
         this.opts.onError?.(e);
       }
     }
+  }
+
+  /** The paths that are on disk or tracked by git (so a deletion can still be staged). */
+  private async known(paths: string[]): Promise<string[]> {
+    const missing = paths.filter((p) => !existsSync(join(this.root, p)));
+    if (!missing.length) return paths;
+    const tracked = new Set((await this.git.raw(['ls-files', '-z', '--', ...missing])).split('\0').filter(Boolean));
+    return paths.filter((p) => !missing.includes(p) || tracked.has(p));
   }
 
   async log(limit = 20, path?: string): Promise<Array<{ hash: string; date: string; author: string; message: string }>> {
