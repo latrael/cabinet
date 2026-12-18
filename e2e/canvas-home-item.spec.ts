@@ -1,4 +1,4 @@
-// Issues #46 and #47: recent canvases on Home, and "On canvases" on an item's page.
+// Issue #47: "On canvases" on an item's page. (Home's recent canvases, #46, went with Home.)
 
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -61,24 +61,7 @@ async function cameraOf(page: Page) {
   });
 }
 
-const homeCanvases = (page: Page) => page.getByTestId('home-canvases');
-
-test('Home hides canvases while the only one is an empty Main', async ({ page }) => {
-  await page.goto(srv.url + '/');
-  await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
-  // the sidebar's list has seeded Main by now
-  await expect(page.getByTestId('sidebar').locator('[data-canvas="main"]')).toBeVisible();
-  await expect(homeCanvases(page)).toHaveCount(0);
-
-  // A card on Main brings the section in, live.
-  await saveDoc('main', [note('t1', 'First thought')]);
-  await expect(homeCanvases(page)).toBeVisible();
-  await expect(homeCanvases(page).locator('[data-canvas]')).toHaveCount(1);
-  await expect(homeCanvases(page).locator('[data-canvas="main"]')).toContainText('Main');
-  await expect(homeCanvases(page).locator('[data-canvas="main"]')).toContainText(/1 item · 0 arrows · edited /);
-});
-
-test('Home shows the three most recently edited canvases and opens one at its remembered camera', async ({ page }) => {
+test('canvases made over the API show in the list with their preview', async ({ page }) => {
   const rooms = (await api('/api/items/japanese-listening-rooms')).item;
   const lamps = (await api('/api/items/what-makes-a-room-calm')).item;
   for (const [name, nodes] of [
@@ -91,37 +74,17 @@ test('Home shows the three most recently edited canvases and opens one at its re
   }
 
   await presetCamera(page, 'listening-room', { x: 120, y: 90, scale: 0.75 });
-  await page.goto(srv.url + '/');
-  const tiles = homeCanvases(page).locator('[data-canvas]');
-  await expect(tiles).toHaveCount(3);
-  // most recently edited first; Main (the oldest) is left for All canvases
-  await expect(tiles.nth(0)).toHaveAttribute('data-canvas', 'studio');
-  await expect(tiles.nth(1)).toHaveAttribute('data-canvas', 'lamp-shades');
-  await expect(tiles.nth(2)).toHaveAttribute('data-canvas', 'listening-room');
-  await expect(tiles.nth(2)).toContainText(/2 items · 1 arrow · edited /);
+  await page.goto(srv.url + '/canvases');
+  const tile = page.getByTestId('canvas-list').locator('[data-canvas="listening-room"]');
+  await expect(tile).toContainText(/2 items · 1 arrow · edited /);
   // the schematic preview draws the cards and the arrow
-  await expect(tiles.nth(2).locator('.cv-tile-card')).toHaveCount(2);
-  await expect(tiles.nth(2).locator('.cv-tile-edge')).toHaveCount(1);
+  await expect(tile.locator('.cv-tile-card')).toHaveCount(2);
+  await expect(tile.locator('.cv-tile-edge')).toHaveCount(1);
 
-  await homeCanvases(page).getByRole('link', { name: 'All canvases' }).click();
-  await expect(page).toHaveURL(srv.url + '/canvases');
-  await page.goBack();
-
-  await tiles.nth(2).getByRole('link').click();
+  await tile.getByRole('link').first().click();
   await expect(page).toHaveURL(srv.url + '/canvases/listening-room');
   await expect(page.getByTestId('canvas')).toBeVisible();
   expect(await cameraOf(page)).toEqual({ x: 120, y: 90, scale: 0.75 });
-});
-
-test('Home canvases at phone width', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(srv.url + '/');
-  const grid = homeCanvases(page).locator('.home-canvas-grid');
-  await expect(grid.locator('[data-canvas]')).toHaveCount(3);
-  // a swipeable row; the page itself never scrolls sideways
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const first = (await grid.locator('[data-canvas]').first().boundingBox())!;
-  expect(first.width).toBeGreaterThan(200);
 });
 
 test('an item on no canvas shows no "On canvases" list', async ({ page }) => {

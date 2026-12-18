@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Check, FolderKanban, Frame, Link2, Plus, Sparkles, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, Frame, Link2, Plus, Sparkles, X } from 'lucide-react';
 import { api, itemCanvasesQuery, type ItemDetail, type RelatedHit, type Suggestion } from '../lib/api.ts';
 import { TYPE_ICON } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
@@ -137,26 +137,6 @@ export function ConnectionsPanel({ detail }: { detail: ItemDetail }) {
   };
   return (
     <div className="text-[14px]" data-testid="connections">
-      {detail.projects.length > 0 && (
-        <Section title="In projects" count={detail.projects.length} testid="in-projects">
-          {detail.projects.map((p) => (
-            <Row
-              key={p.projectId + (p.section ?? '')}
-              id={p.projectId}
-              title={p.project.title}
-              type="project"
-              icon={<FolderKanban size={13} />}
-              note={
-                <>
-                  {p.section && <span>{p.section}</span>}
-                  {p.section && p.context && ': '}
-                  {p.context && <span className="italic">{p.context}</span>}
-                </>
-              }
-            />
-          ))}
-        </Section>
-      )}
       <OnCanvases itemId={item.id} />
       <Section title="Linked from" count={backlinks.length} testid="backlinks">
         {backlinks.length === 0 ? (

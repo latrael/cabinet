@@ -189,8 +189,8 @@ test('drag a filtered item onto the canvas: dashed preview, snapped drop, still 
   await expect(page.getByTestId('canvas-drop-preview')).toHaveCount(0);
   await expect.poll(() => fileNodes('sources/listening-bar-counter.md').length).toBe(1);
   const [node] = fileNodes('sources/listening-bar-counter.md');
-  expect(node.x % 8).toBe(0);
-  expect(node.y % 8).toBe(0);
+  expect(Math.abs(node.x % 8)).toBe(0);
+  expect(Math.abs(node.y % 8)).toBe(0);
   // Centred on the drop point.
   const el = page.locator(`[data-node-id="${node.id}"]`);
   const b = (await el.boundingBox())!;
@@ -336,10 +336,12 @@ test.describe('phone', () => {
     await libraryButton(page).tap();
     await expect(drawer(page)).toBeVisible();
     await expect(row(page, 'Add Vinyl care')).toBeVisible();
-    await expect.poll(async () => (await drawer(page).boundingBox())!.y + (await drawer(page).boundingBox())!.height).toBeCloseTo(844, 0);
+    // The sheet rises from the bottom of the canvas, which ends at the app's tab bar.
+    const bottom = 844 - (await page.getByTestId('tabbar').boundingBox())!.height;
+    await expect.poll(async () => (await drawer(page).boundingBox())!.y + (await drawer(page).boundingBox())!.height).toBeCloseTo(bottom, 0);
     const d = (await drawer(page).boundingBox())!;
     expect(d.width).toBe(390);
-    expect(d.y + d.height).toBeCloseTo(844, 0);
+    expect(d.y + d.height).toBeCloseTo(bottom, 0);
     expect(d.height / 844).toBeGreaterThan(0.55);
     expect(d.height / 844).toBeLessThan(0.65);
     await expect(drawer(page)).toContainText('Tap an item to add it at the centre.');

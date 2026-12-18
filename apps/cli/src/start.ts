@@ -12,12 +12,13 @@ export interface CabinetStartOptions {
   gitDebounceMs?: number;
 }
 
-/** Wire the server with every integration (AI, MCP over HTTP, Telegram, transcription). */
+/** Wire the server with every integration (AI, MCP over HTTP, Telegram, email capture, transcription). */
 export async function startCabinet(o: CabinetStartOptions): Promise<RunningServer> {
   const plugins: NonNullable<StartOptions['plugins']> = [];
   const integrations = await loadIntegrations();
   if (integrations.mcp) plugins.push(integrations.mcp);
   if (o.telegram !== false && integrations.telegram) plugins.push(integrations.telegram);
+  if (integrations.email) plugins.push(integrations.email);
   return startServer({
     library: o.library,
     port: o.port,
@@ -37,6 +38,7 @@ async function loadIntegrations(): Promise<{
   transcriber?: StartOptions['transcriber'];
   mcp?: NonNullable<StartOptions['plugins']>[number];
   telegram?: NonNullable<StartOptions['plugins']>[number];
+  email?: NonNullable<StartOptions['plugins']>[number];
 }> {
   const out: Awaited<ReturnType<typeof loadIntegrations>> = {};
   try {
@@ -57,6 +59,12 @@ async function loadIntegrations(): Promise<{
     if (tg.telegramPlugin) out.telegram = (ctx) => tg.telegramPlugin(ctx);
   } catch {
     /* Telegram optional */
+  }
+  try {
+    const email = await import('@cabinet/server/email');
+    if (email.emailPlugin) out.email = (ctx) => email.emailPlugin(ctx);
+  } catch {
+    /* Email capture optional */
   }
   return out;
 }

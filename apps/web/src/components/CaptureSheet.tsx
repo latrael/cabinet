@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, FileText, FolderKanban, Image as ImageIcon, Link2, Loader2, Plus, Quote, ScrollText, X } from 'lucide-react';
+import { Check, ChevronRight, FileText, Image as ImageIcon, Link2, Loader2, Plus, Quote, ScrollText, X } from 'lucide-react';
 import { extractLinks } from '@cabinet/core/links';
 import { api, thumbUrl, type ItemDetail, type ItemSummary, type RelatedHit } from '../lib/api.ts';
 import { host, MOD, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 import { notifyCapturePlaced, setUi, toast, useUi, type CaptureSeed } from '../lib/store.ts';
 import { Editor } from '../editor/Editor.tsx';
 import { TagInput } from './TagInput.tsx';
-import { AddToPicker, type AddTarget } from './AddToPicker.tsx';
 
 interface Preview {
   url?: string;
@@ -50,7 +49,6 @@ export function CaptureSheet() {
 function CaptureForm({ seed }: { seed: CaptureSeed }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const activeProject = useUi((s) => s.activeProject);
   const startedAt = useRef(performance.now());
 
   const [url] = useState(seed.url ?? (seed.text && isUrl(seed.text) ? seed.text.trim() : ''));
@@ -63,9 +61,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
   const [why, setWhy] = useState('');
   const [title, setTitle] = useState('');
   const [tags, setTags] = useState<string[]>([]);
-  const [targets, setTargets] = useState<AddTarget[]>(activeProject ? [{ kind: 'project', id: activeProject.id, title: activeProject.title }] : []);
-  const [section, setSection] = useState('');
-  const [context, setContext] = useState('');
+  const [details, setDetails] = useState(false);
   const [links, setLinks] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,23 +88,12 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
   }, [relatedText]);
   const related = useQuery({
     queryKey: ['related', debounced],
-    enabled: debounced.trim().length > 2,
+    enabled: details && debounced.trim().length > 2,
     staleTime: 30_000,
     placeholderData: (prev) => prev,
     queryFn: () => api<{ hits: RelatedHit[] }>('/api/related', { method: 'POST', json: { text: debounced } }),
   });
   const whyLinks = new Set(extractLinks(why).map((l) => l.target.toLowerCase()));
-
-  const project = targets.find((t) => t.kind === 'project');
-  const projectSections = useQuery({
-    queryKey: ['project-sections', project?.id],
-    enabled: !!project,
-    queryFn: async () => {
-      const d = await api<ItemDetail>(`/api/items/${project!.id}`);
-      const { parseProject } = await import('@cabinet/core/project');
-      return parseProject(d.item.body).material.map((s) => s.name).filter(Boolean);
-    },
-  });
 
   const displayTitle = title || p.title || (mode === 'file' ? files[0]?.name : undefined) || (url ? host(url) : '') || '';
 
@@ -120,17 +105,12 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
     }
     setSaving(true);
     setError(null);
-    const collections = targets.filter((t) => t.kind === 'collection').map((t) => t.title);
     const extraPlaced: Array<[ItemDetail['item'], NonNullable<CaptureSeed['placement']>]> = [];
     try {
       let result: ItemDetail;
       const common = {
         why: why.trim() || undefined,
         tags,
-        collections,
-        projectId: project?.id,
-        section: project ? section || undefined : undefined,
-        context: project ? context.trim() || undefined : undefined,
         links,
         title: title.trim() || undefined,
       };
@@ -145,7 +125,6 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
         for (const [i, extra] of files.slice(1).entries()) {
           const f2 = new FormData();
           f2.append('file', extra);
-          if (project?.id) f2.append('projectId', project.id);
           const more = await api<ItemDetail>('/api/capture', { method: 'POST', body: f2 });
           // Dropped on a canvas: the other files are placed next to the first, fanned out.
           if (seed.placement && more?.item) extraPlaced.push([more.item, { ...seed.placement, x: seed.placement.x + 32 * (i + 1), y: seed.placement.y + 32 * (i + 1) }]);
@@ -164,7 +143,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
       if (seed.placement) notifyCapturePlaced(result.item, seed.placement);
       for (const [item, placement] of extraPlaced) notifyCapturePlaced(item, placement);
       qc.invalidateQueries();
-      const where = project ? `to ${project.title}` : result.item.status === 'inbox' ? 'to your inbox' : '';
+      const where = result.item.status === 'inbox' ? 'to your inbox' : '';
       if (result.duplicate) toast('Already in your library', { action: { label: 'Open', run: () => navigate({ to: '/item/$id', params: { id: result.item.id } }) } });
       else
         toast(`Saved ${where}`.trim(), {
@@ -201,7 +180,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
       data-testid="capture-sheet"
     >
       <div className="flex items-center justify-between border-b border-rule px-5 py-3">
-        <Dialog.Title className="font-serif text-[18px]">{project ? `Save to ${project.title}` : 'Save to your cabinet'}</Dialog.Title>
+        <Dialog.Title className="font-serif text-[18px]">Save to your cabinet</Dialog.Title>
         <Dialog.Close className="btn btn-quiet btn-sm" aria-label="Close">
           <X size={16} />
         </Dialog.Close>
@@ -247,6 +226,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={displayTitle || 'Title'}
                   aria-label="Title"
+                  autoFocus
                 />
                 <div className="mt-1 line-clamp-2 text-[12.5px] text-faded">
                   {mode === 'url' ? (p.description ?? (preview.isFetching ? 'Looking at the page…' : url)) : `${files.length > 1 ? `${files.length} files · ` : ''}${files[0]?.type || 'file'} · ${Math.max(1, Math.round((files[0]?.size ?? 0) / 1024))} KB`}
@@ -262,87 +242,75 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
         </div>
         {existing && (
           <p className="mt-2 text-[13px] text-brass">
-            You saved this before as “{existing.title}”. Saving opens the existing item{project ? ' and adds it to the project' : ''}.
+            You saved this before as “{existing.title}”. Saving opens the existing item.
           </p>
         )}
 
-        <label className="label mt-5 mb-1 block">Why I saved this</label>
-        <div className="field !py-1">
-          <Editor
-            value={why}
-            onChange={setWhy}
-            placeholder="Optional. Type [[ to link something you already have."
-            onSubmit={() => void save(true)}
-            onEnter={() => void save(false)}
-            ariaLabel="Why I saved this"
-            className="text-[15px]"
-            autoFocus={mode !== 'text'}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label mb-1 block">Tags</label>
-            <TagInput value={tags} onChange={setTags} />
-          </div>
-          <div>
-            <label className="label mb-1 block">Add to</label>
-            <AddToPicker value={targets} onChange={setTargets} />
-          </div>
-        </div>
-
-        {project && (
-          <div className="mt-4 border border-rule bg-card/60 p-3">
-            <div className="mb-2 flex items-center gap-2 text-[13px] text-ink-soft">
-              <FolderKanban size={14} /> In <strong className="font-semibold">{project.title}</strong>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-[180px_1fr]">
-              <input
-                className="field text-[13.5px]"
-                list="capture-sections"
-                value={section}
-                onChange={(e) => setSection(e.target.value)}
-                placeholder="Section (optional)"
-                aria-label="Project section"
-                data-no-submit=""
+        <button
+          type="button"
+          className="mt-4 flex items-center gap-1.5 text-[13px] text-faded hover:text-ink"
+          aria-expanded={details}
+          onClick={() => setDetails((v) => !v)}
+          data-testid="capture-details-toggle"
+        >
+          <ChevronRight size={14} className={`transition-transform duration-[var(--motion-fast)] ${details ? 'rotate-90' : ''}`} />
+          Add details
+          {!details && (why || tags.length > 0 || links.length > 0) && <span className="text-lamp">· {[why && 'why', tags.length && `${tags.length} tags`, links.length && `${links.length} links`].filter(Boolean).join(', ')}</span>}
+        </button>
+        {details && (
+          <div className="mt-3" data-testid="capture-details">
+            <label className="label mb-1 block">Why I saved this</label>
+            <div className="field !py-1">
+              <Editor
+                value={why}
+                onChange={setWhy}
+                placeholder="Optional. Type [[ to link something you already have."
+                onSubmit={() => void save(true)}
+                onEnter={() => void save(false)}
+                ariaLabel="Why I saved this"
+                className="text-[15px]"
+                autoFocus
               />
-              <datalist id="capture-sections">{projectSections.data?.map((s) => <option key={s} value={s} />)}</datalist>
-              <input className="field text-[13.5px]" value={context} onChange={(e) => setContext(e.target.value)} placeholder="Why it matters to this project" aria-label="Project context" />
+            </div>
+
+            <div className="mt-4">
+              <label className="label mb-1 block">Tags</label>
+              <TagInput value={tags} onChange={setTags} />
+            </div>
+
+            <div className="mt-5">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <span className="label">Connects to…</span>
+                {related.data?.hits[0] && <span className="text-[11.5px] text-faded">{related.data.hits[0].reason === 'similar meaning' ? 'by meaning' : 'by shared words'}</span>}
+              </div>
+              {(related.data?.hits ?? []).length === 0 ? (
+                <p className="text-[13px] text-faded">{related.isFetching ? 'Looking through your cabinet…' : 'Nothing similar yet. Connections appear as you add context.'}</p>
+              ) : (
+                <ul className="flex flex-col" data-testid="connects-to">
+                  {related.data!.hits.slice(0, 5).map((h) => {
+                    const on = links.includes(h.item.id) || whyLinks.has(h.item.slug.toLowerCase());
+                    const Icon = TYPE_ICON[h.item.type];
+                    return (
+                      <li key={h.item.id}>
+                        <button
+                          type="button"
+                          className={`flex w-full items-center gap-2.5 px-2 py-1.5 text-left text-[14px] hover:bg-card ${on ? 'text-lamp' : 'text-ink'}`}
+                          onClick={() => setLinks((l) => (l.includes(h.item.id) ? l.filter((x) => x !== h.item.id) : [...l, h.item.id]))}
+                          aria-pressed={on}
+                        >
+                          <span className={`flex h-4 w-4 items-center justify-center border ${on ? 'border-ink bg-ink text-card' : 'border-rule-strong'}`}>{on && <Check size={11} strokeWidth={3} />}</span>
+                          <Icon size={13} className="shrink-0 text-faded" />
+                          <span className="truncate font-serif">{h.item.title}</span>
+                          <span className="ml-auto shrink-0 text-[11.5px] text-faded">{on ? 'linked' : 'link'}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           </div>
         )}
-
-        <div className="mt-5">
-          <div className="mb-1.5 flex items-baseline justify-between">
-            <span className="label">Connects to…</span>
-            {related.data?.hits[0] && <span className="text-[11.5px] text-faded">{related.data.hits[0].reason === 'similar meaning' ? 'by meaning' : 'by shared words'}</span>}
-          </div>
-          {(related.data?.hits ?? []).length === 0 ? (
-            <p className="text-[13px] text-faded">{related.isFetching ? 'Looking through your cabinet…' : 'Nothing similar yet. Connections appear as you add context.'}</p>
-          ) : (
-            <ul className="flex flex-col" data-testid="connects-to">
-              {related.data!.hits.slice(0, 5).map((h) => {
-                const on = links.includes(h.item.id) || whyLinks.has(h.item.slug.toLowerCase());
-                const Icon = TYPE_ICON[h.item.type];
-                return (
-                  <li key={h.item.id}>
-                    <button
-                      type="button"
-                      className={`flex w-full items-center gap-2.5 px-2 py-1.5 text-left text-[14px] hover:bg-card ${on ? 'text-lamp' : 'text-ink'}`}
-                      onClick={() => setLinks((l) => (l.includes(h.item.id) ? l.filter((x) => x !== h.item.id) : [...l, h.item.id]))}
-                      aria-pressed={on}
-                    >
-                      <span className={`flex h-4 w-4 items-center justify-center border ${on ? 'border-ink bg-ink text-card' : 'border-rule-strong'}`}>{on && <Check size={11} strokeWidth={3} />}</span>
-                      <Icon size={13} className="shrink-0 text-faded" />
-                      <span className="truncate font-serif">{h.item.title}</span>
-                      <span className="ml-auto shrink-0 text-[11.5px] text-faded">{on ? 'linked' : 'link'}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
         {error && <p className="mt-3 text-[13px] text-alert">{error}</p>}
       </div>
 
@@ -354,7 +322,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
           <button type="button" className="btn" disabled={saving} onClick={() => void save(true)}>
             Save and open
           </button>
-          <button type="submit" className="btn btn-primary" disabled={saving} data-testid="capture-save">
+          <button type="submit" className="btn btn-primary" disabled={saving} data-testid="capture-save" autoFocus={mode === 'text' && !!text}>
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Save
           </button>
         </div>

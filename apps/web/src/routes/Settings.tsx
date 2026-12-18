@@ -1,174 +1,22 @@
 import { useEffect, useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, KeyRound, Loader2, RefreshCw, Smartphone, Trash2, Upload } from 'lucide-react';
+import { ChevronRight, Download, Inbox, KeyRound, Loader2, RefreshCw, Upload } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
 import { setTheme, useTheme, type Theme } from '../lib/theme.ts';
 import { toast } from '../lib/store.ts';
-
-interface SettingsData {
-  config: any;
-  libraryPath: string;
-  defaultLibraryPath: string;
-  secrets: { passphrase: boolean; anthropicKey: boolean; openaiKey: boolean; telegramToken: boolean };
-  tokens: Array<{ id: string; name: string; created: string; lastUsed?: string; scopes?: string[] }>;
-  devices?: Array<{ id: string; name: string; created: string; lastUsed?: string }>;
-  telegram: { running: boolean; username?: string; error?: string };
-  transcription: { ok: boolean; reason?: string };
-  jobs: { pending: number; failures: Array<{ key: string; error: string; at: string }> };
-  version: string;
-}
-
-function Block({ title, children, desc, id }: { title: string; desc?: string; children: React.ReactNode; id?: string }) {
-  return (
-    <section className="grid gap-4 border-t border-rule py-7 md:grid-cols-[220px_1fr]" id={id}>
-      <div>
-        <h2 className="font-serif text-[19px]">{title}</h2>
-        {desc && <p className="mt-1 text-[13px] text-faded">{desc}</p>}
-      </div>
-      <div className="flex min-w-0 flex-col gap-4">{children}</div>
-    </section>
-  );
-}
-
-function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="label mb-1 block">{label}</span>
-      {children}
-      {hint && <span className="mt-1 block text-[12px] text-faded">{hint}</span>}
-    </label>
-  );
-}
-
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-[14px]">
-      <input type="checkbox" className="h-4 w-4 accent-lamp" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {label}
-    </label>
-  );
-}
-
-function SecretField({ label, isSet, onSave, placeholder }: { label: string; isSet: boolean; onSave: (v: string | null) => Promise<void>; placeholder?: string }) {
-  const [v, setV] = useState('');
-  return (
-    <Field label={label} hint={isSet ? 'Saved in .cabinet/secrets.json (never committed).' : undefined}>
-      <div className="flex gap-2">
-        <input type="password" className="field" placeholder={isSet ? '••••••••  (saved)' : placeholder} value={v} onChange={(e) => setV(e.target.value)} autoComplete="off" />
-        <button className="btn" disabled={!v} onClick={() => onSave(v).then(() => setV(''))}>
-          Save
-        </button>
-        {isSet && (
-          <button className="btn btn-quiet btn-danger" onClick={() => onSave(null)} aria-label={`Clear ${label}`}>
-            <Trash2 size={14} />
-          </button>
-        )}
-      </div>
-    </Field>
-  );
-}
-
-function Snippet({ text }: { text: string }) {
-  return (
-    <div className="relative">
-      <pre className="overflow-x-auto bg-paper-deep px-3 py-2.5 text-[12px] leading-relaxed text-ink-soft">{text}</pre>
-      <button className="btn btn-sm absolute top-1.5 right-1.5" onClick={() => navigator.clipboard.writeText(text).then(() => toast('Copied'))} aria-label="Copy">
-        <Copy size={12} />
-      </button>
-    </div>
-  );
-}
-
-/** Settings → Devices: tokens for native clients (Mac quick capture, share extension, iOS). */
-function DevicesSection({ devices }: { devices: NonNullable<SettingsData['devices']> }) {
-  const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
-  const captureExample = `curl -X POST ${location.origin}/api/capture \\
-  -H 'Authorization: Bearer <device token>' \\
-  -H 'Content-Type: application/json' \\
-  -d '{"text": "Something worth keeping"}'`;
-  return (
-    <Block
-      id="devices"
-      title="Devices"
-      desc="Let your own apps (Mac quick capture, a share extension) save to your cabinet. Captures are filed as yours. A device token can only capture and read your project list."
-    >
-      <div data-testid="devices">
-        <span className="label mb-1 block">Device tokens</span>
-        {devices.length === 0 && <p className="text-[13.5px] text-faded">No devices yet.</p>}
-        <ul className="flex flex-col">
-          {devices.map((t) => (
-            <li key={t.id} className="flex items-center gap-3 border-b border-rule py-2 text-[14px]" data-testid="device-row">
-              <Smartphone size={14} className="text-faded" />
-              <span className="font-semibold">{t.name}</span>
-              <span className="text-[12.5px] text-faded">created {relTime(t.created)}{t.lastUsed ? `, last used ${relTime(t.lastUsed)}` : ', never used'}</span>
-              <button
-                className="btn btn-sm btn-quiet btn-danger ml-auto"
-                onClick={async () => {
-                  if (!confirm(`Revoke the token for ${t.name}? The device will stop being able to save.`)) return;
-                  try {
-                    qc.setQueryData(['settings'], await api(`/api/settings/devices/${t.id}`, { method: 'DELETE' }));
-                    toast('Device revoked');
-                  } catch (e) {
-                    toast((e as Error).message, { tone: 'error' });
-                  }
-                }}
-              >
-                Revoke
-              </button>
-            </li>
-          ))}
-        </ul>
-        <form
-          className="mt-3 flex flex-wrap items-center gap-3"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              const t = await api<{ name: string; token: string }>('/api/settings/devices', { method: 'POST', json: { name: name || 'Device' } });
-              setCreated(t);
-              setName('');
-              qc.invalidateQueries({ queryKey: ['settings'] });
-            } catch (err) {
-              toast((err as Error).message, { tone: 'error' });
-            }
-          }}
-        >
-          <input className="field !w-60" placeholder="Device name, e.g. MacBook Air" aria-label="Device name" value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="btn">Add device</button>
-        </form>
-        {created && (
-          <div className="mt-3 border border-brass/50 bg-highlight/30 p-3 text-[13.5px]" data-testid="new-device-token">
-            Token for <strong>{created.name}</strong>. Paste it into the app now; it won’t be shown again.
-            <Snippet text={created.token} />
-          </div>
-        )}
-      </div>
-      <div>
-        <span className="label mb-1 block">Capturing from a device</span>
-        <p className="mb-1.5 text-[13px] text-faded">
-          Send the token as a bearer token to <code className="rounded bg-paper-deep px-1">/api/capture</code>. The project list is at{' '}
-          <code className="rounded bg-paper-deep px-1">/api/items?type=project</code>.
-        </p>
-        <Snippet text={captureExample} />
-      </div>
-    </Block>
-  );
-}
+import { Block, Field, SecretField, Snippet, Toggle, type SettingsData } from './settings-ui.tsx';
 
 export function SettingsPage() {
   const qc = useQueryClient();
   const theme = useTheme();
   const s = useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsData>('/api/settings') });
-  const telegram = useQuery({ queryKey: ['telegram-status'], queryFn: () => api<SettingsData['telegram'] & { allowedChats: number[] }>('/api/settings/telegram'), refetchInterval: 5000 });
   const ai = useQuery({ queryKey: ['ai-status'], queryFn: () => api<any>('/api/ai/status'), refetchInterval: 15_000 });
   const commits = useQuery({ queryKey: ['git-log'], queryFn: () => api<{ commits: Array<{ hash: string; date: string; author: string; message: string }> }>('/api/settings/git/log') });
   const [cfg, setCfg] = useState<any>(null);
   const [newToken, setNewToken] = useState<{ name: string; token: string } | null>(null);
   const [tokenName, setTokenName] = useState('');
-  const [tokenCanReview, setTokenCanReview] = useState(false);
-  const [pairing, setPairing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [libPath, setLibPath] = useState('');
   const [pass, setPass] = useState('');
@@ -180,7 +28,6 @@ export function SettingsPage() {
   }, [s.data]);
   if (!s.data || !cfg) return <Loader2 className="animate-spin text-faded" />;
   const d = s.data;
-  const tg = telegram.data ?? { ...d.telegram, allowedChats: cfg.telegram.allowedChats };
 
   const saveConfig = async (patch: any) => {
     try {
@@ -206,6 +53,21 @@ export function SettingsPage() {
     <div className="max-w-4xl">
       <h1 className="font-serif text-[30px] leading-tight">Settings</h1>
       <p className="mb-4 text-[14px] text-faded">Cabinet {d.version}. Settings are stored in your library’s .cabinet/config.json; secrets in .cabinet/secrets.json.</p>
+
+      <Link
+        to="/settings/capture"
+        className="card mb-6 flex items-center gap-3.5 p-4 transition-colors hover:border-rule-strong"
+        data-testid="capture-settings-link"
+      >
+        <Inbox size={22} className="shrink-0 text-lamp" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-serif text-[18px] leading-snug">Capture</span>
+          <span className="block text-[13px] text-faded">
+            iPhone Shortcuts, device tokens, email, Telegram and the bookmarklet{d.devices?.length ? ` · ${d.devices.length} ${d.devices.length === 1 ? 'device' : 'devices'}` : ''}
+          </span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-faded" />
+      </Link>
 
       <Block title="Appearance" desc="Applies to this browser or Mac app window.">
         <Field label="Theme">
@@ -342,7 +204,21 @@ export function SettingsPage() {
             <input className="field" value={cfg.ai.openaiModel} onChange={(e) => setCfg({ ...cfg, ai: { ...cfg.ai, openaiModel: e.target.value } })} />
           </Field>
         </div>
-        <Toggle checked={cfg.ai.enrichOnCapture} onChange={(v) => setCfg({ ...cfg, ai: { ...cfg.ai, enrichOnCapture: v } })} label="Suggest tags and links for new captures" />
+        <Toggle checked={cfg.ai.enrichOnCapture} onChange={(v) => setCfg({ ...cfg, ai: { ...cfg.ai, enrichOnCapture: v } })} label="File new captures: title, summary and tags" />
+        {cfg.ai.autoApply !== undefined && (
+          <Toggle
+            checked={cfg.ai.autoApply}
+            onChange={(v) => setCfg({ ...cfg, ai: { ...cfg.ai, autoApply: v } })}
+            label="Apply them right away (off: queue them as suggestions to review)"
+          />
+        )}
+        {cfg.ai.connect && (
+          <Toggle
+            checked={cfg.ai.connect.enabled}
+            onChange={(v) => setCfg({ ...cfg, ai: { ...cfg.ai, connect: { ...cfg.ai.connect, enabled: v } } })}
+            label="Link each new capture to its most related items"
+          />
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Toggle checked={cfg.ai.inboxAgent.enabled} onChange={(v) => setCfg({ ...cfg, ai: { ...cfg.ai, inboxAgent: { ...cfg.ai.inboxAgent, enabled: v } } })} label="Run the inbox agent every" />
           <input
@@ -373,7 +249,6 @@ export function SettingsPage() {
               <li key={t.id} className="flex items-center gap-3 border-b border-rule py-2 text-[14px]">
                 <KeyRound size={14} className="text-faded" />
                 <span className="font-semibold">agent:{t.name}</span>
-                {t.scopes?.includes('review') && <span className="bg-lamp-wash px-1.5 text-[11.5px] text-lamp">can review</span>}
                 <span className="text-[12.5px] text-faded">created {relTime(t.created)}{t.lastUsed ? `, last used ${relTime(t.lastUsed)}` : ', never used'}</span>
                 <button
                   className="btn btn-sm btn-quiet btn-danger ml-auto"
@@ -393,19 +268,14 @@ export function SettingsPage() {
               e.preventDefault();
               const t = await api<{ name: string; token: string }>('/api/settings/tokens', {
                 method: 'POST',
-                json: { name: tokenName || 'agent', scopes: tokenCanReview ? ['review'] : undefined },
+                json: { name: tokenName || 'agent' },
               });
               setNewToken(t);
               setTokenName('');
-              setTokenCanReview(false);
               qc.invalidateQueries({ queryKey: ['settings'] });
             }}
           >
             <input className="field !w-60" placeholder="Agent name, e.g. claude-desktop" value={tokenName} onChange={(e) => setTokenName(e.target.value)} />
-            <label className="flex cursor-pointer items-center gap-2 text-[13.5px]">
-              <input type="checkbox" className="h-4 w-4 accent-lamp" checked={tokenCanReview} onChange={(e) => setTokenCanReview(e.target.checked)} />
-              Can review memory proposals
-            </label>
             <button className="btn">Create token</button>
           </form>
           {newToken && (
@@ -426,55 +296,6 @@ export function SettingsPage() {
           <span className="label mb-1 block">MCP for remote agents (HTTP)</span>
           <Snippet text={mcpHttp} />
         </div>
-      </Block>
-
-      <DevicesSection devices={d.devices ?? []} />
-
-      <Block title="Telegram" desc="Send links, photos, PDFs, text and voice notes to your cabinet from your phone. Voice notes are transcribed on this computer.">
-        <div className="text-[13.5px]" data-testid="telegram-status">
-          {tg.running ? (
-            <span className="text-lamp">Bot running{tg.username ? ` as @${tg.username}` : ''}.</span>
-          ) : (
-            <span className="text-faded">Bot not running{tg.error ? `: ${tg.error}` : ''}.</span>
-          )}{' '}
-          <span className="text-faded">Transcription: {d.transcription.ok ? 'ready (whisper.cpp)' : `unavailable${d.transcription.reason ? ` (${d.transcription.reason})` : ''}`}.</span>
-        </div>
-        <SecretField label="Bot token from @BotFather" isSet={d.secrets.telegramToken} onSave={saveSecret('telegramToken')} placeholder="123456:ABC…" />
-        <Toggle checked={cfg.telegram.enabled} onChange={(v) => saveConfig({ telegram: { enabled: v } })} label="Enable the bot" />
-        <div>
-          <button
-            className="btn"
-            onClick={async () => {
-              const r = await api<{ code: string }>('/api/settings/telegram/pair', { method: 'POST' });
-              setPairing(r.code);
-            }}
-          >
-            Pair a chat
-          </button>
-          {pairing && (
-            <p className="mt-2 text-[14px]">
-              Send <code className="rounded bg-paper-deep px-1.5 py-0.5 font-semibold">/pair {pairing}</code> to your bot in a private chat within 10 minutes.
-            </p>
-          )}
-        </div>
-        {tg.allowedChats.length > 0 && (
-          <ul className="text-[14px]">
-            {tg.allowedChats.map((c: number) => (
-              <li key={c} className="flex items-center gap-2 border-b border-rule py-1.5">
-                Chat {c}
-                <button
-                  className="btn btn-sm btn-quiet btn-danger ml-auto"
-                  onClick={async () => {
-                    qc.setQueryData(['settings'], await api(`/api/settings/telegram/chats/${c}`, { method: 'DELETE' }));
-                    qc.invalidateQueries({ queryKey: ['telegram-status'] });
-                  }}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
       </Block>
 
       <Block title="History" desc="Every change is committed to git in your library folder, labelled with who made it.">

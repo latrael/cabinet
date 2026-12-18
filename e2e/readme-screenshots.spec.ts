@@ -2,10 +2,11 @@
 // library. Each screen is captured at 2x and framed as a window on a soft backdrop.
 //
 //   pnpm exec playwright test e2e/readme-screenshots.spec.ts
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
-import { ROOT, blockInternet, pasteText, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
+import { ROOT, blockInternet, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
 const OUT = join(ROOT, 'docs/readme');
 const VIEW = { width: 1440, height: 900 };
@@ -13,20 +14,37 @@ const THEMES = ['light', 'dark'] as const;
 type Theme = (typeof THEMES)[number];
 
 const ARTICLE = '01KT4WEJR0Y2N14XGJZR7NJ59V'; // Japanese listening rooms
-const PROJECT = '01KT6BC1M0VB59D41FTYXXAFSH'; // Reading corner
+
+const PROFILE = `# How Sam works
+
+## Who I am
+Designer and weekend woodworker. I collect ideas about rooms, light and sound, and slowly turn them into things.
+
+## How I think and build
+Show me one good option first, then the alternatives. Sketch before building.
+
+## How I like documents and writing
+Plain words, short paragraphs, real numbers. Tables when comparing.
+
+## How I want AI to work with me
+Look things up in my library before guessing. Ask before buying anything.
+`;
 
 let library: ReturnType<typeof tempLibrary>;
 let server: ServerHandle;
 let framer: Browser;
 
 test.use({ viewport: VIEW, deviceScaleFactor: 2 });
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 test.beforeAll(async () => {
   mkdirSync(OUT, { recursive: true });
   library = tempLibrary();
+  const out = spawnSync(process.execPath, [join(ROOT, 'apps/cli/src/main.ts'), 'token', 'claude', '--library', library.dir], { encoding: 'utf8' });
+  const token = /cab_[A-Za-z0-9_-]+/.exec(out.stdout)![0];
   server = await startCabinet(library.dir);
   framer = await chromium.launch();
+  await seed(token);
 });
 
 test.afterAll(async () => {
@@ -47,20 +65,20 @@ for (const theme of THEMES) {
     const save = (name: string) => capture(page, name, theme);
 
     await page.goto(server.url + '/');
-    await expect(page.getByTestId('paste-strip')).toBeVisible();
-
-    await pasteText(page, 'Lamps belong below eye level. Light the wall, not the room.');
-    const sheet = page.getByTestId('capture-sheet');
-    await expect(sheet).toBeVisible();
-    await sheet.getByRole('textbox', { name: 'Who said it (optional)' }).fill('A lighting designer, overheard');
-    await sheet.getByRole('textbox', { name: 'Why I saved this' }).click();
-    await page.keyboard.type('The rule to follow for the [[read');
-    await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Reading corner');
-    await page.keyboard.press('Enter');
-    await sheet.getByRole('button', { name: 'What makes a room calm link' }).click();
+    await expect(page.getByTestId('today-card').filter({ hasText: 'Inside a Tokyo listening bar' })).toBeVisible();
     await settle(page);
-    await save('capture');
-    await page.keyboard.press('Escape');
+    await save('today');
+
+    await page.goto(server.url + '/library');
+    await page.getByTestId('search-input').fill('warm light');
+    await expect(page.getByTestId('match-field').first()).toBeVisible();
+    await settle(page);
+    await save('search');
+
+    await page.goto(`${server.url}/item/${ARTICLE}`);
+    await expect(page.getByTestId('reader')).toBeVisible();
+    await settle(page);
+    await save('reader');
 
     await page.goto(`${server.url}/canvases/main`);
     await expect(page.getByTestId('canvas')).toBeVisible();
@@ -69,25 +87,65 @@ for (const theme of THEMES) {
     await settle(page);
     await capture(page, 'canvas', theme, { keepStatus: true });
 
-    await page.goto(`${server.url}/item/${ARTICLE}`);
-    await expect(page.getByRole('heading', { name: 'Saved content' })).toBeVisible();
+    await page.goto(server.url + '/profile');
+    await expect(page.getByTestId('profile-title')).toHaveText('How Sam works');
+    await expect(page.getByText('Put measurements in centimetres first.')).toBeVisible();
     await settle(page);
-    await save('reader');
-
-    await page.goto(`${server.url}/item/${PROJECT}`);
-    await expect(page.getByRole('main').getByText('A calm corner by the window').first()).toBeVisible();
-    await settle(page);
-    await save('project');
-
-    await page.goto(server.url + '/search');
-    await page.getByTestId('search-input').fill('warm light');
-    await expect(page.getByTestId('match-field').first()).toBeVisible();
-    await settle(page);
-    await save('search');
+    await save('profile');
   });
 }
 
-/** Wait for images and fonts, move the pointer out of the way, hide toasts. */
+/** Two fresh captures for Today, a profile, and an agent's suggested edit to it. */
+async function seed(token: string) {
+  await send('POST', '/api/items', {
+    type: 'text',
+    title: 'Light the wall, not the room',
+    status: 'inbox',
+    tags: ['lighting', 'idea'],
+    captured_via: 'telegram',
+    frontmatter: { summary: 'Lamps below eye level, aimed at a pale wall, make a small room feel calm without feeling dark.' },
+    body: 'Lamps below eye level, aimed at a pale wall.\n\n## Related\n- [[what-makes-a-room-calm]]: the same rule, from your own notes\n- [[paper-lamp-photo]]: the glow you saved in June\n',
+  });
+  await send('POST', '/api/items', {
+    type: 'video',
+    title: 'Inside a Tokyo listening bar',
+    status: 'inbox',
+    tags: ['audio', 'interiors'],
+    captured_via: 'ios',
+    frontmatter: {
+      source: { url: 'https://www.youtube.com/watch?v=example', site: 'youtube.com' },
+      summary: 'A ten-minute tour of a twelve-seat bar built around one record player, low lamps and a cedar counter.',
+    },
+    body: 'A tour of a small listening bar.\n\n## Related\n- [[japanese-listening-rooms]]: you saved the article in June\n- [[listening-bar-counter]]: the same counter\n',
+  });
+  const current = await (await fetch(server.url + '/api/profile')).json();
+  await send('PUT', '/api/profile', { text: PROFILE, baseHash: current.hash || undefined });
+  await mcp(token, 'suggest_profile_edit', {
+    section: 'How I like documents and writing',
+    change: 'Put measurements in centimetres first.',
+    reason: 'Corrected it twice while planning the reading corner.',
+    thread_title: 'Reading corner lamp',
+  });
+}
+
+async function send(method: string, path: string, json: unknown) {
+  const r = await fetch(server.url + path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) });
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+/** One MCP tool call over Streamable HTTP, as an agent would make it. */
+async function mcp(token: string, name: string, args: Record<string, unknown>) {
+  const r = await fetch(server.url + '/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  const body = await r.json();
+  if (body.result?.isError) throw new Error(body.result.content[0].text);
+}
+
+/** Wait for images and fonts, move the pointer out of the way. */
 async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -98,7 +156,8 @@ async function settle(page: Page) {
 }
 
 async function capture(page: Page, name: string, theme: Theme, opts: { keepStatus?: boolean } = {}) {
-  const raw = await page.screenshot({ style: opts.keepStatus ? '' : '[role="status"] { visibility: hidden !important; }' });
+  const style = '::-webkit-search-cancel-button { display: none !important; }' + (opts.keepStatus ? '' : ' [role="status"] { visibility: hidden !important; }');
+  const raw = await page.screenshot({ style });
   writeFileSync(test.info().outputPath(`${name}-${theme}-raw.png`), raw);
   writeFileSync(join(OUT, `${name}-${theme}.png`), await frame(raw, theme));
 }

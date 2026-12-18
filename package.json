@@ -2,7 +2,7 @@
   "name": "cabinet",
   "private": true,
   "version": "0.1.0",
-  "description": "Personal hobby, research and AI memory hub. Local-first Markdown library.",
+  "description": "Your idea library: capture from anywhere, Cabinet files and connects it. Local-first Markdown library.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.32.1",

@@ -1,0 +1,12 @@
+# User unit: ~/.config/systemd/user/cabinet-backup.service (see docs/SETUP.md → Home server).
+[Unit]
+Description=Back up the Cabinet library (git bundle + private state)
+
+[Service]
+Type=oneshot
+# Edit these to match your box. Paths must be absolute.
+Environment=CABINET_LIBRARY_DIR=%h/data/Cabinet
+Environment=CABINET_BACKUP_DIR=%h/backups/cabinet
+Environment=CABINET_BACKUP_KEEP=14
+# Environment=CABINET_BACKUP_REMOTE=laptop:Backups/Cabinet
+ExecStart=%h/homelab/cabinet/scripts/backup-cabinet.sh

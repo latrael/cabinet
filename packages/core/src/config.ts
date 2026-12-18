@@ -21,7 +21,23 @@ export interface LibraryConfig {
     openaiModel: string;
     openaiEmbedModel: string;
     enrichOnCapture: boolean;
+    /** Apply enrichment (title, summary, tags, category) directly instead of queueing suggestions. */
+    autoApply: boolean;
+    /** Link each new item to its closest existing items. */
+    connect: { enabled: boolean; max: number; minScore: number };
     inboxAgent: { enabled: boolean; intervalMinutes: number };
+  };
+  /** Email capture: poll an IMAP mailbox and file each new message (see docs/EMAIL.md). */
+  email: {
+    enabled: boolean;
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    mailbox: string;
+    /** The address you forward to, shown on Settings → Capture. Defaults to `user`. */
+    address?: string;
+    intervalMinutes: number;
   };
   telegram: {
     enabled: boolean;
@@ -39,6 +55,8 @@ export interface LibrarySecrets {
   anthropicKey?: string;
   openaiKey?: string;
   telegramToken?: string;
+  /** IMAP password (an app password for Gmail) for email capture. */
+  imapPassword?: string;
   telegramPairing?: { code: string; expires: number };
   /** Bearer tokens. `kind` is absent for agent tokens (older files) and `'device'` for native-client device tokens. */
   tokens?: Array<{ id: string; name: string; hash: string; created: string; lastUsed?: string; scopes?: string[]; kind?: 'agent' | 'device' }>;
@@ -58,8 +76,11 @@ export function defaultConfig(name = 'Cabinet'): LibraryConfig {
       openaiModel: 'gpt-5.1-mini',
       openaiEmbedModel: 'text-embedding-3-small',
       enrichOnCapture: true,
-      inboxAgent: { enabled: true, intervalMinutes: 360 },
+      autoApply: true,
+      connect: { enabled: true, max: 3, minScore: 0.62 },
+      inboxAgent: { enabled: false, intervalMinutes: 360 },
     },
+    email: { enabled: false, host: 'imap.gmail.com', port: 993, secure: true, user: '', mailbox: 'INBOX', intervalMinutes: 5 },
     telegram: { enabled: false, allowedChats: [] },
     server: { allowRemote: false },
   };

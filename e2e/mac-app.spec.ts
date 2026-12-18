@@ -60,7 +60,7 @@ test.describe('inside the Mac app', () => {
     await expect(page.getByPlaceholder('Search, paste a link, or type a command')).toBeHidden();
 
     await page.evaluate(() => window.cabinetMac!.command('search'));
-    await expect(page).toHaveURL(/\/search$/);
+    await expect(page).toHaveURL(/\/library$/);
   });
 
   test('⌘K handled by the page is not undone by the menu echo', async ({ page }) => {

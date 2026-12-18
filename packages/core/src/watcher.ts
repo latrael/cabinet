@@ -13,7 +13,7 @@ export function isLibraryMarkdown(rel: string): boolean {
   if (!rel.toLowerCase().endsWith('.md')) return false;
   const parts = rel.split('/');
   if (parts.some((p) => IGNORED_DIRS.has(p) || p.startsWith('.'))) return false;
-  if (parts.length === 1 && ['agents.md', 'readme.md'].includes(parts[0].toLowerCase())) return false;
+  if (parts.length === 1 && ['agents.md', 'readme.md', 'profile.md'].includes(parts[0].toLowerCase())) return false;
   return true;
 }
 

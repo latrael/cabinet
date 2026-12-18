@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { getSection, setSection, type Author, type Item, type Library } from '@cabinet/core';
 import type { JobRunner } from '../jobs.ts';
 import { pdfMeta, pdfText, type Thumbs } from './media.ts';
+import { fetchYouTubeTranscript, findYtDlp } from './youtube.ts';
 import {
   decodeHtml,
   extractArticle,
@@ -24,9 +25,10 @@ export interface CaptureContext {
   why?: string;
   tags?: string[];
   collections?: string[];
+  /** Ignored: projects are leaving the product. Still accepted so older clients keep working. */
   projectId?: string;
   section?: string;
-  context?: string; // per-project context
+  context?: string;
   links?: string[]; // ids to connect to
   status?: 'inbox' | 'library';
   via?: string; // captured_via
@@ -40,7 +42,8 @@ export interface UrlCapture extends CaptureContext {
 
 export interface TextCapture extends CaptureContext {
   text: string;
-  kind?: 'text' | 'quote' | 'note';
+  /** `thought`: a dictated thought, filed as a text item with category `thought`. */
+  kind?: 'text' | 'quote' | 'note' | 'thought';
   author?: string; // quote attribution
   sourceUrl?: string;
 }
@@ -61,7 +64,14 @@ export interface CaptureHooks {
   afterExtract?: (itemId: string, author: Author) => void;
   /** Transcribe an audio attachment (absolute path) to text. */
   transcribe?: (absPath: string) => Promise<string>;
+  /** Fetch a YouTube video's captions as text (null when none). Defaults to yt-dlp. */
+  youtubeTranscript?: (url: string) => Promise<string | null>;
+  /** Whether YouTube transcripts can be fetched at all. Defaults to “yt-dlp is installed”. */
+  youtubeAvailable?: () => boolean;
 }
+
+/** Durable job kinds the capture pipeline registers on its JobRunner. */
+export const CAPTURE_JOB_KINDS = ['extract', 'pdf', 'transcribe', 'youtube'] as const;
 
 function firstWords(text: string, n = 8): string {
   const words = text.replace(/[>#*_`]/g, ' ').trim().split(/\s+/).slice(0, n).join(' ');
@@ -92,6 +102,21 @@ export class CapturePipeline {
     this.jobs = jobs;
     this.thumbs = thumbs;
     this.hooks = hooks;
+    this.registerJobs(jobs);
+  }
+
+  /** Register the durable job handlers for capture work (extract, pdf, transcribe, youtube). */
+  registerJobs(jobs: JobRunner = this.jobs) {
+    jobs.handle('extract', (id, author) => this.ifExists(id, () => this.extract(id, author)));
+    jobs.handle('pdf', (id, author) => this.ifExists(id, () => this.extractPdf(id, author)));
+    jobs.handle('transcribe', (id, author) => this.ifExists(id, () => this.transcribe(id, author)));
+    jobs.handle('youtube', (id, author) => this.ifExists(id, () => this.youtubeTranscript(id, author)));
+  }
+
+  /** A resumed job whose item was deleted meanwhile has nothing to do. */
+  private async ifExists(id: string, run: () => Promise<void>) {
+    if (!this.lib.index.getSummary(id)) return;
+    await run();
   }
 
   findByUrl(url: string): Item | null {
@@ -99,15 +124,8 @@ export class CapturePipeline {
     return row ? this.lib.read(row.id) : null;
   }
 
-  /** Post-create steps shared by all capture kinds: project, connections. */
+  /** Post-create steps shared by all capture kinds: connections. (`projectId` is ignored.) */
   private finish(item: Item, ctx: CaptureContext, author: Author): Item {
-    if (ctx.projectId) {
-      try {
-        this.lib.addToProject(ctx.projectId, item.id, { section: ctx.section, context: ctx.context }, author);
-      } catch (e) {
-        this.lib.emit('error-log', e);
-      }
-    }
     for (const target of ctx.links ?? []) {
       try {
         this.lib.linkItems(item.id, target, author);
@@ -119,7 +137,7 @@ export class CapturePipeline {
   }
 
   private status(ctx: CaptureContext): 'inbox' | 'library' {
-    return ctx.status ?? (ctx.projectId ? 'library' : 'inbox');
+    return ctx.status ?? 'inbox';
   }
 
   private previousCapture(ctx: CaptureContext, author: Author): CaptureResult | undefined {
@@ -134,10 +152,7 @@ export class CapturePipeline {
     if (previous) return previous;
     const url = normalizeUrl(input.url);
     const existing = this.findByUrl(url);
-    if (existing) {
-      if (input.projectId) this.finish(existing, { projectId: input.projectId, section: input.section, context: input.context }, author);
-      return { item: this.lib.read(existing.id), duplicate: true };
-    }
+    if (existing) return { item: this.lib.read(existing.id), duplicate: true };
     const video = parseVideoUrl(url);
     const guessed = (input.preview?.kind as string | undefined) ?? kindFromUrl(url) ?? 'link';
     const type = video ? 'video' : guessed === 'article' ? 'link' : guessed;
@@ -166,7 +181,7 @@ export class CapturePipeline {
       author,
     );
     if (p.image) void this.thumbs.get(p.image, 480);
-    this.jobs.add({ key: `extract:${item.id}`, label: `Fetching ${safeHost(url)}`, itemId: item.id, run: () => this.extract(item.id, author) });
+    this.jobs.add({ kind: 'extract', itemId: item.id, author, label: `Fetching ${safeHost(url)}` });
     return { item: this.finish(item, input, author) };
   }
 
@@ -181,8 +196,8 @@ export class CapturePipeline {
     const source: Record<string, unknown> = { ...((item.frontmatter.source as object) ?? {}) };
     let content: string | undefined;
     let ok = false;
+    const video = parseVideoUrl(url);
     try {
-      const video = parseVideoUrl(url);
       if (video) {
         const o = await fetchOEmbed(video, url);
         if (o) {
@@ -258,7 +273,45 @@ export class CapturePipeline {
     if (item.frontmatter.extraction === 'manual') delete fm.extraction;
     this.lib.update(id, { frontmatter: fm as any, body }, author, `fetch “${(fm.title as string) ?? item.title}”`);
     if (typeof fm.cover === 'string') void this.thumbs.get(fm.cover, 480);
+    // YouTube: fetch the captions next; enrichment waits for them so the summary can use them.
+    if (video?.provider === 'youtube' && this.youtubeAvailable()) {
+      this.jobs.add({ kind: 'youtube', itemId: id, author, label: 'Fetching the transcript' });
+      return;
+    }
     if (ok) this.hooks.afterExtract?.(id, author);
+  }
+
+  private youtubeAvailable(): boolean {
+    if (this.hooks.youtubeAvailable) return this.hooks.youtubeAvailable();
+    if (this.hooks.youtubeTranscript) return true;
+    // Offline mode (CABINET_BLOCK_NETWORK) must not reach out through a child process either.
+    if ((globalThis.fetch as { __cabinetBlocked?: boolean }).__cabinetBlocked) return false;
+    return !!findYtDlp();
+  }
+
+  /** Background: store a YouTube video's captions as its `## Content`, then enrich it. */
+  async youtubeTranscript(id: string, author: Author = 'you'): Promise<void> {
+    const item = this.lib.read(id);
+    const url = (item.frontmatter.source as any)?.url as string | undefined;
+    if (!url || parseVideoUrl(url)?.provider !== 'youtube') return;
+    let text: string | null = null;
+    if (!getSection(item.body, 'Content')) {
+      try {
+        text = await (this.hooks.youtubeTranscript ?? ((u: string) => fetchYouTubeTranscript(u)))(url);
+      } catch (e) {
+        this.lib.emit('error-log', e);
+      }
+    }
+    if (text?.trim()) {
+      const cur = this.lib.read(id);
+      // Content pasted by hand while yt-dlp was running wins.
+      if (!getSection(cur.body, 'Content') && cur.frontmatter.extraction !== 'manual') {
+        const body = setSection(cur.body, 'Content', text.trim(), { before: ['Timestamps'] });
+        this.lib.update(id, { body, frontmatter: { extraction: 'ok' } }, author, `transcript for “${cur.title}”`);
+      }
+    }
+    // No captions: the item stays as it is, and is enriched from its title and notes.
+    this.hooks.afterExtract?.(id, author);
   }
 
   /** Paste content by hand when extraction failed. */
@@ -272,7 +325,7 @@ export class CapturePipeline {
 
   refetch(id: string, author: Author = 'you') {
     this.lib.update(id, { frontmatter: { extraction: 'pending' } }, author);
-    this.jobs.add({ key: `extract:${id}`, label: 'Fetching again', itemId: id, run: () => this.extract(id, author) });
+    this.jobs.add({ kind: 'extract', itemId: id, author, label: 'Fetching again' });
   }
 
   captureText(input: TextCapture, author: Author = 'you'): CaptureResult {
@@ -281,7 +334,8 @@ export class CapturePipeline {
     const text = input.text.trim();
     if (!text) throw new Error('Nothing to capture');
     if (looksLikeUrl(text) && input.kind !== 'quote' && input.kind !== 'note') return this.captureUrl({ ...input, url: text }, author);
-    const kind = input.kind ?? 'text';
+    const thought = input.kind === 'thought';
+    const kind: 'text' | 'quote' | 'note' = input.kind === 'thought' || !input.kind ? 'text' : input.kind;
     let body: string;
     let title = input.title?.trim();
     if (kind === 'quote') {
@@ -298,7 +352,7 @@ export class CapturePipeline {
     const item = this.lib.create(
       {
         id: input.captureId,
-        type: kind === 'note' ? 'note' : kind,
+        type: kind,
         title,
         body,
         why: input.why,
@@ -306,7 +360,13 @@ export class CapturePipeline {
         collections: input.collections,
         status: this.status(input),
         captured_via: input.via ?? 'web',
-        frontmatter: input.author || input.sourceUrl ? { source: { author: input.author, url: input.sourceUrl } } : undefined,
+        frontmatter:
+          input.author || input.sourceUrl || thought
+            ? {
+                ...(input.author || input.sourceUrl ? { source: { author: input.author, url: input.sourceUrl } } : {}),
+                ...(thought ? { category: 'thought' } : {}),
+              }
+            : undefined,
       },
       author,
     );
@@ -352,8 +412,8 @@ export class CapturePipeline {
       author,
     );
     if (isImage || isPdf) void this.thumbs.get(rel, 480);
-    if (isPdf) this.jobs.add({ key: `pdf:${item.id}`, label: 'Reading PDF', itemId: item.id, run: () => this.extractPdf(item.id, author) });
-    else if (isAudio) this.jobs.add({ key: `transcribe:${item.id}`, label: 'Transcribing', itemId: item.id, run: () => this.transcribe(item.id, author) });
+    if (isPdf) this.jobs.add({ kind: 'pdf', itemId: item.id, author, label: 'Reading PDF' });
+    else if (isAudio) this.jobs.add({ kind: 'transcribe', itemId: item.id, author, label: 'Transcribing' });
     else this.hooks.afterExtract?.(item.id, author);
     return { item: this.finish(item, input, author) };
   }

@@ -27,7 +27,7 @@ import './library-drawer.css';
 
 const PAGE = 40;
 const PHONE_QUERY = '(max-width: 899px)';
-const EXCLUDED: ReadonlySet<ItemType> = new Set(['project', 'collection', 'memory']);
+const EXCLUDED: ReadonlySet<ItemType> = new Set(['project', 'collection']);
 const ADDABLE: ItemType[] = ['note', ...SOURCE_KINDS];
 
 type Chip = 'all' | 'inbox' | 'notes' | 'sources';

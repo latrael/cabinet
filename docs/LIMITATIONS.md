@@ -23,6 +23,8 @@ Earlier MCP documentation records a real Claude Code stdio check. Milestone 10 r
 
 ## Not yet verified
 
+- **iPhone Shortcuts on a real device, email capture against a real Gmail account, and the reboot/backup check on the home server** are documented and covered by automated tests, but need the owner's devices and accounts; see the revamp PR for what was run where.
+
 - **Live Telegram:** middleware/API requests and Settings flows use mocks; real BotFather/phone delivery still needs an owner-supplied token.
 - **Hosted AI:** no live Anthropic/OpenAI calls were made for this milestone. Keys, billing, account model access and model-specific behavior remain user setup. Choose model IDs supported by your account rather than assuming bundled defaults stay current.
 - **Native Windows/Linux:** runtime paths are designed for portability, but native Windows and a bare Linux host were not tested. Linux ARM64 was tested inside Docker; Linux AMD64 image execution was not tested here.
@@ -69,23 +71,24 @@ Content ZIPs exclude secrets, state, cache and index. They are useful for portab
 
 Restore needs a writable parent on the same filesystem because it renames the library to a sibling backup. Mount the parent directory in Docker. Run one web server per library and stop it before offline CLI restore or complete filesystem backup. Local MCP stdio clients may share access, but this is not collaborative multi-user storage or a distributed filesystem protocol.
 
-The background queue is in memory. A forced exit can leave extraction pending; jobs are not automatically resumed after a crash. The original saved capture/attachment remains. Retry supported URL extraction or supply content manually; voice notes can be resent. Graceful shutdown waits for jobs, but a service/container stop timeout can interrupt a long task.
+Background jobs (extraction, PDF text, transcription, YouTube transcripts, enrichment) are persisted in `.cabinet/state.sqlite` and resumed on startup, so a crash or reboot mid-job re-runs that job. A job that fails three times is dropped and listed under Settings → jobs; the saved capture stays, and you can retry extraction or paste content by hand. Losing `state.sqlite` loses only the pending queue, not library content.
 
 ## Capture, search and AI
 
 - Article extraction works on fetched HTML; it does not execute a website's JavaScript, log in to subscriptions or bypass access controls. Failed extraction keeps the source link and offers manual content.
 - PDFs use their existing text layer; scanned pages have no OCR. Thumbnail/rendering support depends on the native image/PDF libraries available in the package.
-- Video capture stores metadata, a playable embed/bookmark and optional timestamp notes. It does not download video or generate video transcripts.
+- YouTube captures get their captions (manual or auto-generated, English first) as a timestamped transcript through `yt-dlp`, which the Docker image bundles. Videos without captions, and other video sites, keep metadata, a playable embed and optional timestamp notes. Cabinet never downloads video and does not transcribe audio from videos.
 - Voice transcription is CPU-based in this Docker image, depends on installed binaries/model and may be inaccurate. Audio conversion has a two-minute timeout; Whisper has a fifteen-minute timeout. Missing/failed transcription keeps the audio.
 - File uploads and ZIP exports are buffered in memory; large attachments/libraries require enough RAM.
 - Keyword search works offline. Meaning search requires embeddings and initially takes time to index a library; its brute-force vector comparison is intended for personal-scale collections.
 - Ollama is a separate service; the app does not start it or download its models. The Docker image does not include AI/speech models or GPU configuration. Container connectivity to host Ollama must be configured.
-- Enrichment suggestions wait for acceptance. MCP and chat tools can write when invoked for tasks such as remembering/creating notes; they are not read-only search interfaces.
+- Enrichment is applied automatically by default (title when the captured one is a placeholder, summary, tags, category, up to three related links), each as a git commit authored `cabinet`. Settings can switch back to suggestions that wait for acceptance. Quality depends on the configured model; small local models write plainer summaries.
+- MCP tools can capture and write notes when invoked; agents cannot write the profile, only suggest edits.
 - Source fetches, remote images/video embeds and Telegram use the network. Transcription itself is local; configured hosted AI sends relevant text/context to that provider. “Local-first” does not mean every optional integration is offline.
 
 ## Access and operations
 
-Cabinet has one owner, no user roles and no tenant isolation. Local loopback requests with an accepted Host header are trusted. Remote browser access requires a passphrase; HTTP MCP always requires a per-agent token. Device tokens for native clients are limited to capture and reading the project list and counts. Tailscale does not bypass these checks. Some administrative settings can only be changed locally; Docker users bootstrap/change their passphrase through the CLI.
+Cabinet has one owner, no user roles and no tenant isolation. Local loopback requests with an accepted Host header are trusted. Remote browser access requires a passphrase; HTTP MCP always requires a per-agent token. Device tokens for native clients (iPhone Shortcuts, the Mac app) are limited to capture and reading counts and the legacy project list. Tailscale does not bypass these checks. Some administrative settings can only be changed locally; Docker users bootstrap/change their passphrase through the CLI.
 
 Cabinet serves HTTP without built-in TLS, and the library is not encrypted by the app. Secrets are local files excluded from Git/exports (passphrases, agent tokens and device tokens are stored as hashes); filesystem/account access still matters. This package is intended for a trusted personal computer/private network, not direct public multi-tenant hosting. Port forwarding/reverse proxies do not turn it into a hardened public service.
 

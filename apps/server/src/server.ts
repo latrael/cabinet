@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serve, type ServerType } from '@hono/node-server';
-import { Library, reconcileMemoryLifecycles } from '@cabinet/core';
+import { Library } from '@cabinet/core';
 import { createApp } from './app.ts';
 import { Auth } from './auth.ts';
 import { CapturePipeline } from './capture/pipeline.ts';
@@ -42,14 +42,7 @@ export function defaultWebDist(): string | null {
 }
 
 export async function buildContext(opts: StartOptions): Promise<ServerContext> {
-  const openLib = async () => {
-    const opened = await Library.open(opts.library, { watch: opts.watch ?? true, git: opts.git, debounceMs: opts.gitDebounceMs });
-    const repaired = reconcileMemoryLifecycles(opened);
-    if (!opts.quiet && (repaired.activated > 0 || repaired.rejected > 0)) {
-      console.log(`[cabinet] reconciled memory lifecycles: ${repaired.activated} activated, ${repaired.rejected} rejected`);
-    }
-    return opened;
-  };
+  const openLib = () => Library.open(opts.library, { watch: opts.watch ?? true, git: opts.git, debounceMs: opts.gitDebounceMs });
   const lib = await openLib();
   const jobs = new JobRunner(lib);
   const thumbs = new Thumbs(lib.root);
@@ -69,11 +62,13 @@ export async function buildContext(opts: StartOptions): Promise<ServerContext> {
       const listeners = lib.listeners('error-log');
       ctx.lib = await openLib();
       for (const l of listeners) ctx.lib.on('error-log', l as any);
+      ctx.jobs.stop();
       ctx.jobs = new JobRunner(ctx.lib);
       ctx.thumbs = new Thumbs(ctx.lib.root);
       ctx.capture = new CapturePipeline(ctx.lib, ctx.jobs, ctx.thumbs, ctx.capture.hooks);
       ctx.auth = new Auth(ctx.lib, { extraHosts: opts.extraHosts });
       await ctx.extras.onReopen?.();
+      wireJobs(ctx);
     },
   };
   if (!opts.quiet) lib.on('error-log', (e) => console.error('[cabinet]', e instanceof Error ? e.message : e));
@@ -81,7 +76,21 @@ export async function buildContext(opts: StartOptions): Promise<ServerContext> {
   ctx.capture.hooks.transcribe = ctx.transcriber ? (p) => ctx.transcriber!.transcribe(p) : undefined;
   ctx.ai = (await opts.ai?.(ctx)) ?? null;
   ctx.capture.hooks.afterExtract = (id, author) => ctx.ai?.onItemChanged(id, author);
+  const resumed = wireJobs(ctx);
+  if (!opts.quiet && resumed) console.log(`[cabinet] resumed ${resumed} pending ${resumed === 1 ? 'job' : 'jobs'}`);
   return ctx;
+}
+
+/**
+ * Register the durable job handlers on the current JobRunner and resume the jobs a previous run
+ * left in `state.sqlite`. Called at startup and after a restore swaps the library.
+ */
+export function wireJobs(ctx: ServerContext): number {
+  ctx.capture.registerJobs(ctx.jobs);
+  ctx.jobs.handle('enrich', async (id) => {
+    if (ctx.ai && ctx.lib.index.getSummary(id)) await ctx.ai.enrich(id);
+  });
+  return ctx.jobs.resume();
 }
 
 /** Simulate having no internet: only loopback hosts can be fetched (used by offline tests). */
@@ -128,6 +137,7 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
         (server as any).closeAllConnections?.();
         server.close(() => r());
       });
+      ctx.jobs.stop();
       await ctx.jobs.idle();
       await ctx.lib.close();
     },

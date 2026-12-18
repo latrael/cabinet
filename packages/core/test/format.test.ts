@@ -36,7 +36,7 @@ describe('frontmatter round-trip', () => {
   });
 
   test('every sample file is already canonical (byte-identical round-trip)', () => {
-    for (const folder of ['notes', 'sources', 'projects', 'collections', 'memories']) {
+    for (const folder of ['notes', 'sources', 'projects', 'collections']) {
       for (const f of readdirSync(join(SAMPLE, folder))) {
         const text = readFileSync(join(SAMPLE, folder, f), 'utf8');
         const p = parseMarkdown(text);

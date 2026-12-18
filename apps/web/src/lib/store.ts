@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import type { Item } from '@cabinet/core/types';
-import type { DraggedLibraryItem } from './library-drag.ts';
 
 /** Where a captured item should be placed after it is saved: a canvas and a point on it (world coordinates). */
 export interface CapturePlacement {
@@ -27,8 +26,7 @@ export type CanvasDialog =
 export interface UiState {
   capture: CaptureSeed | null;
   palette: boolean;
-  paletteMode: 'search' | 'new-project' | 'canvases';
-  newProjectMaterial?: DraggedLibraryItem;
+  paletteMode: 'search' | 'canvases';
   /** The project currently open, so pastes go straight into it. */
   activeProject: { id: string; title: string; sections: string[] } | null;
   toasts: Array<{ id: number; text: string; tone?: 'ok' | 'error'; action?: { label: string; run: () => void } }>;
@@ -65,10 +63,6 @@ export function toast(text: string, opts: { tone?: 'ok' | 'error'; action?: { la
 
 export function openCapture(seed: CaptureSeed = {}) {
   setUi({ capture: seed, palette: false });
-}
-
-export function openNewProject(material?: DraggedLibraryItem) {
-  setUi({ palette: true, paletteMode: 'new-project', newProjectMaterial: material });
 }
 
 export function openCanvasDialog(dialog: CanvasDialog) {

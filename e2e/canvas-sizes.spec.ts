@@ -54,7 +54,7 @@ test.beforeEach(async ({ page }) => {
   await blockInternet(page);
 });
 
-test('the list tile and the Home tile draw a canvas with zero and negative sizes without errors', async ({ page }) => {
+test('the list tile draws a canvas with zero and negative sizes without errors', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto(`${srv.url}/canvases`);
   const tile = page.getByTestId('canvas-list').locator('.cv-tile-link', { hasText: 'Odd sizes' });
@@ -68,8 +68,6 @@ test('the list tile and the Home tile draw a canvas with zero and negative sizes
   }
   await expect(tile.locator('.cv-tile-preview path.cv-tile-edge')).toHaveCount(1);
 
-  await page.goto(srv.url + '/');
-  await expect(page.locator('.cv-tile-preview').first()).toBeVisible();
   expect(errors).toEqual([]);
   expect(raw()).toBe(ODD);
 });

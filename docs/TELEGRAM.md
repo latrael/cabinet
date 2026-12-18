@@ -7,7 +7,7 @@ Your library remains in its own folder (by default `~/Cabinet`), outside the app
 ## Connect your bot
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token.
-2. In Cabinet's **Settings → Telegram**, save the token and enable the bot. The status will show the bot's username when connected.
+2. In Cabinet's **Settings → Capture → Telegram**, save the token and enable the bot. The status will show the bot's username when connected.
 3. Click **Pair a chat**. In a **private chat** with your bot, send `/pair 123456` using the code shown in Settings.
 4. The code expires after ten minutes and can only be used once. If pairing fails repeatedly, generate a new code.
 5. Your paired chat appears in Settings automatically. **Remove** revokes its access. Groups and channels are not supported.
@@ -41,7 +41,7 @@ Download the multilingual `ggml-base.bin` model using the instructions in the [o
 
 Alternatively, point `CABINET_WHISPER_MODEL` at your model file. Use `CABINET_WHISPER_BIN` and `CABINET_FFMPEG_BIN` for executable paths outside `PATH`. Restart Cabinet after changing its environment. On Linux/Windows, install native ffmpeg and whisper.cpp executables and set these paths as needed; this milestone was tested on macOS.
 
-**Settings → Telegram** shows whether transcription is ready. Missing tools/models or failed transcription do not discard the audio: the item keeps its attachment and is marked `extraction: failed`. You can add its content manually. Manual content supplied while transcription is running is preserved.
+**Settings → Capture → Telegram** shows whether transcription is ready. Missing tools/models or failed transcription do not discard the audio: the item keeps its attachment and is marked `extraction: failed`. You can add its content manually. Manual content supplied while transcription is running is preserved.
 
 Voice audio passes through Telegram's servers before Cabinet downloads it. Transcription itself runs locally using ffmpeg and whisper.cpp. `/ask` and enrichment use your selected AI provider, which may be a remote provider if you configured one.
 

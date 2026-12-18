@@ -21,7 +21,6 @@ import { newId, nowIso, safeFileName, sha1, slugify } from './ids.ts';
 import { LibraryIndex } from './index-db.ts';
 import { buildRecord, itemFromText } from './item.ts';
 import { linkKey, rewriteLinks } from './links.ts';
-import { memoryEventData } from './memory.ts';
 import { addEntry, parseMaterial, writeMaterial } from './project.ts';
 import { StateStore } from './state.ts';
 import { folderForType, type Author, type Frontmatter, type Item, type ItemType, type LibraryEvent, type Status } from './types.ts';
@@ -73,12 +72,12 @@ export interface UpdateInput {
   renameFile?: boolean;
 }
 
-/** Item types a canvas may write `[[links]]` into: the owner's own writing, never saved sources or memories. */
+/** Item types a canvas may write `[[links]]` into: the owner's own writing, never saved sources. */
 export const CANVAS_LINK_TYPES: ReadonlySet<string> = new Set(['note', 'project', 'collection']);
 /** The section of a note that canvases which link notes keep up to date. Hand edits there are replaced. */
 export const CANVAS_LINKS_HEADING = 'Canvas links';
 
-export const CONTENT_FOLDERS = ['notes', 'sources', 'projects', 'collections', 'memories'];
+export const CONTENT_FOLDERS = ['notes', 'sources', 'projects', 'collections'];
 
 export function normalizeTag(t: string): string {
   return t
@@ -295,10 +294,6 @@ export class Library extends EventEmitter {
       if (!item) return;
       this.git?.track(e.path, 'you', `edit “${item.title}” (external)`);
       this.emitEvent({ kind: known ? 'updated' : 'created', id: item.id, path: e.path, origin: 'disk' });
-      const memData = memoryEventData(item);
-      if (memData) {
-        this.emitEvent({ kind: 'memory', id: item.id, path: e.path, origin: 'disk', data: memData });
-      }
     } catch (err) {
       this.emit('error-log', err);
     }
@@ -374,7 +369,7 @@ export class Library extends EventEmitter {
       id: input.id ?? newId(),
       type: input.type,
       title,
-      status: input.status ?? (['note', 'project', 'collection', 'memory'].includes(input.type) ? 'library' : 'inbox'),
+      status: input.status ?? (['note', 'project', 'collection'].includes(input.type) ? 'library' : 'inbox'),
       created: input.created ?? now,
       updated: input.created ?? now,
       why: input.why?.trim() || undefined,
@@ -509,7 +504,7 @@ export class Library extends EventEmitter {
   /**
    * The `## Canvas links` lines an item should have: one `- [[target]]: label` per arrow on a
    * canvas that links notes (#48). A link is written into the note the arrow starts from, or
-   * into the other end when the start is a source, a memory or not an item. Empty when none.
+   * into the other end when the start is a source or not an item. Empty when none.
    */
   canvasLinkLines(path: string): string[] {
     const id = this.index.idForPath(path);

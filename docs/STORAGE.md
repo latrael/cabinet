@@ -9,11 +9,9 @@ Markdown with YAML frontmatter and attachments are the source of truth. The app 
 ```text
 Cabinet/
   AGENTS.md
+  profile.md
   notes/<slug>.md
   sources/<slug>.md
-  projects/<slug>.md
-  collections/<slug>.md
-  memories/<slug>.md
   canvases/<slug>.canvas
   attachments/YYYY/MM/<id>-<filename>.<ext>
   .cabinet/
@@ -29,7 +27,7 @@ Cabinet/
   .git/
 ```
 
-Notes, sources, projects, collections and memories contain indexed Markdown items. `canvases/` holds [JSON Canvas](#canvases) files, which are not indexed as items. Other non-hidden Markdown files can also be indexed; `AGENTS.md` is agent guidance rather than a library item. Attachment paths use forward slashes relative to the library root. Binary files are kept as files rather than embedded into Markdown.
+Notes and sources contain indexed Markdown items (`projects/` and `collections/` from older libraries are still read). `profile.md` is the owner's "how I work" page served to agents by `get_profile`; it is not an item. `canvases/` holds [JSON Canvas](#canvases) files, which are not indexed as items. Other non-hidden Markdown files can also be indexed; `AGENTS.md` is agent guidance rather than a library item. Attachment paths use forward slashes relative to the library root. Binary files are kept as files rather than embedded into Markdown.
 
 ## Frontmatter
 
@@ -64,7 +62,7 @@ Extracted article text goes here.
 | Field | Meaning |
 | --- | --- |
 | `id` | ULID identity; preserved through app renames. Do not change it. |
-| `type` | `note`, `article`, `link`, `quote`, `text`, `video`, `image`, `pdf`, `audio`, `project`, `collection`, `memory` |
+| `type` | `note`, `article`, `link`, `quote`, `text`, `video`, `image`, `pdf`, `audio`, `project`, `collection` (legacy) |
 | `title` | Display name; files have a separate slug derived from their filename |
 | `created`, `updated` | ISO timestamps; app updates preserve `created` |
 | `status` | `inbox`, `library` or `archived`; app-created captures default to inbox |
@@ -72,7 +70,9 @@ Extracted article text goes here.
 | `tags`, `collections` | Membership arrays; tags are normalized by the app |
 | `aliases` | Alternative names for link resolution |
 | `source` | Optional `url`, `author`, `site`, `published` |
-| `captured_via` | Provenance such as `web`, `telegram`, `cli` or `mcp:<agent>` |
+| `summary` | Two or three sentences Cabinet wrote (or you edited) |
+| `category` | Cabinet's guess: `idea`, `link`, `video`, `reference`, `quote` or `thought` |
+| `captured_via` | Provenance such as `web`, `device` (iPhone Shortcuts, Mac app), `email`, `telegram`, `nabilcode`, `cli` or `mcp:<agent>` |
 | `attachment`, `cover` | Relative attachment paths; a cover can also originate as a remote URL cached for display |
 | `extraction` | `pending`, `ok`, `failed` or `manual` |
 

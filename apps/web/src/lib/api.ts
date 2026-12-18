@@ -1,5 +1,4 @@
 import type { Item, ItemSummary, LinkKind, SearchHit } from '@cabinet/core/types';
-import type { ProjectPreview, ProjectPreviewEntry } from '@cabinet/core/project';
 import type { CanvasDetail, CanvasDocument, CanvasErrorCode, CanvasSummary, ItemCanvasRef } from '@cabinet/core/canvas';
 
 export class ApiError extends Error {
@@ -64,7 +63,6 @@ export interface ItemDetail {
   item: Item;
   backlinks: Backlink[];
   outgoing: OutLink[];
-  projects: Array<{ projectId: string; section?: string; context?: string; project: ItemSummary }>;
   suggestions: Suggestion[];
   duplicate?: boolean;
 }
@@ -82,42 +80,6 @@ export type { Item, ItemSummary, SearchHit };
 export async function saveItem(id: string, patch: { body?: string; frontmatter?: Record<string, unknown>; baseHash?: string; renameFile?: boolean }) {
   return api<ItemDetail>(`/api/items/${id}`, { method: 'PUT', json: patch });
 }
-
-export interface ProjectPreviewSheet extends ProjectPreviewEntry {
-  /** Ready-to-use thumbnail URL for `cover`, when there is one. */
-  thumb?: string;
-}
-export interface ProjectWithPreview extends ItemSummary {
-  type: 'project';
-  preview: Omit<ProjectPreview, 'entries'> & { entries: ProjectPreviewSheet[] };
-}
-
-/**
- * Projects with their folder-card / Continue-card preview in one request:
- * first material items, item count, checklist progress and next step.
- * Group by `projectStatus` (active / paused / done) on the client.
- */
-export async function fetchProjectPreviews(opts: { sort?: 'created' | 'updated' | 'title'; order?: 'asc' | 'desc'; limit?: number; thumbWidth?: number } = {}) {
-  const p = new URLSearchParams({ type: 'project', preview: '1', sort: opts.sort ?? 'updated', limit: String(opts.limit ?? 200) });
-  if (opts.order) p.set('order', opts.order);
-  const r = await api<{ items: Array<ItemSummary & { preview: ProjectPreview }>; total: number }>(`/api/items?${p}`);
-  const w = opts.thumbWidth ?? 360;
-  return {
-    total: r.total,
-    items: r.items.map(
-      (i): ProjectWithPreview => ({
-        ...i,
-        type: 'project',
-        preview: { ...i.preview, entries: i.preview.entries.map((e) => (e.cover ? { ...e, thumb: thumbUrl(e.cover, w) } : e)) },
-      }),
-    ),
-  };
-}
-
-export const projectPreviewsQuery = {
-  queryKey: ['items', 'projects', 'previews'],
-  queryFn: () => fetchProjectPreviews(),
-};
 
 // ------------------------------------------------------------ canvases
 
@@ -239,3 +201,93 @@ export const canvasQuery = (slug: string) => ({
   queryKey: canvasKeys.detail(slug),
   queryFn: () => getCanvas(slug),
 });
+
+// ------------------------------------------------------------ today
+
+/** An item as Today shows it. `capturedVia` is read when the server sends it. */
+export type TodayItemSummary = ItemSummary & { capturedVia?: string; captured_via?: string };
+
+export interface TodayItem {
+  item: TodayItemSummary;
+  summary?: string;
+  connections: Array<{ item: ItemSummary; reason?: string }>;
+}
+export interface PastItem {
+  item: ItemSummary;
+  summary?: string;
+  because: { id: string; title: string };
+  reason: string;
+}
+export interface TodayView {
+  since: string | null;
+  inboxCount: number;
+  items: TodayItem[];
+  past: PastItem[];
+  sources: Record<string, number>;
+  lastCapture: string | null;
+  pending: number;
+}
+
+export const todayQuery = {
+  queryKey: ['today'] as const,
+  queryFn: () => api<TodayView>('/api/today'),
+};
+
+/** Keep (`library`), archive, or put back in the inbox. */
+export function setItemStatus(id: string, status: 'inbox' | 'library' | 'archived') {
+  return api<ItemDetail>(`/api/items/${encodeURIComponent(id)}/status`, { method: 'POST', json: { status } });
+}
+
+/** Today was looked at: the next "since" starts now. */
+export function markTodaySeen() {
+  return api<{ ok: true }>('/api/today/seen', { method: 'POST', json: {} });
+}
+
+// ------------------------------------------------------------ profile
+
+export interface ProfileView {
+  exists: boolean;
+  text: string;
+  hash: string;
+  injected: string;
+  injectedBytes: number;
+  cap: number;
+  words: number;
+  truncated: boolean;
+}
+export interface ProfileSuggestion {
+  id: string;
+  section: string;
+  change: string;
+  reason: string;
+  quote?: string;
+  agent: string;
+  threadTitle?: string;
+  created: string;
+  status: 'pending' | 'accepted' | 'dismissed';
+}
+
+export const profileKeys = {
+  profile: ['profile'] as const,
+  suggestions: ['profile', 'suggestions'] as const,
+};
+
+export const profileQuery = {
+  queryKey: profileKeys.profile,
+  queryFn: () => api<ProfileView>('/api/profile'),
+};
+export const profileSuggestionsQuery = {
+  queryKey: profileKeys.suggestions,
+  queryFn: async () => (await api<{ suggestions: ProfileSuggestion[] }>('/api/profile/suggestions')).suggestions,
+};
+
+/** Save the profile. Throws `ApiError` 409 (`data.current`) when `baseHash` is stale. */
+export function saveProfile(text: string, baseHash?: string) {
+  return api<ProfileView>('/api/profile', { method: 'PUT', json: { text, baseHash } });
+}
+export function acceptProfileSuggestion(id: string, change?: string) {
+  return api<ProfileView>(`/api/profile/suggestions/${encodeURIComponent(id)}/accept`, { method: 'POST', json: change === undefined ? {} : { change } });
+}
+export function dismissProfileSuggestion(id: string) {
+  return api<{ ok: true }>(`/api/profile/suggestions/${encodeURIComponent(id)}/dismiss`, { method: 'POST', json: {} });
+}

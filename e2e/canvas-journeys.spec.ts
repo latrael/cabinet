@@ -499,7 +499,9 @@ test.describe('phone', () => {
     await page.getByTestId('canvas-library-button').tap();
     await expect(drawer(page)).toBeVisible();
     await expect(row(page, 'Add Vinyl care')).toBeVisible();
-    await expect.poll(async () => Math.round((await drawer(page).boundingBox())!.y + (await drawer(page).boundingBox())!.height)).toBe(844);
+    // The sheet rises from the bottom of the canvas, which ends at the app's tab bar.
+    const bottom = Math.round(844 - (await page.getByTestId('tabbar').boundingBox())!.height);
+    await expect.poll(async () => Math.round((await drawer(page).boundingBox())!.y + (await drawer(page).boundingBox())!.height)).toBe(bottom);
     const sheet = (await drawer(page).boundingBox())!;
     await row(page, 'Add Vinyl care').tap();
     await expect.poll(() => file().nodes.filter((n) => n.type === 'file' && n.file === 'notes/vinyl-care.md').length).toBe(1);
@@ -569,6 +571,10 @@ test('the drag image is the real card, complete at dragstart', async ({ page }) 
   const source = row(page, 'Add Listening bar counter');
   const b = (await source.boundingBox())!;
   await page.mouse.move(b.x + 40, b.y + b.height / 2);
+  // Hovering renders the ghost off-screen; its picture loads before a person can start dragging.
+  await expect
+    .poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('.cv-lib-ghost img')].filter((i) => i.complete && i.naturalWidth > 0).length))
+    .toBe(1);
   await page.mouse.down();
   await page.mouse.move(600, 500, { steps: 10 });
   await expect(page.getByTestId('canvas-drop-preview')).toBeVisible();

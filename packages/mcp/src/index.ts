@@ -26,7 +26,7 @@ export function depsFromContext(ctx: HttpCtx, agent: string, defaults?: McpDeps[
     related: ctx.ai ? (t, o) => ctx.ai!.related!(t, o) : undefined,
     onChanged: (id) => ctx.ai?.onItemChanged(id, author),
     capture: async (input) => {
-      const fields = { why: input.why, tags: input.tags, projectId: input.projectId, section: input.section, context: input.context, title: input.title, via: input.via };
+      const fields = { why: input.why, tags: input.tags, title: input.title, via: input.via };
       return input.url
         ? ctx.capture.captureUrl({ url: input.url, ...fields }, author)
         : ctx.capture.captureText({ text: input.text ?? '', kind: input.kind, author: input.author, ...fields }, author);
@@ -51,8 +51,8 @@ export function mountHttp(ctx: HttpCtx) {
       }
       const agent = String(c.get('author')).replace(/^agent:/, '');
       const threadId = c.req.header('x-cabinet-thread')?.trim() || undefined;
-      const project = c.req.header('x-cabinet-project')?.trim() || undefined;
-      const defaults = threadId || project ? { threadId, project } : undefined;
+      const threadTitle = c.req.header('x-cabinet-thread-title')?.trim() || undefined;
+      const defaults = threadId || threadTitle ? { threadId, threadTitle } : undefined;
       const server = createCabinetMcpServer(depsFromContext(ctx, agent, defaults));
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       await server.connect(transport);

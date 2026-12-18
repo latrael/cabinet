@@ -27,7 +27,7 @@ describe('indexing and links', () => {
   test('indexes the sample library', async () => {
     const lib = await openSample();
     const c = lib.index.counts();
-    expect(c.total).toBe(24);
+    expect(c.total).toBe(22);
     expect(c.project).toBe(3);
     expect(c.inbox).toBe(2);
   });
@@ -195,7 +195,7 @@ describe('git auto-commit', () => {
   test('commits are attributed to who made the change', async () => {
     const lib = await openSample({ git: true, debounceMs: 50 });
     lib.create({ type: 'note', title: 'By me' }, 'you');
-    lib.create({ type: 'memory', title: 'Agent fact' }, 'agent:claude');
+    lib.create({ type: 'note', title: 'Agent fact' }, 'agent:claude');
     lib.create({ type: 'text', title: 'From phone' }, 'telegram');
     await lib.git!.flush();
     const log = await simpleGit(lib.root).log();
