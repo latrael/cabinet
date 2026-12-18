@@ -32,7 +32,7 @@ test('Telegram settings: enable, pair, refresh status, revoke and disable', asyn
   });
   try {
     await blockInternet(page);
-    await page.goto(srv.url + '/settings');
+    await page.goto(srv.url + '/settings/capture');
     await expect(page.getByTestId('telegram-status')).toContainText('Bot not running');
     await page.getByPlaceholder('123456:ABC…').fill('123456:fake-test-token');
     await page.locator('label').filter({ hasText: 'Bot token from @BotFather' }).getByRole('button', { name: 'Save', exact: true }).click();
@@ -47,10 +47,10 @@ test('Telegram settings: enable, pair, refresh status, revoke and disable', asyn
     await bot!.handleUpdate({ update_id: 1, message: { message_id: 1, date: 0, chat: { id: 42, type: 'private', first_name: 'Tester' }, from: { id: 42, is_bot: false, first_name: 'Tester' }, text: `/pair ${code}`, entities: [{ type: 'bot_command', offset: 0, length: 5 }] } } as Parameters<NonNullable<typeof bot>['handleUpdate']>[0]);
     await expect(page.locator('li').filter({ hasText: 'Chat 42' })).toBeVisible();
     await page.locator('section').filter({ has: page.getByTestId('telegram-status') }).screenshot({ path: join(SHOTS, '13-telegram.png') });
-    // Editing other settings must not clear newly paired chats or unsaved fields.
-    await page.getByLabel('Chat model (Ollama)', { exact: true }).fill('unsaved-local-choice');
+    // Telegram status polling must not clear newly paired chats or unsaved fields on the page.
+    await page.getByLabel('IMAP server', { exact: true }).fill('unsaved.example.com');
     await page.waitForResponse((r) => r.url().endsWith('/api/settings/telegram'));
-    await expect(page.getByLabel('Chat model (Ollama)', { exact: true })).toHaveValue('unsaved-local-choice');
+    await expect(page.getByLabel('IMAP server', { exact: true })).toHaveValue('unsaved.example.com');
     await page.locator('li').filter({ hasText: 'Chat 42' }).getByRole('button', { name: 'Remove' }).click();
     await expect(page.locator('li').filter({ hasText: 'Chat 42' })).toHaveCount(0);
     expect(srv.ctx.lib.config.telegram.allowedChats).toEqual([]);

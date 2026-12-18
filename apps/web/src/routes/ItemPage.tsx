@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useRouter, useRouterState } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dialog, DropdownMenu, Popover } from 'radix-ui';
-import { Archive, Check, Clock, FileCode, FolderPlus, History, Inbox, Loader2, MoreHorizontal, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Dialog, DropdownMenu } from 'radix-ui';
+import { Archive, Check, Clock, FileCode, History, Inbox, Loader2, MoreHorizontal, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { getSection, setSection } from '@cabinet/core/format';
-import { api, type Item, type ItemSummary } from '../lib/api.ts';
+import { api, type Item } from '../lib/api.ts';
 import { relTime, tabPosition, TYPE_LABEL } from '../lib/meta.ts';
 import { getUi, toast } from '../lib/store.ts';
 import { useItem } from '../lib/useItem.ts';
@@ -12,10 +12,7 @@ import { Editor } from '../editor/Editor.tsx';
 import { ConnectionsPanel } from '../components/ConnectionsPanel.tsx';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { TagInput } from '../components/TagInput.tsx';
-import { AddToPicker } from '../components/AddToPicker.tsx';
 import { AttachmentMedia, composeBody, contentHeading, ItemSourceLine, Markdown, splitBody, VideoPlayer, videoIds } from '../components/ItemContent.tsx';
-import { ProjectView } from './ProjectView.tsx';
-import { CollectionView } from './Collections.tsx';
 
 // ------------------------------------------------------------------ page
 
@@ -43,7 +40,7 @@ export function ItemPage() {
   if (!d) return <Loader2 className="animate-spin text-faded" />;
   return (
     <>
-      {d.item.type === 'project' ? <ProjectView key={d.item.id} it={it} /> : d.item.type === 'collection' ? <CollectionView it={it} /> : <ItemView it={it} />}
+      <ItemView it={it} />
       <ConflictDialog conflict={it.conflict} onResolve={(c) => void it.resolveConflict(c)} />
     </>
   );
@@ -134,51 +131,6 @@ export function ItemMenu({ item, onRefetch }: { item: Item; onRefetch?: () => vo
         </Dialog.Portal>
       </Dialog.Root>
     </>
-  );
-}
-
-export function AddToProjectButton({ item }: { item: Item }) {
-  const qc = useQueryClient();
-  const [projectId, setProjectId] = useState('');
-  const [section, setSectionName] = useState('');
-  const [context, setContext] = useState('');
-  const [open, setOpen] = useState(false);
-  const projects = useQuery({ queryKey: ['items', 'projects'], queryFn: () => api<{ items: ItemSummary[] }>('/api/items?type=project&sort=updated&limit=100'), enabled: open });
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className="btn btn-sm">
-        <FolderPlus size={13} /> Add to project
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content align="start" sideOffset={4} className="z-50 w-80 border border-rule-strong bg-card p-3 shadow-[var(--shadow-lift)]">
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!projectId) return;
-              await api(`/api/items/${item.id}/project`, { method: 'POST', json: { projectId, section: section || undefined, context: context || undefined } });
-              qc.invalidateQueries();
-              setOpen(false);
-              toast('Added to the project', { tone: 'ok' });
-            }}
-          >
-            <select className="field text-[13.5px]" value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" autoFocus>
-              <option value="">Choose a project</option>
-              {projects.data?.items.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-            <input className="field text-[13.5px]" placeholder="Section (optional)" value={section} onChange={(e) => setSectionName(e.target.value)} />
-            <input className="field text-[13.5px]" placeholder="Why it matters to this project" value={context} onChange={(e) => setContext(e.target.value)} />
-            <button className="btn btn-primary justify-center" disabled={!projectId}>
-              Add
-            </button>
-          </form>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }
 
@@ -299,7 +251,7 @@ function ItemView({ it }: { it: It }) {
   const { item } = detail;
   const fm = item.frontmatter as any;
   const src = fm.source ?? {};
-  const isNoteLike = item.type === 'note' || item.type === 'memory';
+  const isNoteLike = item.type === 'note';
   const server = splitBody(item.body, item.type);
   const [notes, setNotes] = useState(server.notes);
   const base = useRef({ notes: server.notes, hash: item.hash });
@@ -382,6 +334,11 @@ function ItemView({ it }: { it: It }) {
 
         <TitleInput it={it} />
         <ItemSourceLine item={item} className="mt-2" />
+        {typeof fm.summary === 'string' && fm.summary.trim() && (
+          <p className="mt-4 max-w-[68ch] font-serif text-[17.5px] leading-relaxed text-ink-soft" data-testid="item-summary">
+            {fm.summary.trim()}
+          </p>
+        )}
 
         {!isNoteLike && (
           <div className="mt-5">
@@ -395,14 +352,6 @@ function ItemView({ it }: { it: It }) {
         <div className="mt-4 flex flex-wrap items-start gap-x-6 gap-y-3">
           <div className="min-w-[220px] flex-1">
             <TagInput value={item.tags} onChange={(tags) => void it.mutate(() => ({ frontmatter: { tags } }))} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <AddToPicker
-              allowProjects={false}
-              value={item.collections.map((c) => ({ kind: 'collection' as const, title: c }))}
-              onChange={(v) => void it.mutate(() => ({ frontmatter: { collections: v.map((x) => x.title) } }))}
-            />
-            <AddToProjectButton item={item} />
           </div>
         </div>
 

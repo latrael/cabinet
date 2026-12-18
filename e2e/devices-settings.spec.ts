@@ -2,14 +2,14 @@ import { expect, test } from '@playwright/test';
 import { startServer } from '../apps/server/src/server.ts';
 import { blockInternet, tempLibrary } from './helpers.ts';
 
-// Settings → Devices: create a device token (shown once), use it to capture,
+// Settings → Capture → Devices: create a device token (shown once), use it to capture,
 // see lastUsed in the list, then revoke it.
 test('Devices settings: add, show once, capture as you, revoke', async ({ page }) => {
   const lib = tempLibrary();
   const srv = await startServer({ library: lib.dir, port: 0, quiet: true, watch: false, git: false });
   try {
     await blockInternet(page);
-    await page.goto(srv.url + '/settings');
+    await page.goto(srv.url + '/settings/capture');
     const section = page.locator('#devices');
     await expect(section.getByText('No devices yet.')).toBeVisible();
 

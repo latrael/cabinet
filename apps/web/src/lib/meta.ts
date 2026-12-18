@@ -3,7 +3,6 @@ import { shortDate } from './dates.ts';
 import {
   AudioLines,
   BookOpen,
-  Brain,
   FileText,
   FolderKanban,
   Image as ImageIcon,
@@ -28,7 +27,6 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   audio: 'audio',
   project: 'project',
   collection: 'collection',
-  memory: 'memory',
 };
 
 export const TYPE_ICON: Record<ItemType, LucideIcon> = {
@@ -43,7 +41,6 @@ export const TYPE_ICON: Record<ItemType, LucideIcon> = {
   audio: AudioLines,
   project: FolderKanban,
   collection: LibraryIcon,
-  memory: Brain,
 };
 
 /**
@@ -67,14 +64,12 @@ export function tabPosition(type: ItemType): string {
     case 'project':
     case 'collection':
       return 'calc(72% - 40px)';
-    case 'memory':
-      return 'calc(100% - 70px)';
     default:
       return '12px';
   }
 }
 
-export const SOURCE_FILTERS: ItemType[] = ['note', 'article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio', 'memory'];
+export const SOURCE_FILTERS: ItemType[] = ['note', 'article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio'];
 
 export { shortDate };
 

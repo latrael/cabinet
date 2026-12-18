@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { LayoutGrid, List, Share2 } from 'lucide-react';
-import { api, thumbUrl, type ItemSummary } from '../lib/api.ts';
+import { LayoutGrid, List, Search, Share2, X } from 'lucide-react';
+import { MATCH_LABELS, type ItemType } from '@cabinet/core/types';
+import { api, thumbUrl, type ItemSummary, type SearchHit } from '../lib/api.ts';
 import { writeLibraryItemDrag } from '../lib/library-drag.ts';
-import { host, SOURCE_FILTERS, TYPE_LABEL } from '../lib/meta.ts';
+import { host, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 import { ItemRow } from '../components/ItemCard.tsx';
 import { GraphCanvas, type GraphData } from '../components/GraphCanvas.tsx';
 import './library.css';
@@ -17,7 +18,19 @@ const VIEWS = [
   { value: 'graph', label: 'Graph', icon: Share2 },
 ] as const;
 type LibraryView = (typeof VIEWS)[number]['value'];
-type LibrarySearch = { type?: string; tag?: string; collection?: string; view?: string; sort?: string };
+type LibrarySearch = { type?: string; tag?: string; view?: string; sort?: string; q?: string; inbox?: string };
+
+/** The kind chips. `type` in the URL holds a kind key (or, from old links, one item type). */
+export const KINDS: Array<{ key: string; label: string; types: ItemType[] }> = [
+  { key: 'ideas', label: 'Ideas', types: ['note', 'text', 'quote'] },
+  { key: 'links', label: 'Links', types: ['link', 'article'] },
+  { key: 'videos', label: 'Videos', types: ['video'] },
+  { key: 'voice', label: 'Voice', types: ['audio'] },
+  { key: 'pdfs', label: 'PDFs', types: ['pdf'] },
+  { key: 'images', label: 'Images', types: ['image'] },
+];
+const kindOf = (type?: string) => (type ? KINDS.find((k) => k.key === type || (k.types as string[]).includes(type)) : undefined);
+
 
 function preferences() {
   let view: LibraryView = 'cards';
@@ -103,6 +116,55 @@ function LibraryGraph({ filters }: { filters: string }) {
   );
 }
 
+function Snippet({ text }: { text: string }) {
+  const parts = text.split(/(«[^»]*»)/g);
+  return <>{parts.map((p, i) => (p.startsWith('«') ? <mark key={i}>{p.slice(1, -1)}</mark> : <span key={i}>{p}</span>))}</>;
+}
+
+/** Search results: words and meaning, each with what matched. */
+function SearchResults({ q, filters }: { q: string; filters: string }) {
+  const res = useQuery({
+    queryKey: ['search', q, filters],
+    queryFn: () => api<{ hits: SearchHit[]; mode: string; ms: number }>(`/api/search?q=${encodeURIComponent(q)}&${filters}`),
+    placeholderData: (p) => p,
+  });
+  return (
+    <>
+      {res.data && (
+        <p className="mb-3 text-[12.5px] text-faded" data-testid="search-meta">
+          {res.data.hits.length} {res.data.hits.length === 1 ? 'result' : 'results'} in {res.data.ms} ms,{' '}
+          {res.data.mode === 'hybrid' ? 'matching words and meaning' : 'matching words (meaning search is offline)'}
+        </p>
+      )}
+      <ol className="flex flex-col border-t border-rule" data-testid="search-results">
+        {res.data?.hits.map((h) => {
+          const Icon = TYPE_ICON[h.item.type];
+          return (
+            <li key={h.item.id} className="border-b border-rule py-3.5">
+              <Link to="/item/$id" params={{ id: h.item.id }} className="group block">
+                <div className="flex items-baseline gap-2">
+                  <Icon size={14} className="shrink-0 translate-y-0.5 text-faded" aria-hidden />
+                  <span className="item-title font-serif text-[17px] group-hover:text-lamp">{h.item.title}</span>
+                  <span className="ml-auto shrink-0 bg-paper-deep px-1.5 text-[11.5px] text-ink-soft" data-testid="match-field">
+                    matched {MATCH_LABELS[h.field]}
+                  </span>
+                </div>
+                {h.snippet && (
+                  <p className="mt-1 pl-6 text-[14px] leading-relaxed text-ink-soft">
+                    <Snippet text={h.snippet} />
+                  </p>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+      {res.isError && <p role="alert">Search failed. Try again.</p>}
+      {res.data && res.data.hits.length === 0 && <p className="mt-4 font-serif text-[16px] text-faded">Nothing found. Try fewer or different words.</p>}
+    </>
+  );
+}
+
 export function LibraryPage() {
   const search = useSearch({ strict: false }) as LibrarySearch;
   const navigate = useNavigate();
@@ -110,16 +172,29 @@ export function LibraryPage() {
   const view = VIEWS.find((option) => option.value === search.view)?.value ?? (search.view === 'grid' ? 'cards' : saved.view);
   const set = (patch: Partial<LibrarySearch>) => void navigate({ to: '/library', search: { ...search, ...patch }, replace: true });
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => api<{ tags: Array<{ tag: string; count: number }> }>('/api/tags') });
-  const collections = useQuery({ queryKey: ['collections'], queryFn: () => api<{ collections: Array<{ name: string; count: number }> }>('/api/collections') });
-  const params = new URLSearchParams({ status: 'inbox,library', sort: search.sort ?? 'created' });
-  if (search.type) params.set('type', search.type);
+  const kind = kindOf(search.type);
+  const inbox = !!search.inbox;
+
+  // The search box types freely and updates the URL after a short pause.
+  const [q, setQ] = useState(search.q ?? '');
+  useEffect(() => setQ(search.q ?? ''), [search.q]);
+  useEffect(() => {
+    const t = setTimeout(() => q.trim() !== (search.q ?? '') && set({ q: q.trim() || undefined }), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+  const searching = !!search.q;
+
+  const params = new URLSearchParams({ status: inbox ? 'inbox' : 'library' });
+  if (kind) params.set('type', kind.types.join(','));
   else params.set('exclude', 'project,collection');
   if (search.tag) params.set('tag', search.tag);
-  if (search.collection) params.set('collection', search.collection);
+  const searchFilters = params.toString();
+  params.set('sort', search.sort ?? 'created');
   const filters = params.toString();
   const list = useInfiniteQuery({
     queryKey: ['items', 'library', filters],
-    enabled: view !== 'graph',
+    enabled: view !== 'graph' && !searching,
     initialPageParam: 0,
     queryFn: ({ pageParam }) => api<{ items: ItemSummary[]; total: number }>(`/api/items?${filters}&limit=${PAGE}&offset=${pageParam}`),
     getNextPageParam: (last, all) => all.length * PAGE < last.total ? all.length * PAGE : undefined,
@@ -128,34 +203,52 @@ export function LibraryPage() {
   const total = list.data?.pages[0]?.total;
   return (
     <div className="library-page">
-      <header className="mb-5 flex flex-wrap items-end gap-3">
-        <div className="mr-auto">
-          <h1 className="font-serif text-[30px] leading-tight">Library</h1>
-          {total !== undefined && <p className="text-[14px] text-faded">{total} {total === 1 ? 'item' : 'items'}</p>}
-        </div>
-        <select className="field !w-auto text-[13px]" value={search.sort ?? 'created'} onChange={(event) => set({ sort: event.target.value })} aria-label="Sort">
-          <option value="created">Newest saved</option>
-          <option value="updated">Recently changed</option>
-          <option value="title">Title</option>
-        </select>
+      <header className="mb-4">
+        <h1 className="page-title">Library</h1>
+        <p className="page-lede">
+          {inbox ? 'Waiting in your inbox.' : 'Everything you kept.'} Search understands meaning, not just words.
+          {!searching && total !== undefined && <span className="whitespace-nowrap"> {total} {total === 1 ? 'item' : 'items'}.</span>}
+        </p>
       </header>
+      <div className="card mb-4 flex items-center gap-3 px-4">
+        <Search size={17} className="shrink-0 text-faded" aria-hidden />
+        <input
+          className="h-11 min-w-0 flex-1 bg-transparent font-serif text-[17px] focus:outline-none"
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Words, ideas, half-remembered titles"
+          aria-label="Search the library"
+          data-testid="search-input"
+        />
+        {q && (
+          <button type="button" className="btn btn-quiet btn-sm" onClick={() => (setQ(''), set({ q: undefined }))} aria-label="Clear search">
+            <X size={14} aria-hidden />
+          </button>
+        )}
+      </div>
       <div className="mb-5 flex flex-wrap items-center gap-2" aria-label="Library filters" role="group">
-        <button type="button" className={`chip ${!search.type ? 'chip-active' : ''}`} aria-pressed={!search.type} onClick={() => set({ type: undefined })}>Everything</button>
-        {SOURCE_FILTERS.map((type) => (
-          <button type="button" key={type} className={`chip ${search.type === type ? 'chip-active' : ''}`} aria-pressed={search.type === type} onClick={() => set({ type: search.type === type ? undefined : type })}>
-            {TYPE_LABEL[type]}
+        <button type="button" className={`chip ${!kind ? 'chip-active' : ''}`} aria-pressed={!kind} onClick={() => set({ type: undefined })}>All</button>
+        {KINDS.map((k) => (
+          <button type="button" key={k.key} className={`chip ${kind?.key === k.key ? 'chip-active' : ''}`} aria-pressed={kind?.key === k.key} onClick={() => set({ type: kind?.key === k.key ? undefined : k.key })}>
+            {k.label}
           </button>
         ))}
+        <span className="mx-1 h-4 w-px bg-rule" aria-hidden />
+        <button type="button" className={`chip ${inbox ? 'chip-active' : ''}`} aria-pressed={inbox} onClick={() => set({ inbox: inbox ? undefined : '1' })}>Inbox</button>
         <select className="chip" value={search.tag ?? ''} onChange={(event) => set({ tag: event.target.value || undefined })} aria-label="Tag">
           <option value="">Any tag</option>
           {tags.data?.tags.map((tag) => <option key={tag.tag} value={tag.tag}>#{tag.tag} ({tag.count})</option>)}
         </select>
-        <select className="chip" value={search.collection ?? ''} onChange={(event) => set({ collection: event.target.value || undefined })} aria-label="Collection">
-          <option value="">Any collection</option>
-          {collections.data?.collections.map((collection) => <option key={collection.name} value={collection.name}>{collection.name} ({collection.count})</option>)}
-        </select>
+        {!searching && view !== 'graph' && (
+          <select className="chip ml-auto" value={search.sort ?? 'created'} onChange={(event) => set({ sort: event.target.value })} aria-label="Sort">
+            <option value="created">Newest saved</option>
+            <option value="updated">Recently changed</option>
+            <option value="title">Title</option>
+          </select>
+        )}
       </div>
-      {view === 'graph' ? <LibraryGraph key={filters} filters={filters} /> : (
+      {searching ? <SearchResults q={search.q!} filters={searchFilters} /> : view === 'graph' ? <LibraryGraph key={filters} filters={filters} /> : (
         <>
           {view === 'cards' ? (
             <div className="library-masonry" style={{ '--library-density': saved.size } as React.CSSProperties}>
@@ -164,31 +257,33 @@ export function LibraryPage() {
           ) : <div className="border-t border-rule">{items.map((item) => <ItemRow key={item.id} item={item} draggable />)}</div>}
           {list.isPending && <p role="status">Loading items…</p>}
           {list.isError && <p role="alert">The library could not be loaded.</p>}
-          {list.isSuccess && items.length === 0 && <p className="text-faded">Nothing matches these filters.</p>}
+          {list.isSuccess && items.length === 0 && <p className="text-faded">{inbox ? 'Nothing waiting in your inbox.' : 'Nothing matches these filters.'}</p>}
           {list.hasNextPage && (
             <button className="btn mx-auto mt-6 block" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>Show more</button>
           )}
         </>
       )}
-      <div className="library-switcher" role="group" aria-label="Library view">
-        {VIEWS.map(({ value, label, icon: Icon }) => (
-          <button type="button" key={value} className="btn btn-sm" aria-pressed={value === view} onClick={() => {
-            remember('view', value);
-            setSaved((previous) => ({ ...previous, view: value }));
-            set({ view: value });
-          }}><Icon size={14} aria-hidden />{label}</button>
-        ))}
-        {view === 'cards' && (
-          <label className="library-density">
-            <span>Size</span>
-            <input type="range" min={2} max={5} value={7 - saved.size} aria-label="Tile size" onChange={(event) => {
-              const size = 7 - Number(event.target.value);
-              remember('size', String(size));
-              setSaved((previous) => ({ ...previous, size }));
-            }} />
-          </label>
-        )}
-      </div>
+      {!searching && (
+        <div className="library-switcher" role="group" aria-label="Library view">
+          {VIEWS.map(({ value, label, icon: Icon }) => (
+            <button type="button" key={value} className="btn btn-sm" aria-pressed={value === view} onClick={() => {
+              remember('view', value);
+              setSaved((previous) => ({ ...previous, view: value }));
+              set({ view: value });
+            }}><Icon size={14} aria-hidden />{label}</button>
+          ))}
+          {view === 'cards' && (
+            <label className="library-density">
+              <span>Size</span>
+              <input type="range" min={2} max={5} value={7 - saved.size} aria-label="Tile size" onChange={(event) => {
+                const size = 7 - Number(event.target.value);
+                remember('size', String(size));
+                setSaved((previous) => ({ ...previous, size }));
+              }} />
+            </label>
+          )}
+        </div>
+      )}
     </div>
   );
 }

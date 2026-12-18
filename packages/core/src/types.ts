@@ -3,7 +3,7 @@
 export const SOURCE_KINDS = ['article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio'] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
-export const ITEM_TYPES = ['note', ...SOURCE_KINDS, 'project', 'collection', 'memory'] as const;
+export const ITEM_TYPES = ['note', ...SOURCE_KINDS, 'project', 'collection'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 export const STATUSES = ['inbox', 'library', 'archived'] as const;
@@ -22,28 +22,6 @@ export interface SourceInfo {
   author?: string;
   site?: string;
   published?: string;
-}
-
-export type MemoryLifecycle = 'proposed' | 'active' | 'rejected';
-
-export interface MemorySource {
-  item_id?: string;
-  url?: string;
-  quote?: string;
-}
-
-export interface MemoryFrontmatter {
-  schema_version: number;
-  lifecycle: MemoryLifecycle;
-  proposed_by: string;
-  proposed_at: string;
-  thread_id?: string;
-  project_ids?: string[];
-  sources?: MemorySource[];
-  decided_by?: string;
-  decided_at?: string;
-  reject_reason?: string;
-  original_text?: string;
 }
 
 export type BoardPoint = [x: number, y: number];
@@ -73,6 +51,10 @@ export interface Frontmatter {
   cover?: string;
   extraction?: Extraction;
   page_count?: number;
+  /** Two or three sentences Cabinet wrote (or you edited) about the item. */
+  summary?: string;
+  /** Cabinet's guess at what this is: idea, link, video, reference, quote or thought. */
+  category?: string;
   duration_seconds?: number;
   // projects
   project_status?: ProjectStatus;
@@ -80,9 +62,6 @@ export interface Frontmatter {
   intent?: string;
   view?: 'cards' | 'list' | 'board' | 'graph';
   board?: ProjectBoardPositions;
-  // memories
-  agent?: string;
-  memory?: MemoryFrontmatter;
   [key: string]: unknown;
 }
 
@@ -95,8 +74,6 @@ export function folderForType(type: ItemType): string {
       return 'projects';
     case 'collection':
       return 'collections';
-    case 'memory':
-      return 'memories';
     default:
       return 'sources';
   }
@@ -145,6 +122,10 @@ export interface ItemSummary {
   projectStatus?: ProjectStatus;
   pageCount?: number;
   durationSeconds?: number;
+  /** Where it came from: web, device, email, telegram, nabilcode, mcp:<agent>… */
+  capturedVia?: string;
+  /** Cabinet's guess: idea, link, video, reference, quote or thought. */
+  category?: string;
 }
 
 export type LinkKind = 'link' | 'embed' | 'material';
@@ -181,7 +162,7 @@ export type Author = string; // 'you' | `agent:${string}` | 'telegram' | 'inbox-
 
 export interface LibraryEvent {
   /** `canvas`: a canvas file changed; `data` is a `CanvasEventData` and `path` the canvas file. */
-  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'memory' | 'canvas';
+  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'canvas' | 'profile';
   id?: string;
   path?: string;
   oldPath?: string;

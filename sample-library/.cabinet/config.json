@@ -15,10 +15,25 @@
     "openaiModel": "gpt-5.1-mini",
     "openaiEmbedModel": "text-embedding-3-small",
     "enrichOnCapture": true,
-    "inboxAgent": {
+    "autoApply": true,
+    "connect": {
       "enabled": true,
+      "max": 3,
+      "minScore": 0.62
+    },
+    "inboxAgent": {
+      "enabled": false,
       "intervalMinutes": 360
     }
+  },
+  "email": {
+    "enabled": false,
+    "host": "imap.gmail.com",
+    "port": 993,
+    "secure": true,
+    "user": "",
+    "mailbox": "INBOX",
+    "intervalMinutes": 5
   },
   "telegram": {
     "enabled": false,

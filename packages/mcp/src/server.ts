@@ -1,20 +1,6 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import {
-  ConflictError,
-  ITEM_TYPES,
-  PROJECT_KINDS,
-  getSection,
-  isActiveMemory,
-  parseProject,
-  proposeMemory,
-  slugify,
-  splitNotesAndContent,
-  type Item,
-  type ItemSummary,
-  type Library,
-  type SearchHit,
-} from '@cabinet/core';
+import { ConflictError, ITEM_TYPES, getSection, profileFor, type Item, type ItemSummary, type Library, type SearchHit } from '@cabinet/core';
 import { registerCanvasTools } from './canvases.ts';
 
 /** What the MCP tools need. Everything is resolved lazily so a restored library is picked up. */
@@ -25,7 +11,7 @@ export interface McpDeps {
   /** Optional session defaults injected by the harness/transport for attribution. */
   defaults?: {
     threadId?: string;
-    project?: string;
+    threadTitle?: string;
   };
   search?: (q: string, opts: { type?: string | string[]; limit?: number }) => Promise<{ hits: SearchHit[]; mode: string }>;
   related?: (text: string, opts: { excludeIds?: string[]; limit?: number }) => Promise<Array<{ item: ItemSummary; score: number; reason: string }>>;
@@ -36,9 +22,6 @@ export interface McpDeps {
     title?: string;
     why?: string;
     tags?: string[];
-    projectId?: string;
-    section?: string;
-    context?: string;
     author?: string;
     via: string;
   }) => Promise<{ item: Item; duplicate?: boolean }>;
@@ -53,16 +36,18 @@ function brief(i: ItemSummary) {
   return { id: i.id, slug: i.slug, title: i.title, type: i.type, status: i.status, created: i.created, why: i.why, tags: i.tags, url: i.url };
 }
 
-export const INSTRUCTIONS = `Cabinet is the owner's personal library: notes, saved sources (articles, links, quotes, videos, images, PDFs), hobby projects and agent memories, stored as Markdown files.
-Use it as long-term memory and context:
-- Before answering questions about the owner's interests, projects or past saves, call get_context (or search + get_item).
-- When you learn a durable fact about the owner or their work, call remember to propose a durable fact; the owner approves it before it becomes memory. Use recall to look facts up.
-- Keep general or owner-level facts unscoped (omit project on remember). For project-scoped facts, call list_projects (or search) first to find an existing project slug. Only call create_project when the work genuinely belongs to an ongoing project or repo that does not exist yet, then pass its returned slug to remember(project: ...).
-- Save useful links or text with capture; write longer thinking with create_note.
-- Reference items as [[slug]] inside note bodies to link them.
-- update_note needs the base_hash from get_item so you never overwrite edits made elsewhere.
-- Canvases are boards of library items, text cards, groups and labelled arrows. Read them with list_canvases and get_canvas; use add_to_canvas to place items or text in a free spot, optionally joined to existing cards by a labelled arrow (e.g. "Supports"). Don't edit .canvas files directly.
-Every change you make is committed to git under your agent name, so the owner can review and revert it.`;
+export const INSTRUCTIONS = `Cabinet is the user's personal library of everything they save: links, articles, YouTube videos with transcripts, PDFs, images, voice memos, dictated thoughts, ideas and notes.
+When the user asks whether they saved, read, watched, bookmarked, noted or thought about something ("did I save anything about X?", "that video I saved about Y", "my ideas on Z"), they mean Cabinet: call search first, then get_item for the full text. Don't look in local files or your own memory for this, and don't answer "nothing saved" without searching Cabinet.
+Stay away from Cabinet for general questions and coding work that doesn't involve the user's saved material.
+- get_profile returns how the user wants to be worked with. Clients usually inject it once per thread; call it yourself only when you have not seen it.
+- Save with capture, or write longer text with create_note, only when the user asks you to save or write something into Cabinet.
+- Never edit the profile. When you learn something durable about how the user works (a standing preference, a correction they repeat), call suggest_profile_edit; the user accepts or dismisses it.
+- Reference items as [[slug]] inside note bodies to link them. update_note needs the base_hash from get_item so you never overwrite edits made elsewhere.
+- Canvases are boards of library items, text cards and labelled arrows: list_canvases, get_canvas, and add_to_canvas when the user asks you to lay things out. Don't edit .canvas files directly.
+Every change you make is committed to git under your agent name, so the user can review and revert it.`;
+
+/** Item types agents can filter on (projects and collections left the product). */
+const FILTER_TYPES = ITEM_TYPES.filter((t) => t !== 'project' && t !== 'collection') as [string, ...string[]];
 
 export function createCabinetMcpServer(deps: McpDeps): McpServer {
   const server = new McpServer({ name: 'cabinet', version: '0.1.0' }, { instructions: INSTRUCTIONS });
@@ -94,16 +79,42 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
   // ---------------------------------------------------------------- read tools
 
   server.registerTool(
+    'get_profile',
+    {
+      title: "The owner's profile",
+      description:
+        'How the owner works and wants AI to work with them: a short Markdown profile (at most 1,500 bytes) with its version hash. Read it once at the start of a conversation if your client has not already given it to you. Returns empty text when the owner has not written one yet.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    guard(async () => {
+      const view = profileFor(L()).view();
+      return json({
+        text: view.injected,
+        hash: view.hash,
+        bytes: view.injectedBytes,
+        ...(view.injected ? {} : { note: 'The owner has not written a profile yet.' }),
+      });
+    }),
+  );
+
+  server.registerTool(
     'search',
     {
-      title: 'Search the library',
-      description: 'Search notes, sources, projects and memories by keywords and meaning. Each hit says where it matched (title, note, content, tag, PDF text, similar meaning).',
-      inputSchema: { query: z.string(), type: z.enum(ITEM_TYPES).optional(), limit: z.number().int().min(1).max(50).optional() },
+      title: "Search what the user saved (Cabinet)",
+      description:
+        "Search the user's Cabinet: everything they saved (links, articles, YouTube videos with transcripts, PDFs, voice memos, thoughts, ideas, notes), by keywords and meaning. Use it whenever the user refers to something they saved, read, watched, listened to, wrote, thought about or is interested in (\"what was that video about sleep I saved?\", \"did I save anything on home-server backups?\", \"my ideas about X\"), before saying nothing was saved. Don't use it for general knowledge, coding or debugging questions that don't involve the user's own material. Each hit says where it matched (title, note, content, tag, PDF text, similar meaning); read one with get_item.",
+      inputSchema: {
+        query: z.string().describe('What to look for, in the words the owner would use'),
+        type: z.enum(FILTER_TYPES).optional().describe('Only this kind of item'),
+        limit: z.number().int().min(1).max(50).optional(),
+      },
       annotations: { readOnlyHint: true },
     },
     guard(async ({ query, type, limit }: { query: string; type?: string; limit?: number }) => {
       const r = await doSearch(query, type, limit ?? 10);
-      return json({ mode: r.mode, hits: r.hits.map((h) => ({ ...brief(h.item), matched: h.field, snippet: h.snippet.replace(/[«»]/g, '') })) });
+      const hits = r.hits.filter((h) => h.item.type !== 'project' && h.item.type !== 'collection');
+      return json({ mode: r.mode, hits: hits.map((h) => ({ ...brief(h.item), matched: h.field, snippet: h.snippet.replace(/[«»]/g, '') })) });
     }),
   );
 
@@ -111,7 +122,8 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     'get_item',
     {
       title: 'Read an item',
-      description: 'Read one item by id, slug, title or [[link]]. Returns frontmatter, the Markdown body, its hash (needed for update_note), backlinks and the projects it belongs to.',
+      description:
+        'Read one item from the library by id, slug, title or [[link]], usually after search. Returns frontmatter (with Cabinet\'s summary and tags), the full Markdown body (extracted article text, transcript, the owner\'s notes), its hash (needed for update_note), what it links to and what links to it.',
       inputSchema: { ref: z.string() },
       annotations: { readOnlyHint: true },
     },
@@ -125,87 +137,13 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
         hash: item.hash,
         frontmatter: item.frontmatter,
         body: item.body,
-        backlinks: lib.index.backlinks(item.id).map((b) => ({ ...brief(lib.index.getSummary(b.sourceId)!), kind: b.kind, context: b.context })),
-        projects: lib.index.projectsFor(item.id).map((p) => ({ project: lib.index.getSummary(p.projectId)?.title, slug: lib.index.getSummary(p.projectId)?.slug, section: p.section, context: p.context })),
+        backlinks: lib.index
+          .backlinks(item.id)
+          .map((b) => ({ s: lib.index.getSummary(b.sourceId), b }))
+          .filter((x) => x.s)
+          .map(({ s, b }) => ({ ...brief(s!), kind: b.kind })),
         links: lib.index.outgoing(item.id).map((o) => ({ target: o.target, resolved: o.targetId ? lib.index.getSummary(o.targetId)?.slug : null, kind: o.kind })),
       });
-    }),
-  );
-
-  server.registerTool(
-    'get_context',
-    {
-      title: 'Context pack for a topic',
-      description:
-        'A compact, ready-to-use briefing about a topic from the library: relevant memories, projects (with intent and open questions), notes and sources with why they were saved and short excerpts. Use this before working on anything the owner cares about.',
-      inputSchema: { topic: z.string(), max_items: z.number().int().min(3).max(25).optional() },
-      annotations: { readOnlyHint: true },
-    },
-    guard(async ({ topic, max_items }: { topic: string; max_items?: number }) => {
-      const lib = L();
-      const max = max_items ?? 10;
-      const { hits } = await doSearch(topic, undefined, max * 2);
-      const memories = (await doSearch(topic, 'memory', 12)).hits
-        .filter((h) => h.item.type === 'memory' && isActiveMemory(lib.read(h.item.id)))
-        .slice(0, 6);
-      const seen = new Set<string>();
-      const projects: ItemSummary[] = [];
-      const others: SearchHit[] = [];
-      for (const h of hits) {
-        if (seen.has(h.item.id) || h.item.type === 'memory' || h.item.type === 'collection') continue;
-        seen.add(h.item.id);
-        if (h.item.type === 'project') projects.push(h.item);
-        else others.push(h);
-      }
-      // Projects that contain the matching items are relevant too.
-      for (const h of others.slice(0, max)) {
-        for (const p of lib.index.projectsFor(h.item.id)) {
-          if (!seen.has(p.projectId)) {
-            const s = lib.index.getSummary(p.projectId);
-            if (s) {
-              seen.add(s.id);
-              projects.push(s);
-            }
-          }
-        }
-      }
-      const lines: string[] = [`# Context: ${topic}`, ''];
-      if (memories.length) {
-        lines.push('## What I know (memories)');
-        for (const m of memories) {
-          const body = lib.read(m.item.id).body.trim().replace(/\s+/g, ' ');
-          lines.push(`- ${body} ([[${m.item.slug}]])`);
-        }
-        lines.push('');
-      }
-      if (projects.length) {
-        lines.push('## Projects');
-        for (const p of projects.slice(0, 4)) {
-          const it = lib.read(p.id);
-          const model = parseProject(it.body);
-          lines.push(`### ${p.title} ([[${p.slug}]], ${p.projectStatus ?? 'active'})`);
-          if (it.frontmatter.intent) lines.push(`Intent: ${it.frontmatter.intent}`);
-          const material = model.material.flatMap((s) => s.lines.filter((l) => l.kind === 'item').map((l: any) => `${s.name ? s.name + ': ' : ''}[[${l.target}]]${l.context ? ` (${l.context})` : ''}`));
-          if (material.length) lines.push(`Material: ${material.slice(0, 12).join('; ')}`);
-          if (model.questions.length) lines.push(`Open questions: ${model.questions.join(' | ')}`);
-          const todo = model.checklist.filter((c) => !c.done).map((c) => c.text);
-          if (todo.length) lines.push(`To do: ${todo.join(' | ')}`);
-          if (model.notes) lines.push(`Notes: ${model.notes.replace(/\s+/g, ' ').slice(0, 400)}`);
-          lines.push('');
-        }
-      }
-      if (others.length) {
-        lines.push('## Notes and sources');
-        for (const h of others.slice(0, max)) {
-          const it = lib.read(h.item.id);
-          const { notes, content } = splitNotesAndContent(it.body);
-          const summary = (it.frontmatter.summary as string | undefined) ?? '';
-          const ex = (summary || notes || content).replace(/\s+/g, ' ').slice(0, 320);
-          lines.push(`- **${h.item.title}** [[${h.item.slug}]] (${h.item.type}${h.item.url ? `, ${h.item.url}` : ''})${h.item.why ? `\n  Why saved: ${h.item.why}` : ''}${ex ? `\n  ${ex}` : ''}`);
-        }
-      }
-      if (lines.length <= 2) lines.push('Nothing in the library about this yet.');
-      return text(lines.join('\n'));
     }),
   );
 
@@ -213,167 +151,37 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     'list_recent',
     {
       title: 'Recent items',
-      description: 'The most recently saved items, newest first.',
-      inputSchema: { limit: z.number().int().min(1).max(50).optional(), type: z.enum(ITEM_TYPES).optional(), status: z.enum(['inbox', 'library', 'archived']).optional() },
+      description: "What came into the owner's library lately, newest first. Use when the owner asks what they saved recently or wants to pick up something new. status 'inbox' is what they have not looked at yet.",
+      inputSchema: { limit: z.number().int().min(1).max(50).optional(), type: z.enum(FILTER_TYPES).optional(), status: z.enum(['inbox', 'library', 'archived']).optional() },
       annotations: { readOnlyHint: true },
     },
     guard(async ({ limit, type, status }: { limit?: number; type?: string; status?: string }) =>
-      json(L().index.list({ limit: limit ?? 15, type, status, sort: 'created' }).items.map(brief)),
+      json(L().index.list({ limit: limit ?? 15, type, status, sort: 'created', excludeTypes: ['project', 'collection'] }).items.map(brief)),
     ),
-  );
-
-  server.registerTool(
-    'list_projects',
-    {
-      title: 'List projects',
-      description: 'All projects with status, kind and intent.',
-      inputSchema: {},
-      annotations: { readOnlyHint: true },
-    },
-    guard(async () =>
-      json(
-        L()
-          .index.list({ type: 'project', limit: 200, sort: 'updated' })
-          .items.map((p) => {
-            const it = L().read(p.id);
-            return { ...brief(p), status: p.projectStatus ?? 'active', kind: it.frontmatter.kind, intent: it.frontmatter.intent, sections: parseProject(it.body).material.map((s) => s.name).filter(Boolean) };
-          }),
-      ),
-    ),
-  );
-
-  server.registerTool(
-    'get_backlinks',
-    {
-      title: 'Backlinks',
-      description: 'Items that link to the given item (including projects that reference it, with their per-project context).',
-      inputSchema: { ref: z.string() },
-      annotations: { readOnlyHint: true },
-    },
-    guard(async ({ ref }: { ref: string }) => {
-      const item = resolve(ref);
-      const lib = L();
-      return json(lib.index.backlinks(item.id).map((b) => ({ ...brief(lib.index.getSummary(b.sourceId)!), kind: b.kind, section: b.section, context: b.context })));
-    }),
-  );
-
-  server.registerTool(
-    'get_graph',
-    {
-      title: 'Neighbourhood graph',
-      description: 'Items connected to the given item within `depth` hops, with the links between them.',
-      inputSchema: { ref: z.string(), depth: z.number().int().min(1).max(3).optional() },
-      annotations: { readOnlyHint: true },
-    },
-    guard(async ({ ref, depth }: { ref: string; depth?: number }) => {
-      const item = resolve(ref);
-      const g = L().index.graph(item.id, depth ?? 1);
-      const slug = new Map(g.nodes.map((n) => [n.id, n.slug]));
-      return json({ center: item.slug, nodes: g.nodes.map(brief), edges: g.edges.map((e) => ({ from: slug.get(e.source), to: slug.get(e.target), kind: e.kind })) });
-    }),
-  );
-
-  server.registerTool(
-    'recall',
-    {
-      title: 'Recall memories',
-      description: 'Search the memories agents have stored (short atomic facts about the owner and their work).',
-      inputSchema: { query: z.string(), limit: z.number().int().min(1).max(30).optional() },
-      annotations: { readOnlyHint: true },
-    },
-    guard(async ({ query, limit }: { query: string; limit?: number }) => {
-      const lib = L();
-      const lim = limit ?? 10;
-      const { hits } = await doSearch(query, 'memory', lim * 2);
-      const out: Array<{ slug: string; title: string; fact: string; agent: unknown; created: string; tags: string[] }> = [];
-      for (const h of hits) {
-        if (h.item.type !== 'memory') continue;
-        const it = lib.read(h.item.id);
-        if (!isActiveMemory(it)) continue;
-        out.push({ slug: it.slug, title: it.title, fact: it.body.trim(), agent: it.frontmatter.agent, created: it.created, tags: it.tags });
-        if (out.length >= lim) break;
-      }
-      return json(out.length ? out : { memories: [], note: 'No matching memories.' });
-    }),
   );
 
   // ---------------------------------------------------------------- write tools
 
   server.registerTool(
-    'remember',
-    {
-      title: 'Remember a fact',
-      description:
-        'Propose a short, durable fact (one or two sentences) for the owner to approve. It is not recallable until approved. Omit project for general/owner-level facts; for project-scoped facts, call list_projects (or search) first to find an existing slug, or create_project only if it belongs to an ongoing project/repo that does not exist yet. Include thread_id when you know it, and recall first to avoid duplicates.',
-      inputSchema: {
-        fact: z.string().min(3),
-        title: z.string().optional(),
-        tags: z.array(z.string()).optional(),
-        thread_id: z.string().optional(),
-        project: z.string().optional(),
-        sources: z
-          .array(
-            z.object({
-              item: z.string().optional(),
-              url: z.string().optional(),
-              quote: z.string().optional(),
-            }),
-          )
-          .optional(),
-      },
-    },
-    guard(async (input: { fact: string; title?: string; tags?: string[]; thread_id?: string; project?: string; sources?: Array<{ item?: string; url?: string; quote?: string }> }) => {
-      const lib = L();
-      const threadId = (input.thread_id?.trim() || deps.defaults?.threadId?.trim() || undefined)?.slice(0, 200);
-      let project: string | undefined;
-      if (input.project !== undefined && input.project.trim() !== '') {
-        project = input.project.trim();
-      } else if (deps.defaults?.project?.trim()) {
-        const resolvedDefault = lib.find(deps.defaults.project.trim());
-        if (resolvedDefault?.type === 'project') project = resolvedDefault.id;
-      }
-      const proposal = proposeMemory(
-        lib,
-        {
-          fact: input.fact,
-          title: input.title,
-          tags: input.tags,
-          threadId,
-          project,
-          sources: input.sources,
-          agent: deps.agent,
-          capturedVia: via,
-        },
-        author,
-      );
-      deps.onChanged?.(proposal.id);
-      return json({ outcome: 'proposed', remembered: false, id: proposal.id, slug: proposal.slug, path: proposal.path, status: proposal.status });
-    }),
-  );
-
-  server.registerTool(
     'capture',
     {
-      title: 'Capture into the inbox',
-      description: 'Save a URL (article, video, PDF, image) or a piece of text/quote. Lands in the inbox unless a project is given. URLs are fetched in the background.',
+      title: 'Save to Cabinet',
+      description:
+        "Save a URL (article, video, PDF, image) or a piece of text or a quote into the owner's Cabinet, when the owner asks you to save, keep or bookmark something. It lands on their Today page; Cabinet fetches, summarizes, tags and links it in the background. Don't save things on your own initiative.",
       inputSchema: {
         url: z.string().optional(),
         text: z.string().optional(),
         kind: z.enum(['text', 'quote', 'note']).optional(),
         title: z.string().optional(),
-        why: z.string().optional().describe('Why this is worth saving; may contain [[links]]'),
+        why: z.string().optional().describe('Optional: why the owner wanted it saved, in their words'),
         tags: z.array(z.string()).optional(),
-        project: z.string().optional().describe('Project slug or title to save straight into'),
-        section: z.string().optional(),
-        context: z.string().optional().describe('Why it matters to that project'),
         author: z.string().optional().describe('For quotes: who said it'),
       },
     },
     guard(async (a: any) => {
       if (!a.url && !a.text) return fail('Give a url or text.');
-      const projectId = a.project ? resolve(a.project).id : undefined;
       if (deps.capture) {
-        const r = await deps.capture({ ...a, projectId, via });
+        const r = await deps.capture({ url: a.url, text: a.text, kind: a.kind, title: a.title, why: a.why, tags: a.tags, author: a.author, via });
         return json({ id: r.item.id, slug: r.item.slug, title: r.item.title, type: r.item.type, status: r.item.status, duplicate: !!r.duplicate });
       }
       // Minimal fallback without the capture pipeline
@@ -385,8 +193,8 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
   server.registerTool(
     'create_note',
     {
-      title: 'Create a note',
-      description: 'Write a new Markdown note. Use [[slug]] to link other items.',
+      title: 'Write a note into Cabinet',
+      description: "Write a new Markdown note into the owner's Cabinet when they ask you to write something there (a summary, a plan, research notes). Use [[slug]] to link other items.",
       inputSchema: { title: z.string(), body: z.string(), tags: z.array(z.string()).optional() },
     },
     guard(async ({ title, body, tags }: { title: string; body: string; tags?: string[] }) => {
@@ -398,82 +206,11 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
   );
 
   server.registerTool(
-    'create_project',
-    {
-      title: 'Create a project',
-      description:
-        'Create a new project in projects/<slug>.md. Call list_projects (or search) first to avoid duplicates; only create a project when work or facts genuinely belong to an ongoing project or repo that does not exist yet (keep general/owner-level facts unscoped). Idempotent: returns the existing project with duplicate: true if one already matches. Pass the returned slug to remember(project: ...) or add_to_project.',
-      inputSchema: {
-        title: z.string().min(1),
-        kind: z.enum(PROJECT_KINDS).optional(),
-        intent: z.string().optional().describe('Short summary of what the project is about'),
-        tags: z.array(z.string()).optional(),
-        notes: z.string().optional().describe('Optional initial ## Notes content'),
-      },
-    },
-    guard(async ({ title, kind, intent, tags, notes }: { title: string; kind?: (typeof PROJECT_KINDS)[number]; intent?: string; tags?: string[]; notes?: string }) => {
-      const trimmedTitle = title.trim();
-      if (!trimmedTitle) return fail('Project title must not be empty.');
-      const lib = L();
-      const slug = slugify(trimmedTitle);
-      const byRef = [lib.find(trimmedTitle), lib.find(slug)].find((it): it is Item => it?.type === 'project');
-      const existing =
-        byRef ??
-        (() => {
-          const lowerTitle = trimmedTitle.toLowerCase();
-          const match = lib.index
-            .list({ type: 'project', limit: 1000 })
-            .items.find((p) => p.slug === slug || p.title.trim().toLowerCase() === lowerTitle);
-          return match ? lib.read(match.id) : undefined;
-        })();
-      if (existing) {
-        return json({
-          created: false,
-          duplicate: true,
-          id: existing.id,
-          slug: existing.slug,
-          title: existing.title,
-          path: existing.path,
-          hash: existing.hash,
-        });
-      }
-      const trimmedIntent = intent?.trim() || undefined;
-      const trimmedNotes = notes?.trim() || undefined;
-      const item = lib.create(
-        {
-          type: 'project',
-          title: trimmedTitle,
-          tags,
-          captured_via: via,
-          frontmatter: {
-            project_status: 'active',
-            view: 'cards',
-            ...(kind ? { kind } : {}),
-            ...(trimmedIntent ? { intent: trimmedIntent } : {}),
-          },
-          body: trimmedNotes ? `## Material\n\n## Notes\n\n${trimmedNotes}\n` : '## Material\n',
-        },
-        author,
-      );
-      deps.onChanged?.(item.id);
-      return json({
-        created: true,
-        duplicate: false,
-        id: item.id,
-        slug: item.slug,
-        title: item.title,
-        path: item.path,
-        hash: item.hash,
-      });
-    }),
-  );
-
-  server.registerTool(
     'update_note',
     {
       title: 'Update an item',
       description:
-        'Change an item. Provide base_hash from get_item; if the file changed since, the update is refused so nothing is overwritten. `append` adds text to the end of the notes instead of replacing the body (base_hash optional).',
+        'Change an item when the owner asks you to. Provide base_hash from get_item; if the file changed since, the update is refused so nothing is overwritten. `append` adds text to the end of the notes instead of replacing the body (base_hash optional).',
       inputSchema: {
         ref: z.string(),
         base_hash: z.string().optional(),
@@ -510,7 +247,7 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     'link_items',
     {
       title: 'Link two items',
-      description: 'Add a [[link]] from one item to another (in its Related list), with an optional note on how they connect.',
+      description: 'Add a [[link]] from one item to another (in its Related list), with a short note on how they connect. Use when the owner asks you to connect things.',
       inputSchema: { from: z.string(), to: z.string(), note: z.string().optional() },
     },
     guard(async ({ from, to, note }: { from: string; to: string; note?: string }) => {
@@ -522,17 +259,31 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
   );
 
   server.registerTool(
-    'add_to_project',
+    'suggest_profile_edit',
     {
-      title: 'Add to a project',
-      description: "Reference an existing item in a project's material, optionally in a named section and with per-project context. Content is never duplicated.",
-      inputSchema: { project: z.string(), item: z.string(), section: z.string().optional(), context: z.string().optional() },
+      title: "Suggest a change to the owner's profile",
+      description:
+        "Suggest one short addition to the owner's \"how I work\" profile when you learn something durable about how they want to be worked with: a standing preference, a correction they keep making, a rule they state (\"always show before/after screenshots for UI changes\"). The owner accepts, edits or dismisses it; you can't edit the profile. Not for facts about a single task, project details or anything you could look up. One sentence or two, in the owner's own terms.",
+      inputSchema: {
+        section: z
+          .string()
+          .describe("Profile section, e.g. 'Who I am', 'How I think and build', 'How I like documents and writing', 'How I like code and engineering', 'How I want AI to work with me'"),
+        change: z.string().min(3).max(600).describe('The text to add to that section'),
+        reason: z.string().min(3).describe('Why you think this is durable, briefly'),
+        quote: z.string().optional().describe("The owner's own words that prompted it, if any"),
+        thread_title: z.string().optional().describe('Title of the conversation this came from'),
+      },
     },
-    guard(async ({ project, item, section, context }: { project: string; item: string; section?: string; context?: string }) => {
-      const p = resolve(project);
-      const i = resolve(item);
-      L().addToProject(p.id, i.id, { section, context }, author);
-      return json({ project: p.slug, item: i.slug, section: section ?? null, added: true });
+    guard(async (a: { section: string; change: string; reason: string; quote?: string; thread_title?: string }) => {
+      const s = profileFor(L()).suggest({
+        section: a.section,
+        change: a.change,
+        reason: a.reason,
+        quote: a.quote,
+        agent: deps.agent,
+        threadTitle: a.thread_title ?? deps.defaults?.threadTitle,
+      });
+      return json({ outcome: 'suggested', id: s.id, note: 'The owner will see this on their Profile page and accept or dismiss it.' });
     }),
   );
 

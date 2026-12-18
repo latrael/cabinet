@@ -20,12 +20,10 @@ const COLORS = {
   note: '--color-ink',
   source: '--color-lamp',
   project: '--color-ink',
-  memory: '--color-faded',
 };
 function colorFor(type: string) {
   if (type === 'note') return COLORS.note;
   if (type === 'project' || type === 'collection') return COLORS.project;
-  if (type === 'memory') return COLORS.memory;
   return COLORS.source;
 }
 
@@ -133,7 +131,7 @@ export function GraphCanvas({
         ctx.beginPath();
         ctx.arc(n.x!, n.y!, n.r, 0, Math.PI * 2);
         const c = colorFor(n.item.type);
-        ctx.fillStyle = n.item.type === 'note' || n.item.type === 'memory' ? colors['--color-card'] : colors[c];
+        ctx.fillStyle = n.item.type === 'note' ? colors['--color-card'] : colors[c];
         ctx.fill();
         ctx.lineWidth = (n.id === data.center || n.id === selected ? 2.4 : 1.4) / k;
         ctx.strokeStyle = colors[n.id === selected ? (c === COLORS.source ? COLORS.note : COLORS.source) : c];
@@ -303,5 +301,4 @@ export const GRAPH_LEGEND = [
   { label: 'notes', color: COLORS.note, hollow: true },
   { label: 'sources', color: COLORS.source },
   { label: 'projects', color: COLORS.project },
-  { label: 'memories', color: COLORS.memory, hollow: true },
 ];

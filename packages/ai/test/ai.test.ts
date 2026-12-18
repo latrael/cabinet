@@ -19,7 +19,7 @@ async function host(ollamaUrl: string): Promise<{ svc: AiService; lib: Library }
   cfg.ai.ollamaUrl = ollamaUrl;
   saveConfig(t.dir, cfg);
   const lib = await Library.open(t.dir, { git: false });
-  const h: AiHost = { lib, auth: { secrets: {} }, jobs: { add: (j) => void j.run() }, extras: {} };
+  const h: AiHost = { lib, auth: { secrets: {} }, jobs: { add: (j) => void ('run' in j ? j.run() : undefined) }, extras: {} };
   const svc = new AiService(h);
   cleanups.push(t.cleanup, () => lib.close(), () => svc.close());
   return { svc, lib };
@@ -151,7 +151,7 @@ describe('chat narrowed to a canvas (#44)', () => {
     svc.providers.status = async () => ({ provider: 'test', chat: true, embeddings: false, chatModel: 'test' });
     svc.providers.chatModel = () => model as any;
     await (await svc.chat({ messages: [{ role: 'user', content: 'lamps' }] })).text();
-    expect((model.doStreamCalls[0].tools ?? []).map((t: any) => t.name).sort()).toEqual(['get_item', 'list_projects', 'list_recent', 'search']);
+    expect((model.doStreamCalls[0].tools ?? []).map((t: any) => t.name).sort()).toEqual(['get_item', 'list_recent', 'search']);
     expect(JSON.stringify(model.doStreamCalls[0].prompt)).not.toContain('asking from their canvas');
   });
 });

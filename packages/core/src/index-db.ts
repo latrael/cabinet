@@ -6,7 +6,7 @@ import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit } from './types.ts';
 
-const SCHEMA_VERSION = '4';
+const SCHEMA_VERSION = '6';
 
 export interface ListQuery {
   type?: string | string[];
@@ -49,7 +49,7 @@ export interface SearchOptions {
 type Row = Record<string, any>;
 
 const SUMMARY_COLS =
-  'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status, page_count, duration_seconds';
+  'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category';
 
 export function rowToSummary(r: Row): ItemSummary {
   return {
@@ -73,6 +73,8 @@ export function rowToSummary(r: Row): ItemSummary {
     projectStatus: r.project_status ?? undefined,
     pageCount: r.page_count ?? undefined,
     durationSeconds: r.duration_seconds ?? undefined,
+    capturedVia: r.captured_via ?? undefined,
+    category: r.category ?? undefined,
   };
 }
 
@@ -136,6 +138,7 @@ export class LibraryIndex {
         tags TEXT, collections TEXT,
         url TEXT, site TEXT, cover TEXT, attachment TEXT,
         excerpt TEXT, extraction TEXT, project_status TEXT, page_count INTEGER, duration_seconds REAL,
+        captured_via TEXT, category TEXT,
         hash TEXT NOT NULL, mtime REAL,
         notes TEXT, content TEXT
       );
@@ -194,7 +197,9 @@ export class LibraryIndex {
   }
 
   upsert(rec: IndexRecord, mtime = 0) {
-    const s = rec.summary;
+    // The list excerpt prefers the summary Cabinet wrote (or you edited) over the body's opening.
+    const summary = rec.item.frontmatter.summary;
+    const s = typeof summary === 'string' && summary.trim() ? { ...rec.summary, excerpt: summary.trim().slice(0, 400) } : rec.summary;
     const existingByPath = this.stmt('SELECT id FROM items WHERE path = ?').get(rec.item.path) as Row | undefined;
     if (existingByPath && existingByPath.id !== s.id) this.remove(existingByPath.id);
     const existing = this.stmt('SELECT n FROM items WHERE id = ?').get(s.id) as Row | undefined;
@@ -202,20 +207,20 @@ export class LibraryIndex {
       s.id, s.path, s.slug, s.type, s.title, s.status, s.created, s.updated, s.why ?? null,
       JSON.stringify(s.tags), JSON.stringify(s.collections), s.url ?? null, s.site ?? null, s.cover ?? null,
       s.attachment ?? null, s.excerpt ?? null, s.extraction ?? null, s.projectStatus ?? null,
-      s.pageCount ?? null, s.durationSeconds ?? null, rec.item.hash, mtime, rec.notes, rec.content,
+      s.pageCount ?? null, s.durationSeconds ?? null, s.capturedVia ?? null, s.category ?? null, rec.item.hash, mtime, rec.notes, rec.content,
     ];
     let n: number;
     if (existing) {
       n = existing.n;
       this.stmt(
         `UPDATE items SET id=?, path=?, slug=?, type=?, title=?, status=?, created=?, updated=?, why=?, tags=?, collections=?,
-         url=?, site=?, cover=?, attachment=?, excerpt=?, extraction=?, project_status=?, page_count=?, duration_seconds=?, hash=?, mtime=?, notes=?, content=? WHERE n=?`,
+         url=?, site=?, cover=?, attachment=?, excerpt=?, extraction=?, project_status=?, page_count=?, duration_seconds=?, captured_via=?, category=?, hash=?, mtime=?, notes=?, content=? WHERE n=?`,
       ).run(...(values as any[]), n);
       this.stmt('DELETE FROM fts WHERE rowid = ?').run(n);
     } else {
       const r = this.stmt(
         `INSERT INTO items (id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover,
-         attachment, excerpt, extraction, project_status, page_count, duration_seconds, hash, mtime, notes, content) VALUES (${values.map(() => '?').join(',')})`,
+         attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category, hash, mtime, notes, content) VALUES (${values.map(() => '?').join(',')})`,
       ).run(...(values as any[]));
       n = Number(r.lastInsertRowid);
     }

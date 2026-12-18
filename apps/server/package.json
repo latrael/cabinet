@@ -6,7 +6,8 @@
   "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
-    "./telegram": "./src/telegram.ts"
+    "./telegram": "./src/telegram.ts",
+    "./email": "./src/email.ts"
   },
   "dependencies": {
     "@cabinet/ai": "workspace:*",
@@ -17,7 +18,9 @@
     "@napi-rs/canvas": "^1.1.1",
     "grammy": "^1.46.0",
     "hono": "^4.13.18",
+    "imapflow": "^2.15.0",
     "linkedom": "^0.18.15",
+    "mailparser": "^3.15.5",
     "sharp": "^0.35.5",
     "turndown": "^7.2.5",
     "unpdf": "^2.2.0"

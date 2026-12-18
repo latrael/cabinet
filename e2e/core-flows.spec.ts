@@ -1,7 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { parseProject } from '../packages/core/src/project.ts';
 import { startFixtureServer } from './fixtures/server.ts';
 import { apiGet, blockInternet, pasteFile, pasteText, ROOT, shot as saveShot, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
@@ -42,7 +41,7 @@ async function waitIdle(base: string) {
 
 test('0. paste a URL, add why with a [[link]], accept a connection, saved in under 3 s', async ({ page }) => {
   await page.goto(srv.url + '/');
-  await expect(page.getByTestId('paste-strip')).toBeVisible();
+  await expect(page.getByTestId('capture-bar')).toBeVisible();
   await shot(page, '01-home.png');
 
   const t0 = Date.now();
@@ -52,10 +51,12 @@ test('0. paste a URL, add why with a [[link]], accept a connection, saved in und
   // Optimistic preview fills in from OpenGraph
   await expect(sheet.getByRole('textbox', { name: 'Title' })).toHaveAttribute('placeholder', 'Lamps that glow, not shine');
   await expect(sheet.getByTestId('capture-preview')).toContainText('A short essay on paper lamps');
-  await page.keyboard.type('Ideal light for the [[read');
-  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Reading corner');
+  await sheet.getByTestId('capture-details-toggle').click();
+  await sheet.getByRole('textbox', { name: 'Why I saved this' }).click();
+  await page.keyboard.type('Ideal light for the [[japanese');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Japanese listening rooms');
   await page.keyboard.press('Enter'); // accept completion
-  await expect(sheet.getByRole('textbox', { name: 'Why I saved this' })).toContainText('[[reading-corner]]');
+  await expect(sheet.getByRole('textbox', { name: 'Why I saved this' })).toContainText('[[japanese-listening-rooms]]');
   // accept a suggested connection that isn't already linked
   const suggestion = sheet.getByTestId('connects-to').getByRole('button', { pressed: false }).first();
   const connectedTitle = (await suggestion.locator('.font-serif').textContent())!.trim();
@@ -70,9 +71,9 @@ test('0. paste a URL, add why with a [[link]], accept a connection, saved in und
   const id = found.hits[0].item.id;
   ids.article = id;
   const d = await apiGet(srv.url, `/api/items/${id}`);
-  expect(d.item.why).toBe('Ideal light for the [[reading-corner]]');
+  expect(d.item.why).toBe('Ideal light for the [[japanese-listening-rooms]]');
   const targets = d.outgoing.map((o: any) => o.item?.title);
-  expect(targets).toContain('Reading corner');
+  expect(targets).toContain('Japanese listening rooms');
   expect(targets).toContain(connectedTitle);
   expect(d.item.status).toBe('inbox');
   test.info().annotations.push({ type: 'paste-to-saved-ms', description: String(elapsed) });
@@ -86,7 +87,8 @@ test('1. save an article, a quote, a PDF and a timestamped video bookmark', asyn
   await expect(page.getByTestId('source-link')).toContainText('Fixture Journal');
   await shot(page, '03-article.png');
 
-  // quote, from the + button
+  // quote, from the + button on Today's capture bar
+  await page.goto(srv.url + '/');
   await page.getByTestId('new-capture').click();
   const sheet = page.getByTestId('capture-sheet');
   await sheet.getByRole('textbox', { name: 'Text' }).fill('A room should lower its voice so you can lower yours.');
@@ -170,8 +172,8 @@ test('3. explore the graph outward', async ({ page }) => {
   await page.getByTestId('graph-depth').selectOption('1');
   await page.waitForTimeout(800);
   const before = Number(await canvas.getAttribute('data-nodes'));
-  // click the Reading corner node to expand outward from it
-  const rc = (await apiGet(srv.url, '/api/resolve?ref=reading-corner')).id;
+  // click the Japanese listening rooms node to expand outward from it
+  const rc = (await apiGet(srv.url, '/api/resolve?ref=japanese-listening-rooms')).id;
   await page.waitForTimeout(1500);
   const pos = await page.evaluate((id) => (window as any).__cabinetGraph.screen(id), rc);
   expect(pos).toBeTruthy();
@@ -179,82 +181,6 @@ test('3. explore the graph outward', async ({ page }) => {
   await expect.poll(async () => Number(await canvas.getAttribute('data-nodes'))).toBeGreaterThan(before);
   await page.waitForTimeout(1800);
   await shot(page, '07-graph.png');
-});
-
-test('4. a project made by hand: paste into it, gather into sections, reorder; the Markdown matches', async ({ page }) => {
-  await page.goto(srv.url + '/projects');
-  await page.getByTestId('new-project').click();
-  await page.getByLabel('Title').fill('Window reading nook');
-  await page.getByRole('button', { name: 'hobby' }).click();
-  await page.getByLabel('Intent (optional)').fill('A small nook with a lamp and a shelf.');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('item-title')).toHaveValue('Window reading nook');
-  ids.project = page.url().split('/item/')[1];
-
-  // Paste a link while the project is open: it goes straight into the project
-  await pasteText(page, fx.url + '/bulb');
-  const sheet = page.getByTestId('capture-sheet');
-  await expect(sheet.getByRole('heading')).toContainText('Save to Window reading nook');
-  await sheet.getByLabel('Project section').fill('To buy');
-  await sheet.getByLabel('Project context').fill('the 2200 K bulb for the lamp');
-  await sheet.getByTestId('capture-save').click();
-  await expect(page.locator('[data-section="To buy"]')).toContainText('Warm filament bulb');
-  await expect(page.locator('[data-section="To buy"]')).toContainText('the 2200 K bulb for the lamp');
-
-  // Gather existing items into named sections
-  const gather = async (query: string, titles: string[], section: string) => {
-    await page.getByTestId('gather').click();
-    const dlg = page.getByTestId('gather-dialog');
-    await dlg.getByLabel('Search to gather').fill(query);
-    for (const t of titles) await dlg.getByRole('button', { name: new RegExp(t) }).first().click();
-    await dlg.getByLabel('Section').fill(section);
-    await dlg.getByRole('button', { name: /Add \d+ to project/ }).click();
-    await expect(dlg).toBeHidden();
-  };
-  await gather('lamp', ['Paper lamp in a dim room', 'Paper lantern floor lamp'], 'Lighting');
-  await gather('acoustics', ['A primer on small-room acoustics'], 'Acoustics');
-  await expect(page.locator('[data-section="Lighting"] [data-entry]')).toHaveCount(2);
-
-  // Give one item project-specific context
-  await page.locator('[data-entry="akari-style-floor-lamp"]').getByTestId('entry-context').click();
-  await page.keyboard.type('120 cm is right for the armchair');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('[data-entry="akari-style-floor-lamp"]')).toContainText('120 cm is right');
-
-  // Reorder: drag the floor lamp above the photo
-  const handle = page.getByRole('button', { name: 'Drag Paper lantern floor lamp, 120 cm' });
-  const target = page.locator('[data-entry="paper-lamp-photo"]');
-  const hb = (await handle.boundingBox())!;
-  const tb = (await target.boundingBox())!;
-  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(hb.x + 20, hb.y + 5, { steps: 4 });
-  await page.mouse.move(tb.x + 30, tb.y + 30, { steps: 12 });
-  await page.mouse.up();
-  await expect(page.locator('[data-section="Lighting"] [data-entry]').first()).toHaveAttribute('data-entry', 'akari-style-floor-lamp');
-
-  await page.getByLabel('New checklist item').fill('Measure the nook');
-  await page.keyboard.press('Enter');
-  await page.getByLabel('New question').fill('Does the shelf need doors');
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('questions')).toContainText('Does the shelf need doors?');
-  await page.waitForTimeout(500);
-  await shot(page, '08-project.png');
-
-  // The file on disk is the project, readable by hand
-  const md = readFileSync(join(lib.dir, 'projects/window-reading-nook.md'), 'utf8');
-  const model = parseProject(md.split('\n---\n').slice(1).join('\n---\n'));
-  const lighting = model.material.find((s) => s.name === 'Lighting')!;
-  const lightingTargets = lighting.lines.filter((l) => l.kind === 'item').map((l: any) => l.target).filter((t: string) => !/primer|acoustics/.test(t));
-  expect(lightingTargets.slice(0, 2)).toEqual(['akari-style-floor-lamp', 'paper-lamp-photo']);
-  expect(md).toContain('- [[akari-style-floor-lamp]]: 120 cm is right for the armchair');
-  expect(md).toMatch(/### To buy\n- \[\[[a-z0-9-]+\]\]: the 2200 K bulb for the lamp/);
-  expect(md).toContain('## Questions\n- Does the shelf need doors?');
-  expect(md).toContain('## Checklist\n- [ ] Measure the nook');
-  expect(md).toContain('intent: A small nook with a lamp and a shelf.');
-  // Editing the list by hand updates the app
-  writeFileSync(join(lib.dir, 'projects/window-reading-nook.md'), md.replace('### Acoustics', '### Sound'));
-  await expect(page.locator('[data-section="Sound"]')).toBeVisible({ timeout: 6000 });
 });
 
 test('5. restart the server: everything is intact', async ({ page }) => {
@@ -265,9 +191,8 @@ test('5. restart the server: everything is intact', async ({ page }) => {
   srv = await startCabinet(lib.dir, port);
   const after = await apiGet(srv.url, '/api/items?limit=500');
   expect(after.total).toBe(before.total);
-  await page.goto(srv.url + `/item/${ids.project}`);
-  await expect(page.getByTestId('item-title')).toHaveValue('Window reading nook');
-  await expect(page.locator('[data-section="Lighting"] [data-entry="akari-style-floor-lamp"]')).toContainText('120 cm is right');
+  await page.goto(srv.url + `/item/${ids.video}`);
+  await expect(page.getByTestId('timestamps')).toContainText('the horn flare');
   await page.goto(srv.url + `/item/${ids.note}`);
   await expect(page.getByTestId('outgoing')).toContainText('Building a horn speaker');
 });
@@ -297,7 +222,7 @@ test('6. external edits update the UI; a concurrent edit triggers the conflict c
 });
 
 test('7. search works offline (browser and server cut off from the internet)', async ({ page }) => {
-  await page.goto(srv.url + '/search');
+  await page.goto(srv.url + '/library');
   await page.getByTestId('search-input').fill('flutter echo');
   const results = page.getByTestId('search-results');
   await expect(results).toContainText('A primer on small-room acoustics');
@@ -334,8 +259,6 @@ test('9. export, restore, and check the result', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Restored', { timeout: 15000 });
   const q = await apiGet(srv.url, `/api/items/${ids.quote}`);
   expect(q.item.title).toMatch(/^A room should lower/);
-  const proj = await apiGet(srv.url, `/api/items/${ids.project}`);
-  expect(proj.item.body).toContain('### Sound');
   await page.goto(srv.url + '/');
-  await expect(page.getByRole('heading', { name: 'Continue' })).toBeVisible();
+  await expect(page.getByTestId('capture-bar')).toBeVisible();
 });

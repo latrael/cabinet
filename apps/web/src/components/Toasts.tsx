@@ -3,7 +3,7 @@ import { useUi, setUi } from '../lib/store.ts';
 export function Toasts() {
   const toasts = useUi((s) => s.toasts);
   return (
-    <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-[calc(20px+var(--tabbar-h,0px))] left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div
           key={t.id}

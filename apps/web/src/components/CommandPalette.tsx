@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { useNavigate } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderKanban, Frame, Inbox, Library, Link2, MessageCircle, NotebookPen, Plus, Quote, Search, Settings, Share2, type LucideIcon } from 'lucide-react';
-import { PROJECT_KINDS } from '@cabinet/core/types';
-import { addEntry, writeMaterial } from '@cabinet/core/project';
+import { useQuery } from '@tanstack/react-query';
+import { Frame, Library, Link2, MessageCircle, NotebookPen, Plus, Quote, Search, Settings, Sun, UserRound, type LucideIcon } from 'lucide-react';
 import { api, canvasesQuery, type ItemDetail, type ItemSummary } from '../lib/api.ts';
 import { byRecent } from '../canvas/actions.ts';
 import { TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
-import { openCanvasDialog, openCapture, openNewProject, setUi, toast, useUi } from '../lib/store.ts';
+import { openCanvasDialog, openCapture, setUi, useUi } from '../lib/store.ts';
 import { isUrl } from './CaptureSheet.tsx';
 
 interface Action {
@@ -23,7 +21,7 @@ export function CommandPalette() {
   const open = useUi((s) => s.palette);
   const mode = useUi((s) => s.paletteMode);
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => setUi({ palette: o, paletteMode: 'search', newProjectMaterial: undefined })}>
+    <Dialog.Root open={open} onOpenChange={(o) => setUi({ palette: o, paletteMode: 'search' })}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.22)]" />
         <Dialog.Content
@@ -31,7 +29,7 @@ export function CommandPalette() {
           className="fixed top-[12vh] left-1/2 z-50 w-[min(600px,94vw)] -translate-x-1/2 overflow-hidden border border-rule-strong bg-card shadow-[var(--shadow-sheet)] focus:outline-none"
         >
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
-          {mode === 'new-project' ? <NewProjectForm /> : mode === 'canvases' ? <CanvasPicker /> : <PaletteSearch />}
+          {mode === 'canvases' ? <CanvasPicker /> : <PaletteSearch />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -60,17 +58,16 @@ function PaletteSearch() {
     if (t && isUrl(t)) a.push({ id: 'save-url', label: `Save link ${t.slice(0, 50)}`, icon: Link2, run: () => openCapture({ url: t }) });
     a.push(
       { id: 'new-note', label: t && !isUrl(t) ? `New note “${t}”` : 'New note', icon: NotebookPen, run: () => void createNote(t && !isUrl(t) ? t : 'Untitled note') },
-      { id: 'new-project', label: 'New project', icon: FolderKanban, run: () => openNewProject() },
       { id: 'new-canvas', label: 'New canvas', icon: Plus, run: () => openCanvasDialog({ kind: 'new' }) },
       { id: 'open-canvas', label: 'Open canvas…', icon: Frame, run: () => setUi({ paletteMode: 'canvases' }) },
       { id: 'capture', label: t && !isUrl(t) ? `Save “${t.slice(0, 40)}” as a quote` : 'Save a quote or snippet', icon: Quote, run: () => openCapture({ text: t && !isUrl(t) ? t : '', kind: 'quote' }) },
     );
-    if (t) a.push({ id: 'search', label: `Search for “${t}”`, icon: Search, run: () => (close(), navigate({ to: '/search', search: { q: t } as any })) });
+    if (t) a.push({ id: 'search', label: `Search for “${t}”`, icon: Search, run: () => (close(), navigate({ to: '/library', search: { q: t } as any })) });
     a.push(
-      { id: 'inbox', label: 'Go to inbox', icon: Inbox, run: () => go('/inbox') },
+      { id: 'today', label: 'Go to today', icon: Sun, run: () => go('/') },
       { id: 'library', label: 'Go to library', icon: Library, run: () => go('/library') },
-      { id: 'projects', label: 'Go to projects', icon: FolderKanban, run: () => go('/projects') },
-      { id: 'graph', label: 'Open the graph', icon: Share2, run: () => go('/graph') },
+      { id: 'canvases', label: 'Go to canvases', icon: Frame, run: () => go('/canvases') },
+      { id: 'profile', label: 'Go to profile', icon: UserRound, run: () => go('/profile') },
       { id: 'chat', label: 'Ask your cabinet', icon: MessageCircle, run: () => go('/chat') },
       { id: 'settings', label: 'Settings', icon: Settings, run: () => go('/settings') },
     );
@@ -145,74 +142,6 @@ function PaletteSearch() {
         })}
       </ul>
     </div>
-  );
-}
-
-function NewProjectForm() {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const material = useUi((s) => s.newProjectMaterial);
-  const [title, setTitle] = useState('');
-  const [kind, setKind] = useState<string>('');
-  const [intent, setIntent] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function create() {
-    if (!title.trim() || busy) return;
-    setBusy(true);
-    try {
-      const d = await api<ItemDetail>('/api/items', {
-        method: 'POST',
-        json: {
-          type: 'project',
-          title: title.trim(),
-          frontmatter: { kind: kind || undefined, intent: intent.trim() || undefined, project_status: 'active', view: 'cards' },
-          body: material ? writeMaterial('', addEntry([], material.id)) : '## Material\n',
-        },
-      });
-      setUi({ palette: false, paletteMode: 'search', newProjectMaterial: undefined });
-      qc.invalidateQueries();
-      toast(`Created ${d.item.title}`, { tone: 'ok' });
-      navigate({ to: '/item/$id', params: { id: d.item.id } });
-    } catch (e) {
-      toast((e as Error).message, { tone: 'error' });
-      setBusy(false);
-    }
-  }
-  return (
-    <form
-      className="p-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void create();
-      }}
-    >
-      <h2 className="mb-4 font-serif text-[20px]">New project</h2>
-      <label className="label mb-1 block" htmlFor="np-title">
-        Title
-      </label>
-      <input id="np-title" className="field mb-4 font-serif text-[16px]" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Reading corner" />
-      <span className="label mb-1 block">Kind (optional)</span>
-      <div className="mb-4 flex flex-wrap gap-1.5">
-        {PROJECT_KINDS.map((k) => (
-          <button key={k} type="button" className={`chip ${kind === k ? 'chip-active' : ''}`} onClick={() => setKind(kind === k ? '' : k)} aria-pressed={kind === k}>
-            {k}
-          </button>
-        ))}
-      </div>
-      <label className="label mb-1 block" htmlFor="np-intent">
-        Intent (optional)
-      </label>
-      <textarea id="np-intent" className="field mb-5 min-h-[64px] font-serif" value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="What are you trying to make or learn?" />
-      {material && <p className="mb-4 text-[13px] text-ink-soft">Includes <span className="font-serif">{material.title}</span></p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" className="btn" onClick={() => setUi({ paletteMode: 'search', newProjectMaterial: undefined })}>
-          Back
-        </button>
-        <button className="btn btn-primary" disabled={!title.trim() || busy}>
-          Create project
-        </button>
-      </div>
-    </form>
   );
 }
 

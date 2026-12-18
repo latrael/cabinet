@@ -6,10 +6,10 @@ import {
   getSection,
   newId,
   normalizeTag,
-  parseProject,
   revisit,
   splitNotesAndContent,
   type Author,
+  type Item,
   type ItemSummary,
   type Library,
   type LibraryEvent,
@@ -24,7 +24,14 @@ import { chunkText, VectorStore, type Chunk } from './vectors.ts';
 export interface AiHost {
   lib: Library;
   auth: { secrets: LibrarySecrets };
-  jobs: { add(job: { key: string; label: string; itemId?: string; run: () => Promise<void> }): void };
+  /**
+   * The server's JobRunner (or a stand-in). When it has an `enrich` handler, enrichment is queued
+   * as a durable job; otherwise as a closure.
+   */
+  jobs: {
+    add(job: { key: string; label: string; itemId?: string; run: () => Promise<void> } | { kind: string; itemId: string; author: Author; label: string }): void;
+    hasHandler?(kind: string): boolean;
+  };
   extras: Record<string, any>;
 }
 
@@ -58,6 +65,61 @@ function stripThink(s: string): string {
   return s.replace(/<think>[\s\S]*?<\/think>\s*/g, '').replace(/^<think>[\s\S]*$/, '');
 }
 
+/** Item types Cabinet never enriches: what the owner wrote, and containers. */
+const SKIP_ENRICH_TYPES: string[] = ['note', 'project', 'collection'];
+
+export const CATEGORIES = ['idea', 'link', 'video', 'reference', 'quote', 'thought'] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/** First sentences of a model's summary, without think tags. Empty when too short to be useful. */
+function cleanSummary(raw: string, sentences: number): string {
+  const s = stripThink(raw)
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .slice(0, sentences)
+    .join(' ');
+  return s.length > 20 ? s : '';
+}
+
+function cleanReason(raw: string): string {
+  return stripThink(raw)
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[.\s]+$/, '')
+    .slice(0, 80);
+}
+
+/**
+ * Whether an item's title is a stand-in Cabinet should replace: empty, the URL, a host name or
+ * "<path> — host" placeholder, "Voice note …", a camera file name, or the first words of the text.
+ */
+export function isPlaceholderTitle(item: Pick<Item, 'title' | 'body' | 'frontmatter'>): boolean {
+  const title = (item.title ?? '').trim();
+  if (!title || /^untitled$/i.test(title)) return true;
+  const url = (item.frontmatter.source as { url?: string } | undefined)?.url;
+  if (url) {
+    if (title === url || title === url.replace(/^https?:\/\//, '')) return true;
+    let host = '';
+    try {
+      host = new URL(url).hostname.replace(/^www\./, '');
+    } catch {
+      /* not a URL */
+    }
+    if (host && (title === host || title.endsWith(` — ${host}`))) return true;
+  }
+  if (/^https?:\/\//i.test(title)) return true;
+  if (/^(?:www\.)?[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:\/\S*)?$/i.test(title)) return true;
+  if (/^voice note\b/i.test(title)) return true;
+  if (/^(?:img|dsc|pxl|screenshot|scan)[ _-]?\d/i.test(title)) return true;
+  if (title.endsWith('…')) {
+    const stem = title.slice(0, -1).trim().toLowerCase();
+    const text = item.body.replace(/^>\s?/gm, '').replace(/[>#*_`]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (stem && text.startsWith(stem.replace(/\s+/g, ' '))) return true;
+  }
+  return false;
+}
+
 export class AiService {
   host: AiHost;
   providers: Providers;
@@ -70,6 +132,8 @@ export class AiService {
   private libListener: ((e: LibraryEvent) => void) | null = null;
   private closed = false;
   embedFailures = 0;
+  /** Debounce before enrichment is queued after a change (tests shorten it). */
+  enrichDelayMs = 2500;
 
   constructor(host: AiHost) {
     this.host = host;
@@ -285,14 +349,18 @@ export class AiService {
 
   // ------------------------------------------------------------------ enrichment
 
+  /**
+   * Queue enrichment (and auto-connect) for an item once, whichever way it was captured. Notes the
+   * owner wrote are left alone. Old library items are not enriched just because they were edited.
+   */
   onItemChanged(id: string, _author: Author) {
     this.queueEmbed(id);
     const s = this.lib.index.getSummary(id);
     if (!s || !this.lib.config.ai.enrichOnCapture) return;
-    if (['note', 'project', 'collection', 'memory'].includes(s.type)) return;
+    if (SKIP_ENRICH_TYPES.includes(s.type)) return;
     if (s.extraction === 'pending') return;
     const age = Date.now() - Date.parse(s.created);
-    if (age > 15 * 60_000) return;
+    if (s.status !== 'inbox' && !(age < 24 * 60 * 60_000)) return;
     if (this.lib.state.get(`enriched:${id}`)) return;
     const prev = this.timers.get(id);
     if (prev) clearTimeout(prev);
@@ -300,9 +368,12 @@ export class AiService {
       id,
       setTimeout(() => {
         this.timers.delete(id);
+        if (this.closed) return;
         this.lib.state.set(`enriched:${id}`, new Date().toISOString());
-        this.host.jobs.add({ key: `enrich:${id}`, label: 'Suggesting tags and links', itemId: id, run: () => this.enrich(id) });
-      }, 2500),
+        const label = this.lib.config.ai.autoApply ? 'Filing and connecting' : 'Suggesting tags and links';
+        if (this.host.jobs.hasHandler?.('enrich')) this.host.jobs.add({ kind: 'enrich', itemId: id, author: 'cabinet', label });
+        else this.host.jobs.add({ key: `enrich:${id}`, label, itemId: id, run: () => this.enrich(id) });
+      }, this.enrichDelayMs),
     );
   }
 
@@ -310,22 +381,144 @@ export class AiService {
     return this.providers.isLocalChat ? ' /no_think' : '';
   }
 
+  /**
+   * Items most similar in meaning, from embeddings only (never keywords): what auto-connect links
+   * to. Archived items, collections and the excluded ids are left out.
+   */
+  async semanticRelated(text: string, opts: { excludeIds?: string[]; limit?: number; minScore?: number } = {}): Promise<RelatedHit[]> {
+    const limit = opts.limit ?? 6;
+    const qv = await this.embedQuery(text.slice(0, 3000), 5000);
+    if (!qv || this.store.size === 0) return [];
+    return this.store
+      .search(qv.vec, { model: qv.model, limit: limit + 8, exclude: new Set(opts.excludeIds ?? []), minScore: opts.minScore ?? 0.5 })
+      .map((h) => ({ item: this.lib.index.getSummary(h.itemId)!, score: h.score, reason: 'similar meaning' as const }))
+      .filter((h) => h.item && h.item.status !== 'archived' && !['collection', 'project'].includes(h.item.type))
+      .slice(0, limit);
+  }
+
   async enrich(id: string): Promise<void> {
+    const cfg = this.lib.config.ai;
+    if (!cfg.autoApply) return this.suggestEnrichment(id);
+    const item = this.lib.read(id);
+    if (SKIP_ENRICH_TYPES.includes(item.type)) return;
+    const { notes, content } = splitNotesAndContent(item.body);
+    const linked = this.linkedIds(id);
+    const text = [item.title, item.why ?? '', notes, content].join('\n').slice(0, 4000);
+    const connect = cfg.connect;
+    // Auto-links per item stay within `connect.max`, counting the ones already there.
+    const room = Math.max(0, connect.max - (getSection(item.body, 'Related') ?? '').split('\n').filter((l) => l.trim().startsWith('-')).length);
+    const candidates = connect.enabled && room > 0 ? await this.semanticRelated(text, { excludeIds: [...linked], limit: 6, minScore: connect.minScore }) : [];
+    const status = await this.providers.status();
+    const model = status.chat ? this.providers.chatModel() : null;
+    if (!model) {
+      // No chat model: only connect, by meaning, with a plain reason.
+      let made = 0;
+      for (const c of candidates) {
+        if (made >= room) break;
+        if (this.connect(id, c.item.id, 'similar topic')) made++;
+      }
+      return;
+    }
+    const vocab = this.lib.index.allTags().slice(0, 80).map((t) => t.tag);
+    const ugly = isPlaceholderTitle(item);
+    const schema = z.object({
+      title: z.string().describe(ugly ? 'A short, specific title (at most 10 words). Required: the current one is a placeholder.' : 'Empty: the item already has a good title.'),
+      summary: z.string().describe('Two or three plain sentences on what this is and why it might matter. Empty if the item is too short to need one.'),
+      tags: z.array(z.string()).describe('3 to 6 short lowercase tags. Reuse existing library tags whenever they fit.'),
+      category: z.enum(CATEGORIES).describe('What this is: idea, link, video, reference, quote or thought.'),
+      links: z
+        .array(z.object({ slug: z.string(), reason: z.string().describe('One short phrase on what they share, e.g. "both about agent memory design"') }))
+        .describe('Only candidates a reader would clearly see as related. Often none.'),
+    });
+    const prompt = `Item to file:
+Title: ${item.title}${ugly ? ' (placeholder)' : ''}
+Type: ${item.type}
+Current tags: ${item.tags.join(', ') || 'none'}
+Why the owner saved it: ${item.why ?? '(not given)'}
+Text:
+${(notes + '\n' + content).slice(0, 3500)}
+
+Existing tags in the library: ${vocab.join(', ') || 'none yet'}
+Candidate related items (slug: title):
+${candidates.map((c) => `- ${c.item.slug}: ${c.item.title}`).join('\n') || '(none)'}`;
+    const r = await generateText({
+      model,
+      instructions:
+        'You file new items in a personal library of saved links, videos, notes and thoughts. Write a short summary, pick tags (reuse existing ones), guess what kind of thing it is, fix the title only when it is a placeholder, and say which candidate items it relates to, each with a short reason. Be conservative with links: only when a reader would see the connection.' +
+        this.hint(),
+      prompt,
+      output: Output.object({ schema }),
+      maxRetries: 1,
+    });
+    const out = r.output;
+    const cur = this.lib.read(id);
+    const fm: Record<string, unknown> = {};
+    const changed: string[] = [];
+    const title = stripThink(out.title ?? '').trim().replace(/^["“]|["”]$/g, '').replace(/\s+/g, ' ');
+    if (isPlaceholderTitle(cur) && title && title.length >= 3 && title.length <= 140 && title !== cur.title) {
+      fm.title = title;
+      changed.push('title');
+    }
+    const summary = cleanSummary(out.summary ?? '', 3);
+    if (summary && !cur.frontmatter.summary) {
+      fm.summary = summary;
+      changed.push('summary');
+    }
+    const newTags = [...new Set((out.tags ?? []).map(normalizeTag).filter(Boolean))].filter((t) => !cur.tags.includes(t)).slice(0, Math.max(0, 6 - cur.tags.length));
+    if (newTags.length) {
+      fm.tags = [...cur.tags, ...newTags];
+      changed.push(`${newTags.length} ${newTags.length === 1 ? 'tag' : 'tags'}`);
+    }
+    const category = CATEGORIES.includes(out.category as Category) ? out.category : undefined;
+    if (category && !cur.frontmatter.category) {
+      fm.category = category;
+      changed.push(category);
+    }
+    if (changed.length) this.lib.update(id, { frontmatter: fm as any }, 'cabinet', `file “${(fm.title as string) ?? cur.title}”: ${changed.join(', ')}`);
+    if (!connect.enabled) return;
+    let made = 0;
+    for (const l of out.links ?? []) {
+      if (made >= room) break;
+      const c = candidates.find((x) => x.item.slug === l.slug);
+      if (!c) continue;
+      if (this.connect(id, c.item.id, cleanReason(l.reason))) made++;
+    }
+  }
+
+  /** Link two items (written into the new item's `## Related`), authored `cabinet`. */
+  private connect(fromId: string, toId: string, reason: string): boolean {
+    try {
+      if (this.linkedIds(fromId).has(toId)) return false;
+      // `[[slug]]` must point at this item: skip targets whose slug another item shares.
+      const to = this.lib.index.getSummary(toId);
+      if (!to || this.lib.resolveLink(to.slug) !== toId) return false;
+      this.lib.linkItems(fromId, toId, 'cabinet', reason || 'similar topic');
+      return true;
+    } catch (e) {
+      this.lib.emit('error-log', e);
+      return false;
+    }
+  }
+
+  private linkedIds(id: string): Set<string> {
+    return new Set([id, ...this.lib.index.outgoing(id).map((o) => o.targetId), ...this.lib.index.backlinks(id).map((b) => b.sourceId)].filter(Boolean) as string[]);
+  }
+
+  /** `ai.autoApply` off: propose tags, a summary and links for the owner to accept. */
+  private async suggestEnrichment(id: string): Promise<void> {
     const status = await this.providers.status();
     const model = this.providers.chatModel();
     if (!model || !status.chat) return;
     const item = this.lib.read(id);
     const { notes, content } = splitNotesAndContent(item.body);
-    const linked = new Set([item.id, ...this.lib.index.outgoing(id).map((o) => o.targetId), ...this.lib.index.backlinks(id).map((b) => b.sourceId)].filter(Boolean) as string[]);
+    const linked = this.linkedIds(id);
     const text = [item.title, item.why ?? '', notes, content].join('\n').slice(0, 4000);
-    const candidates = (await this.related(text, { excludeIds: [...linked], limit: 8 })).filter((c) => c.item.type !== 'memory');
+    const candidates = await this.related(text, { excludeIds: [...linked], limit: 8 });
     const vocab = this.lib.index.allTags().slice(0, 60).map((t) => t.tag);
-    const collections = this.lib.index.allCollections().map((c) => c.name);
     const schema = z.object({
       tags: z.array(z.string()).describe('Up to 4 short lowercase tags. Prefer existing tags.'),
       summary: z.string().describe('One or two plain sentences on what this is. Empty if the item is too short to need one.'),
       links: z.array(z.object({ slug: z.string(), reason: z.string().describe('A few words on how they connect') })).describe('Only candidates that are genuinely related.'),
-      collection: z.string().describe('One existing collection name that clearly fits, or empty.'),
     });
     const prompt = `Item to organise:
 Title: ${item.title}
@@ -336,13 +529,12 @@ Text:
 ${(notes + '\n' + content).slice(0, 3500)}
 
 Existing tags in the library: ${vocab.join(', ') || 'none yet'}
-Existing collections: ${collections.join(', ') || 'none'}
 Candidate related items (slug: title):
 ${candidates.map((c) => `- ${c.item.slug}: ${c.item.title}`).join('\n') || '(none)'}`;
     const r = await generateText({
       model,
       instructions:
-        'You help organise a personal library of saved links, notes and projects. Propose tags, a short summary, links to candidate items, and a collection. Be conservative: suggest a link only when a reader would see the connection.' +
+        'You help organise a personal library of saved links and notes. Propose tags, a short summary and links to candidate items. Be conservative: suggest a link only when a reader would see the connection.' +
         this.hint(),
       prompt,
       output: Output.object({ schema }),
@@ -353,18 +545,12 @@ ${candidates.map((c) => `- ${c.item.slug}: ${c.item.title}`).join('\n') || '(non
     const cur = this.lib.read(id);
     const newTags = [...new Set(out.tags.map(normalizeTag).filter(Boolean))].filter((t) => !cur.tags.includes(t)).slice(0, 4);
     if (newTags.length) this.lib.state.addSuggestion({ itemId: id, kind: 'tags', payload: { tags: newTags }, source: 'enrich' });
-    const summary = stripThink(out.summary ?? '')
-      .trim()
-      .split(/(?<=[.!?])\s+/)
-      .slice(0, 2)
-      .join(' ');
-    if (summary && !cur.frontmatter.summary && summary.length > 20) this.lib.state.addSuggestion({ itemId: id, kind: 'summary', payload: { summary }, source: 'enrich' });
+    const summary = cleanSummary(out.summary ?? '', 2);
+    if (summary && !cur.frontmatter.summary) this.lib.state.addSuggestion({ itemId: id, kind: 'summary', payload: { summary }, source: 'enrich' });
     for (const l of out.links ?? []) {
       const c = candidates.find((x) => x.item.slug === l.slug);
       if (c) this.lib.state.addSuggestion({ itemId: id, kind: 'link', payload: { targetId: c.item.id, slug: c.item.slug, title: c.item.title, reason: l.reason }, source: 'enrich' });
     }
-    const coll = collections.find((c) => c.toLowerCase() === (out.collection ?? '').trim().toLowerCase());
-    if (coll && !cur.collections.includes(coll)) this.lib.state.addSuggestion({ itemId: id, kind: 'collection', payload: { collection: coll }, source: 'enrich' });
     this.lib.emit('event', { kind: 'suggestions', id, origin: 'app' });
   }
 
@@ -402,7 +588,6 @@ ${candidates.map((c) => `- ${c.item.slug}: ${c.item.title}`).join('\n') || '(non
       this.lib.update(id, { frontmatter: { status: 'archived' } }, by, `archive “${item.title}” (accepted)`);
       return;
     }
-    if (p.action === 'project' && p.projectId) this.lib.addToProject(p.projectId, id, { section: p.section || undefined, context: p.context || undefined }, by);
     this.lib.update(id, { frontmatter: { status: 'library', tags } }, by, `file “${item.title}” (accepted)`);
   }
 
@@ -432,23 +617,13 @@ ${candidates.map((c) => `- ${c.item.slug}: ${c.item.title}`).join('\n') || '(non
     const model = this.providers.chatModel();
     const pendingTriage = new Set(this.lib.state.suggestions({ status: 'pending', source: 'inbox-agent' }).map((s) => s.itemId));
     const inbox = this.lib.index.list({ status: 'inbox', limit: 15, sort: 'created', order: 'asc' }).items.filter((i) => !pendingTriage.has(i.id));
-    const projects = this.lib.index
-      .list({ type: 'project', limit: 30, sort: 'updated' })
-      .items.filter((p) => (p.projectStatus ?? 'active') === 'active')
-      .map((p) => {
-        const body = this.lib.read(p.id).body;
-        return { ...p, sections: parseProject(body).material.map((s) => s.name).filter(Boolean) };
-      });
     const created: Suggestion[] = [];
     if (model && status.chat && inbox.length) {
       const schema = z.object({
         decisions: z.array(
           z.object({
             index: z.number().int(),
-            action: z.enum(['file', 'project', 'archive', 'keep']),
-            project: z.number().int().describe('Project number when action is "project", else -1'),
-            section: z.string().describe('Existing or new section name in that project, or empty'),
-            context: z.string().describe('Why it matters to that project, a few words, or empty'),
+            action: z.enum(['file', 'archive', 'keep']),
             tags: z.array(z.string()).describe('Up to 3 tags'),
             reason: z.string().describe('One short sentence'),
           }),
@@ -456,10 +631,7 @@ ${candidates.map((c) => `- ${c.item.slug}: ${c.item.title}`).join('\n') || '(non
       });
       for (let i = 0; i < inbox.length; i += 5) {
         const part = inbox.slice(i, i + 5);
-        const prompt = `Active projects:
-${projects.map((p, j) => `${j}. ${p.title}${p.excerpt ? ` — ${p.excerpt.slice(0, 120)}` : ''}${p.sections.length ? ` (sections: ${p.sections.join(', ')})` : ''}`).join('\n') || '(none)'}
-
-Inbox items:
+        const prompt = `Inbox items:
 ${part
   .map((it, j) => `${j}. [${it.type}] ${it.title}${it.why ? ` — why: ${it.why}` : ''}${it.tags.length ? ` — tags: ${it.tags.join(', ')}` : ''}${it.excerpt ? `\n   ${it.excerpt.slice(0, 220)}` : ''}`)
   .join('\n')}`;
@@ -467,7 +639,7 @@ ${part
           const r = await generateText({
             model,
             instructions:
-              'You triage a personal inbox of saved links and notes. For each item choose: "project" if it clearly belongs to one of the active projects, "file" to keep it in the library, "archive" if it looks like noise, or "keep" if unsure. Suggest tags. Proposals are reviewed by the owner before anything changes.' +
+              'You triage a personal inbox of saved links and notes. For each item choose: "file" to keep it in the library, "archive" if it looks like noise, or "keep" if unsure. Suggest tags. Proposals are reviewed by the owner before anything changes.' +
               this.hint(),
             prompt,
             output: Output.object({ schema }),
@@ -476,26 +648,17 @@ ${part
           for (const d of r.output.decisions) {
             const it = part[d.index];
             if (!it || d.action === 'keep') continue;
-            let proj = d.action === 'project' ? projects[d.project] : undefined;
-            if (d.action === 'project' && !proj) continue;
-            // Already in that project? Then the useful proposal is just to file it.
-            if (proj && this.lib.index.projectsFor(it.id).some((p) => p.projectId === proj!.id)) {
-              d.action = 'file';
-              proj = undefined;
-            }
             const tags = [...new Set(d.tags.map(normalizeTag).filter(Boolean))].slice(0, 3);
             const label =
-              d.action === 'project'
-                ? `Add to ${proj!.title}${d.section ? ` › ${d.section}` : ''}`
-                : d.action === 'archive'
-                  ? 'Archive it'
-                  : `File in the library${tags.length ? ` with ${tags.map((t) => '#' + t).join(' ')}` : ''}`;
+              d.action === 'archive'
+                ? 'Archive it'
+                : `File in the library${tags.length ? ` with ${tags.map((t) => '#' + t).join(' ')}` : ''}`;
             created.push(
               this.lib.state.addSuggestion({
                 itemId: it.id,
                 kind: 'triage',
                 source: 'inbox-agent',
-                payload: { action: d.action, projectId: proj?.id, section: d.section, context: d.context, tags, reason: d.reason, label },
+                payload: { action: d.action, tags, reason: d.reason, label },
               }),
             );
           }
@@ -505,10 +668,9 @@ ${part
       }
     }
     const picks = revisit(this.lib.index, this.lib.state, { count: 3 });
-    const counts = { file: 0, project: 0, archive: 0 };
+    const counts = { file: 0, archive: 0 };
     for (const s of created) counts[s.payload.action as keyof typeof counts]++;
     const parts: string[] = [];
-    if (counts.project) parts.push(`${counts.project} for projects`);
     if (counts.file) parts.push(`${counts.file} to file`);
     if (counts.archive) parts.push(`${counts.archive} to archive`);
     const summary = created.length
@@ -561,7 +723,7 @@ ${part
           : 'Search the library by words and meaning. Returns matching items with a snippet and where it matched.',
         inputSchema: z.object({
           query: z.string().describe('A few keywords or a short phrase'),
-          type: z.string().optional().describe('Only when the owner asks for one kind of item (note, article, video, pdf, project…). Usually omit.'),
+          type: z.string().optional().describe('Only when the owner asks for one kind of item (note, article, video, pdf…). Usually omit.'),
         }),
         execute: async ({ query, type }) => {
           let hits = await this.scopedSearch(query, { type: type || undefined, limit: 8 }, scope);
@@ -582,7 +744,7 @@ ${part
         },
       }),
       get_item: tool({
-        description: 'Read one item by slug or title: notes, saved content excerpt, tags, projects and backlinks.',
+        description: 'Read one item by slug or title: notes, saved content excerpt, tags and backlinks.',
         inputSchema: z.object({ ref: z.string() }),
         execute: async ({ ref }) => {
           const item = lib.find(ref.replace(/^\[\[|\]\]$/g, ''));
@@ -591,7 +753,6 @@ ${part
           note(lib.index.getSummary(item.id)!);
           const { notes, content } = splitNotesAndContent(item.body);
           const backlinks = lib.index.backlinks(item.id).map((b) => lib.index.getSummary(b.sourceId)).filter((x): x is ItemSummary => !!x).map((x) => note(x).slug);
-          const projects = lib.index.projectsFor(item.id).map((p) => ({ project: note(lib.index.getSummary(p.projectId)!).slug, section: p.section, context: p.context }));
           return {
             slug: item.slug,
             title: item.title,
@@ -603,19 +764,13 @@ ${part
             content: content.slice(0, 3500),
             timestamps: getSection(item.body, 'Timestamps'),
             backlinks,
-            projects,
           };
         },
-      }),
-      list_projects: tool({
-        description: 'List projects with their status and intent.',
-        inputSchema: z.object({}),
-        execute: async () => lib.index.list({ type: 'project', limit: 50, sort: 'updated' }).items.map((p) => ({ slug: note(p).slug, title: p.title, status: p.projectStatus, intent: p.excerpt })),
       }),
       list_recent: tool({
         description: 'List the most recently saved items.',
         inputSchema: z.object({ limit: z.number().int().min(1).max(30).optional() }),
-        execute: async ({ limit }) => lib.index.list({ limit: limit ?? 10, sort: 'created', excludeTypes: ['collection'] }).items.map((i) => ({ slug: note(i).slug, title: i.title, type: i.type, created: i.created, why: i.why })),
+        execute: async ({ limit }) => lib.index.list({ limit: limit ?? 10, sort: 'created', excludeTypes: ['collection', 'project'] }).items.map((i) => ({ slug: note(i).slug, title: i.title, type: i.type, created: i.created, why: i.why })),
       }),
     };
     // Narrowed to a canvas: no tools that reach the rest of the library.
@@ -662,7 +817,7 @@ If the canvas doesn't hold the answer, say so plainly and suggest asking the who
     }
     const result = streamText({
       model,
-      instructions: `You are the assistant inside Cabinet, the owner's personal library of notes, saved sources and hobby projects. Today is ${today}.
+      instructions: `You are the assistant inside Cabinet, the owner's personal library of notes, saved sources and thoughts. Today is ${today}.
 ${task} Keep answers concise and warm; use short paragraphs or lists.${context}${this.hint()}`,
       messages,
       tools: this.chatTools(seen, scope),
@@ -758,6 +913,7 @@ export async function createAiBridge(host: AiHost) {
     related: (t: string, o: any) => svc.related(t, o),
     onItemChanged: (id: string, a: Author) => svc.onItemChanged(id, a),
     enrich: (id: string) => svc.enrich(id),
+    semanticRelated: (t: string, o: any) => svc.semanticRelated(t, o),
     runInboxAgent: () => svc.runInboxAgent(),
     chat: (i: any) => svc.chat(i),
     reindexAll: () => svc.reindexAll(),

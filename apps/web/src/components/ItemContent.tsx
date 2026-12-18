@@ -16,7 +16,7 @@ const CONTENT_SECTIONS = new Set(['content', 'timestamps']);
 
 /** The owner's notes (everything but the saved content and timestamps) and the rest. */
 export function splitBody(body: string, type: string): { notes: string; rest: string } {
-  if (type === 'note' || type === 'memory') return { notes: body.replace(/\s+$/, ''), rest: '' };
+  if (type === 'note') return { notes: body.replace(/\s+$/, ''), rest: '' };
   const { sections, preambleEnd } = splitSections(body);
   let notes = body.slice(0, preambleEnd);
   let rest = '';
@@ -193,7 +193,7 @@ export function contentHeading(type: string) {
  */
 export function ItemReader({ detail, onOpenItem }: { detail: ItemDetail; onOpenItem?: (id: string) => void }) {
   const { item } = detail;
-  const isNoteLike = item.type === 'note' || item.type === 'memory';
+  const isNoteLike = item.type === 'note';
   const { notes } = splitBody(item.body, item.type);
   const content = getSection(item.body, 'Content');
   const showContent = !!content && item.type !== 'video';

@@ -9,13 +9,12 @@ const FILTERS = [
   { label: 'notes', types: ['note'] },
   { label: 'sources', types: ['article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio'] },
   { label: 'projects', types: ['project', 'collection'] },
-  { label: 'memories', types: ['memory'] },
 ];
 
 export function GraphPage() {
   const s = useSearch({ strict: false }) as { focus?: string; depth?: number };
   const navigate = useNavigate();
-  const recent = useQuery({ queryKey: ['items', 'graph-default'], queryFn: () => api<{ items: ItemSummary[] }>('/api/items?type=project&sort=updated&limit=1'), enabled: !s.focus });
+  const recent = useQuery({ queryKey: ['items', 'graph-default'], queryFn: () => api<{ items: ItemSummary[] }>('/api/items?exclude=project,collection&sort=updated&limit=1'), enabled: !s.focus });
   const focus = s.focus ?? recent.data?.items[0]?.id;
   const [depth, setDepth] = useState(s.depth ?? 2);
   const [off, setOff] = useState<Set<string>>(new Set());

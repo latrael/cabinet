@@ -16,6 +16,17 @@ export interface Suggestion {
   source: string; // 'enrich' | 'inbox-agent' | ...
 }
 
+/** A background job persisted so it survives a restart (see the server's JobRunner). */
+export interface StoredJob {
+  key: string;
+  kind: string;
+  itemId: string;
+  author: string;
+  label: string;
+  created: string;
+  attempts: number;
+}
+
 export interface Digest {
   id: string;
   created: string;
@@ -45,6 +56,10 @@ export class StateStore {
       CREATE TABLE IF NOT EXISTS digests (id TEXT PRIMARY KEY, created TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, created TEXT NOT NULL, updated TEXT NOT NULL, title TEXT, messages TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS jobs (
+        key TEXT PRIMARY KEY, kind TEXT NOT NULL, item_id TEXT NOT NULL, author TEXT NOT NULL,
+        label TEXT NOT NULL, created TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+      );
     `);
   }
 
@@ -155,5 +170,37 @@ export class StateStore {
 
   set(key: string, value: string) {
     this.db.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(key, value);
+  }
+
+  // ---------------------------------------------------------------- durable jobs
+
+  /** Persist a pending job. A job with the same key that is already stored is kept as is. */
+  addJob(job: Omit<StoredJob, 'created' | 'attempts'>): void {
+    this.db
+      .prepare('INSERT OR IGNORE INTO jobs (key, kind, item_id, author, label, created, attempts) VALUES (?,?,?,?,?,?,0)')
+      .run(job.key, job.kind, job.itemId, job.author, job.label, nowIso());
+  }
+
+  /** Pending jobs, oldest first. */
+  storedJobs(): StoredJob[] {
+    return (this.db.prepare('SELECT * FROM jobs ORDER BY created, rowid').all() as Row[]).map((r) => ({
+      key: r.key,
+      kind: r.kind,
+      itemId: r.item_id,
+      author: r.author,
+      label: r.label,
+      created: r.created,
+      attempts: r.attempts,
+    }));
+  }
+
+  /** Count one more attempt at a job; returns the new attempt count (0 when the job is not stored). */
+  bumpJobAttempt(key: string): number {
+    this.db.prepare('UPDATE jobs SET attempts = attempts + 1 WHERE key = ?').run(key);
+    return ((this.db.prepare('SELECT attempts FROM jobs WHERE key = ?').get(key) as Row | undefined)?.attempts as number) ?? 0;
+  }
+
+  removeJob(key: string) {
+    this.db.prepare('DELETE FROM jobs WHERE key = ?').run(key);
   }
 }
