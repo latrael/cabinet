@@ -1,182 +1,145 @@
+<div align="center">
+
 # Cabinet
 
-**Your idea library: throw things at it from anywhere, and Cabinet reads, files and connects them. Plain Markdown on your own box, shared with your AI tools through one short profile.**
+**Save ideas from anywhere. Cabinet reads them, files them and links them for you.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-24.12%2B%20%28tested%20on%2026%29-339933.svg)](https://nodejs.org/)
-[![MCP](https://img.shields.io/badge/MCP-stdio%20%26%20HTTP-6e56cf.svg)](docs/AGENTS-MCP.md)
+Links, videos, PDFs, voice memos and stray thoughts end up in one library of plain Markdown on your own machine. Your AI tools can look things up in it and learn how you work.
 
-[What it is](#what-is-cabinet) · [How it works](#how-it-works) · [User flow](#user-flow) · [Quick start](#quick-start) · [Technical details](#technical-details)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1f1d1a.svg)](LICENSE)
+[![Node.js 24.12+](https://img.shields.io/badge/node-24.12%2B-1f1d1a.svg)](https://nodejs.org/)
+[![MCP](https://img.shields.io/badge/MCP-stdio%20%2B%20HTTP-1f1d1a.svg)](docs/AGENTS-MCP.md)
+[![Local-first](https://img.shields.io/badge/local--first-plain%20Markdown-1f1d1a.svg)](docs/STORAGE.md)
 
----
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Agents](#connect-your-ai-tools) · [Docs](#docs)
 
-## What is Cabinet?
+<br>
 
-Cabinet is where links, videos, half-formed ideas and voice thoughts collect and connect. It is four things:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/today-dark.png">
+  <img alt="Today in Cabinet: new captures with summaries, tags and what they connect to, plus older items from your past" src="docs/readme/today-light.png">
+</picture>
 
-1. **An inbox that fills itself.** Share from your iPhone, dictate a thought, forward an email, send it to Telegram, use the bookmarklet, or ask an agent. Capture never asks a question.
-2. **A library that organizes itself.** In the background Cabinet extracts articles, PDFs and YouTube transcripts, transcribes voice memos, then writes a title, a short summary and tags, and links each new thing to the closest things you already have. Every change is a git commit you can revert.
-3. **A place to wander.** The Today page shows what came in, what it connects to, and one or two older things from your past that relate to it.
-4. **One short profile of how you work** (`profile.md`), the only thing your AI tools load every time. Everything else they look up through [MCP](docs/AGENTS-MCP.md) only when your request touches your own ideas or saved material. Agents can suggest profile edits; you accept or dismiss them.
+</div>
+
+## Why Cabinet
+
+- **Saving should take one tap.** Share from your iPhone, dictate a thought, forward an email, message Telegram, or paste. Cabinet never asks a question first.
+- **Sorting should happen without you.** Cabinet extracts the text, writes a title, a summary and tags, and links each new thing to what you already have.
+- **Your AI tools should know you.** One short profile tells them how you work, and [MCP](docs/AGENTS-MCP.md) lets them search your library when a request needs it.
+
+Everything is a Markdown file under Git in a folder you own. Open it in any editor or in Obsidian, and undo any change with `git revert`.
+
+## What you can do
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/search-dark.png">
+  <img alt="The library with a search for warm light and where each result matched" src="docs/readme/search-light.png">
+</picture>
+<h3>Find anything</h3>
+Search by keyword or meaning, filter by kind and tag, and see where each result matched.
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/reader-dark.png">
+  <img alt="An article in the reader with notes, backlinks and related items" src="docs/readme/reader-light.png">
+</picture>
+<h3>Read and connect</h3>
+Clean article text, video transcripts and PDFs sit beside your notes, with backlinks and related items.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/canvas-dark.png">
+  <img alt="A canvas with saved items as cards, a group and labelled arrows" src="docs/readme/canvas-light.png">
+</picture>
+<h3>Lay ideas out</h3>
+Drag saved items onto a canvas, group them and draw labelled arrows. Canvases are JSON Canvas files that Obsidian opens too.
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/profile-dark.png">
+  <img alt="The profile page with a suggested edit from an agent" src="docs/readme/profile-light.png">
+</picture>
+<h3>Teach your AI tools</h3>
+Keep a short profile of how you work. Agents suggest edits, and you accept or dismiss them.
+</td>
+</tr>
+</table>
 
 ## How it works
 
-Cabinet intentionally separates **the application** from **your library**:
-
 ```mermaid
 flowchart LR
-    Inputs["Web UI, Mac app, CLI & Telegram"] --> Server["Cabinet Server"]
-    Server <--> Library["Your Library Folder (~/Cabinet)"]
-    Server <--> Index["Local SQLite Index (FTS5 + Vectors)"]
-    Agents["AI Agents via MCP (stdio / HTTP)"] <--> Server
-    Optional["Optional AI & Speech (Ollama / API · whisper.cpp)"] <--> Server
+    In["iPhone · email · Telegram<br/>web · Mac app · agents"] --> Server["Cabinet server"]
+    Server --> Jobs["Extract · transcribe<br/>summarize · connect"]
+    Server <--> Library[("~/Cabinet<br/>Markdown + Git")]
+    Agents["AI tools (MCP)"] <--> Server
 ```
 
-1. **Your library is just a folder** (`~/Cabinet` by default, outside this repository). Everything you save is stored as human-readable Markdown with YAML frontmatter, `[[wikilinks]]`, and original attachments, versioned automatically in a local Git repository.
-2. **Cabinet runs locally on top of your files.** A single Node process serves the web UI (also used inside the optional [Mac app](apps/mac/README.md)), watches for external edits from any text editor, and maintains a disposable SQLite index (`.cabinet/index.sqlite`) that can be deleted and rebuilt from your Markdown files at any time.
-3. **Optional layers plug in when you want them.** Core capture, reading, editing, `[[linking]]`, and keyword search work offline with zero AI setup. Add **Ollama** (or your own Anthropic/OpenAI key) for semantic search, library chat, and suggested enrichment; connect **MCP** for AI agents; or pair a **Telegram bot** with local `whisper.cpp` for mobile and voice capture.
+1. **Capture lands on Today.** Each capture is saved right away, from any source.
+2. **Cabinet files it in the background.** It pulls the text from articles, PDFs and YouTube, transcribes voice memos, then adds a summary, tags and up to three connections. The job queue picks up where it left off after a restart.
+3. **You decide what to keep.** Today shows what came in, what it connects to and a few older things it brings back. Keep or archive each one in a click.
 
-## User flow
-
-1. **Capture in one or two taps.** iPhone Share Sheet and voice Shortcuts ([setup](docs/IPHONE.md)), email forwarding ([setup](docs/EMAIL.md)), Telegram, a bookmarklet, paste into the web app, or "Save to Cabinet" from nabilcode.
-2. **Let Cabinet file it.** Extraction, transcripts, summary, tags and up to three connections happen on their own, in a durable job queue that resumes after a restart.
-3. **Open Today.** Keep or archive what came in, follow its connections, add a thought, and look at what resurfaced from your past.
-4. **Browse the Library and lay things out on Canvases.** Search by meaning or keyword with match explanations, filter by kind and tag, and draw labelled arrows between ideas on open [JSON Canvas](https://jsoncanvas.org) files.
-5. **Keep your Profile short and true.** Edit it by hand or accept suggestions from agents; nabilcode injects it into every new thread.
-
-## Screenshots
-
-All screenshots below use the included synthetic demo library (`sample-library/`). See the [full screenshot walkthrough](docs/screenshots/README.md) for every screen.
-
-| | |
-| --- | --- |
-| ![Saving a link with a reason and suggested connections](docs/screenshots/02-capture-sheet.png)<br>**Capture** a link, record why you saved it, and link it to existing items. | ![An extracted article with notes and connections](docs/screenshots/03-article.png)<br>**Read** extracted articles alongside your notes and connections. |
-| ![Today: new captures with what they connect to](docs/screenshots/00-today.png)<br>**Today** shows what came in, already titled, tagged and connected. Keep or archive in one tap. | ![The profile page with suggested edits](docs/screenshots/17-profile.png)<br>**Profile** is one short page your AI threads read; agents suggest edits, you accept them. |
-| ![A linked Markdown note in the editor](docs/screenshots/05-note-editor.png)<br>**Notes** use plain Markdown with `[[links]]` and live backlinks. | ![Search results with match explanations](docs/screenshots/11-search.png)<br>**Search** explains exactly where and why each result matched. |
-| ![A canvas with library cards, a Lighting group and labelled arrows such as Supports and Derives from](docs/screenshots/14-canvas.png)<br>**Canvases** lay items out freely, with groups and labelled arrows between them. | ![The canvas library drawer open, with an item being dragged onto the canvas](docs/screenshots/15-canvas-library.png)<br>**Library drawer** drags anything you have saved onto a canvas. |
+Keyword search, reading and linking work offline with no AI at all. Add [Ollama](https://ollama.com) or an Anthropic or OpenAI key for summaries, meaning search and Ask, and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for local voice transcription.
 
 ## Quick start
 
-### Prerequisites
-
-- **Node.js 24.12+** (tested with **Node 26**)
-- **pnpm 10.32.1** (`npm install -g pnpm@10.32.1`)
-- **Git**
-
-### Run locally
+You need Node.js 24.12+, pnpm 10 and Git.
 
 ```sh
-git clone https://github.com/latrael/cabinet.git
-cd cabinet
-pnpm install --frozen-lockfile
-pnpm build
+git clone https://github.com/latrael/cabinet.git && cd cabinet
+pnpm install --frozen-lockfile && pnpm build
 pnpm cabinet init "$HOME/Cabinet"
 pnpm start
 ```
 
-Open **[http://localhost:4747](http://localhost:4747)**. Your library starts empty at `~/Cabinet` and stays completely separate from the cloned app repository.
+Then open **http://localhost:4747**. Your library lives in `~/Cabinet`, separate from the app.
 
-<details>
-<summary>Try it with the sample library (without touching your own folder)</summary>
+**Try the demo library first:**
 
 ```sh
 pnpm cabinet init "$HOME/Cabinet-Demo" --sample
 pnpm cabinet start --library "$HOME/Cabinet-Demo" --no-ai --no-telegram
 ```
 
-</details>
+To capture from your phone, run Cabinet on an always-on machine: see [Home server (Ubuntu + Tailscale)](docs/SETUP.md#home-server-ubuntu--tailscale), then [iPhone](docs/IPHONE.md) and [email](docs/EMAIL.md) capture. [Docker](docs/SETUP.md#docker) and a native [Mac app](apps/mac/README.md) are also available.
 
-<details>
-<summary>Use a custom library path</summary>
-
-```sh
-pnpm cabinet path "/absolute/path/to/My Cabinet"
-pnpm cabinet init
-pnpm start
-```
-
-</details>
-
-<details>
-<summary>Run with Docker</summary>
-
-The container image includes the built web app, Node, Git, `ffmpeg`, and `whisper.cpp`. Your library and optional speech models are host-mounted so nothing personal is baked into the image.
-
-Follow the [Docker setup guide](docs/SETUP.md#docker) to configure `.env`, initialize your library, set an access passphrase, and start via `docker compose`.
-
-</details>
-
-<details>
-<summary>Use the Mac app</summary>
-
-`apps/mac` is a thin native wrapper: a SwiftUI window with a `WKWebView` that loads the web UI from a Cabinet server on this Mac or on another machine (LAN or Tailscale). It adds native window chrome, menu shortcuts (⌘N capture, ⌘K palette, ⌘F search), and a clear screen when the server can't be reached. It needs macOS 14+ and Xcode 16+ to build:
+## Connect your AI tools
 
 ```sh
-cd apps/mac
-xcodebuild -project Cabinet.xcodeproj -scheme Cabinet -configuration Release \
-  -derivedDataPath build/DerivedData build
-./scripts/build-dmg.sh   # optional: build/Cabinet-<version>.dmg
+claude mcp add cabinet -- node /path/to/cabinet/apps/cli/src/main.ts mcp --agent claude-code
 ```
 
-For a remote or passphrase-protected server, create a **device token** in **Settings → Capture → Devices** and paste it into the app's settings. See the [Mac app guide](apps/mac/README.md) and [device tokens](docs/SETUP.md#device-tokens-native-clients).
+Agents load your profile with `get_profile` and look things up with `search` and `get_item` only when a request needs them. They can also `capture`, write notes, place items on canvases and `suggest_profile_edit`. Every change is a Git commit under the agent's name, so `git log --author=agent:` shows exactly what it did. See [Agents & MCP](docs/AGENTS-MCP.md) for Claude Desktop, Cursor and remote agents over HTTP.
 
-</details>
+## Docs
 
-## Technical details
-
-### Guides & documentation
-
-| Guide | Covers |
+| | |
 | --- | --- |
-| [Setup](docs/SETUP.md) | Native install, Docker, the Ubuntu + Tailscale home server, macOS `launchd`, Ollama/AI keys, device tokens, backups, and restore |
-| [iPhone capture](docs/IPHONE.md) | Share Sheet, voice and voice-memo Shortcuts, and adding Cabinet to the Home Screen |
-| [Email capture](docs/EMAIL.md) | Forwarding to a Gmail account Cabinet polls over IMAP |
-| [Storage format](docs/STORAGE.md) | Folder layout, YAML frontmatter schema, `[[links]]`, project syntax, canvases, Git history, and `.cabinet/` internals |
-| [Agents & MCP](docs/AGENTS-MCP.md) | Local `stdio` and authenticated HTTP `/mcp` setup, agent Git attribution, and full MCP tool reference |
-| [Mac app](apps/mac/README.md) | Building and running the native wrapper, choosing a server, shortcuts, and the `.dmg` workflow |
-| [Telegram & voice](docs/TELEGRAM.md) | Long-polling bot pairing, mobile capture, and local `whisper.cpp` transcription |
-| [Limitations](docs/LIMITATIONS.md) | Current scope, security model, backup caveats, and verification boundaries |
-| [Screenshots](docs/screenshots/README.md) | Visual tour of Today, capture, reader, editor, search, profile, capture settings, Telegram and canvases |
+| [Setup](docs/SETUP.md) | Install, Docker, home server, launchd, AI providers, backups |
+| [iPhone capture](docs/IPHONE.md) | Share Sheet, dictation and voice memo Shortcuts |
+| [Email capture](docs/EMAIL.md) | Forwarding to an inbox Cabinet checks |
+| [Telegram & voice](docs/TELEGRAM.md) | Bot pairing and local transcription |
+| [Agents & MCP](docs/AGENTS-MCP.md) | Connecting agents and the full tool reference |
+| [Storage format](docs/STORAGE.md) | Folder layout, frontmatter, links, canvases |
+| [Mac app](apps/mac/README.md) | Building the native app |
+| [Limitations](docs/LIMITATIONS.md) | What's tested, and what isn't yet |
+| [Screen tour](docs/screenshots/README.md) | Every screen, step by step |
 
-### Repository layout
-
-```text
-cabinet/
-  apps/
-    web/            React + Vite + Tailwind web client (CodeMirror 6 editor, d3-force graph)
-    server/         Hono HTTP API, SSE live updates, capture pipeline, durable jobs, auth, Telegram bot, email
-    mac/            Native macOS wrapper (SwiftUI + WKWebView) that loads the web UI from a server
-    cli/            `cabinet` CLI (`init`, `start`, `mcp`, `path`, `token`, `rebuild`, `export`, `restore`)
-  packages/
-    core/           Markdown/frontmatter parser, link resolver, node:sqlite FTS5 index, JSON Canvas storage, watcher, git
-    ai/             Provider abstraction (Ollama / Anthropic / OpenAI), embeddings, chat, whisper
-    mcp/            MCP server tools & resources (`stdio` and Streamable HTTP)
-  sample-library/   Synthetic demo library
-  docs/             Setup, storage, MCP, Telegram, and verification docs
-  e2e/              Playwright browser tests
-```
-
-### Development & checks
-
-For local development, set `CABINET_LIBRARY` to a separate test folder before starting Vite (`:5173`, proxying API requests to `:4747`):
+## Development
 
 ```sh
-CABINET_LIBRARY="$HOME/Cabinet-Demo" pnpm dev
+CABINET_LIBRARY="$HOME/Cabinet-Demo" pnpm dev   # Vite on :5173, API on :4747
+pnpm test && pnpm lint && pnpm typecheck && pnpm e2e
 ```
 
-Run the full check suite:
+The monorepo has `apps/web` (React + Vite), `apps/server` (Hono), `apps/cli`, `apps/mac` (SwiftUI), and `packages/core`, `packages/ai` and `packages/mcp`. To regenerate the README images, run `pnpm exec playwright test e2e/readme-screenshots.spec.ts`.
 
-```sh
-pnpm test
-pnpm lint
-pnpm typecheck
-pnpm build
-pnpm exec playwright install chromium
-pnpm e2e
-```
-
-The Playwright specs start their own servers on fixed ports, so run `pnpm e2e` from one checkout at a time.
-
-### License
+## License
 
 [MIT](LICENSE)
