@@ -23,6 +23,12 @@ if [ ! -d "$LIB/.git" ]; then
 fi
 mkdir -p "$DEST/private"
 
+# A library with no commits yet has nothing to bundle; that is not a failure.
+if ! git -C "$LIB" rev-parse -q --verify HEAD >/dev/null; then
+  echo "cabinet-backup: $LIB has no commits yet; nothing to back up"
+  exit 0
+fi
+
 # Bundle every ref. `git bundle` reads the repository without locking out Cabinet's auto-commits.
 git -C "$LIB" bundle create "$DEST/cabinet-$STAMP.bundle" --all 2>/dev/null
 git -C "$LIB" bundle verify -q "$DEST/cabinet-$STAMP.bundle" >/dev/null 2>&1 || { echo "cabinet-backup: bundle failed to verify" >&2; exit 1; }
