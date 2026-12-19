@@ -618,8 +618,8 @@ test('screen-reader names on the list, the canvas region, a card, the toolbar an
   await expect(page.getByRole('button', { name: 'Free text: Quiet, or just calm?' })).toBeVisible();
 
   const tools = page.getByRole('toolbar', { name: 'Canvas tools' });
-  for (const name of ['Select', 'Pan', 'Text card', 'Free text', 'Group', 'Ask']) await expect(tools.getByRole('button', { name, exact: true })).toBeVisible();
-  await expect(tools.getByRole('button')).toHaveCount(7);
+  for (const name of ['Select', 'Pan', 'Text card', 'Free text', 'Group', 'Tidy up', 'Ask']) await expect(tools.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(tools.getByRole('button')).toHaveCount(8);
   for (const b of await tools.getByRole('button').all()) await expect(b).toHaveAttribute('aria-keyshortcuts', /.+/);
   const zoom = page.getByRole('group', { name: 'Zoom' });
   for (const name of ['Zoom out', 'Zoom in', 'Zoom to fit']) await expect(zoom.getByRole('button', { name })).toBeVisible();

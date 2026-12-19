@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { embedMany, generateText, isStepCount, Output, streamText, tool, type ModelMessage } from 'ai';
 import { z } from 'zod';
@@ -279,6 +280,50 @@ export class AiService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Embedding vectors for canvas cards, by key: an item's stored vectors when it has them, else
+   * its text embedded now (cached by hash). Null when no embedding model is available. Texts that
+   * fail to embed in time are left out, so callers fall back for just those cards.
+   */
+  async vectorsFor(inputs: Array<{ key: string; itemId?: string; text?: string }>, timeoutMs = 6000): Promise<Map<string, Float32Array> | null> {
+    const em = await this.providers.embeddingModel();
+    if (!em) return null;
+    const out = new Map<string, Float32Array>();
+    const todo: Array<{ key: string; text: string; hash: string }> = [];
+    for (const input of inputs) {
+      const stored = input.itemId ? this.store.itemVector(input.itemId, em.id) : null;
+      if (stored) {
+        out.set(input.key, stored);
+        continue;
+      }
+      const text = input.text?.trim().slice(0, 2000);
+      if (!text) continue;
+      const hash = createHash('sha1').update(text).digest('hex');
+      const cached = this.store.getCache(hash, em.id);
+      if (cached) out.set(input.key, cached);
+      else todo.push({ key: input.key, text, hash });
+    }
+    const deadline = Date.now() + timeoutMs;
+    for (let i = 0; i < todo.length && Date.now() < deadline; i += 32) {
+      const part = todo.slice(i, i + 32);
+      try {
+        const { embeddings } = await embedMany({
+          model: em.model,
+          values: part.map((t) => (em.prefix ? 'search_document: ' : '') + t.text),
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(Math.max(500, deadline - Date.now())),
+        });
+        part.forEach((t, j) => {
+          this.store.putCache(t.hash, em.id, embeddings[j]);
+          out.set(t.key, Float32Array.from(embeddings[j]));
+        });
+      } catch {
+        break;
+      }
+    }
+    return out;
   }
 
   // ------------------------------------------------------------------ search
@@ -917,6 +962,7 @@ export async function createAiBridge(host: AiHost) {
     runInboxAgent: () => svc.runInboxAgent(),
     chat: (i: any) => svc.chat(i),
     reindexAll: () => svc.reindexAll(),
+    vectorsFor: (inputs: Array<{ key: string; itemId?: string; text?: string }>) => svc.vectorsFor(inputs),
     acceptSuggestion: (id: string, a: Author) => svc.acceptSuggestion(id, a),
     close: () => svc.close(),
     service: svc,

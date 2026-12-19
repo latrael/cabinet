@@ -20,6 +20,8 @@ export interface AiBridge {
   runInboxAgent(): Promise<unknown>;
   chat(input: { messages: Array<{ role: 'user' | 'assistant'; content: string }>; chatId?: string }): Promise<Response>;
   reindexAll(): Promise<{ embedded: number }>;
+  /** Embedding vectors for canvas cards, by key (see `AiService.vectorsFor`). Null without an embedding model. */
+  vectorsFor?(inputs: Array<{ key: string; itemId?: string; text?: string }>): Promise<Map<string, Float32Array> | null>;
   acceptSuggestion(id: string, author: Author): Promise<void>;
   close(): Promise<void>;
 }

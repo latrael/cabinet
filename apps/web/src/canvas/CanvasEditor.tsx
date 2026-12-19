@@ -3,7 +3,8 @@ import { useNavigate } from '@tanstack/react-router';
 import { PanelRight } from 'lucide-react';
 import { isKnownCanvasNode, type CanvasDetail, type CanvasFileRef, type CanvasItemRef, type CanvasNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
-import { api, getCanvas, setCanvasLinkNotes, type ItemDetail } from '../lib/api.ts';
+import { applyTidyPlan, tidyCanvas, type TidyPlan } from '@cabinet/core/canvas-tidy';
+import { api, getCanvas, setCanvasLinkNotes, tidyCanvasLayout, type ItemDetail } from '../lib/api.ts';
 import { localCameraStorage, unionBoxes, visibleWorld, worldToScreen, type Camera } from '../lib/camera.ts';
 import { onCanvasEvent, onLibraryEvent } from '../lib/events.ts';
 import { onCapturePlaced, openCanvasDialog, provideCapturePlacement, toast } from '../lib/store.ts';
@@ -235,6 +236,45 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     [drag],
   );
 
+  // ------------------------------------------------------------ tidy up
+  const [tidying, setTidying] = useState(false);
+  /** Set by a tidy so the view fits the new layout once it has rendered. */
+  const fitAfterTidy = useRef(false);
+  useEffect(() => {
+    if (!fitAfterTidy.current) return;
+    fitAfterTidy.current = false;
+    fit();
+  }, [boxes, fit]);
+
+  /** Lay the cards out along their arrows: the server's plan (with meaning), or the same layout worked out here. */
+  const tidy = useCallback(async () => {
+    if (tidying || !store.doc.nodes.length) return;
+    setTidying(true);
+    try {
+      let plan: TidyPlan;
+      let meaning = false;
+      try {
+        ({ plan, meaning } = await tidyCanvasLayout(slug, store.doc));
+      } catch {
+        plan = tidyCanvas(store.doc);
+      }
+      const n = store.doc.nodes.length;
+      if (!store.commit('Tidy up', (d) => applyTidyPlan(d, plan))) {
+        toast('Already tidy');
+        return;
+      }
+      fitAfterTidy.current = true;
+      const parts = [`Tidied ${cards(n)}`];
+      if (plan.flows) parts.push(`${plan.flows} ${plan.flows === 1 ? 'flow' : 'flows'}`);
+      if (meaning && plan.nearby) parts.push(`${plan.nearby} placed by meaning`);
+      const text = parts.join(', ');
+      announce(`${text}. Undo to put them back.`);
+      toast(text, { tone: 'ok', action: { label: 'Undo', run: () => void store.undo() } });
+    } finally {
+      setTidying(false);
+    }
+  }, [announce, slug, store, tidying]);
+
   // ------------------------------------------------------------ actions
   const revealNode = useCallback((n: { x: number; y: number; width: number; height: number }) => reveal([n.x, n.y], n.width, n.height), [reveal]);
 
@@ -386,6 +426,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     },
     announce,
     blocked: () => !!autosave.conflict,
+    tidy: () => void tidy(),
   });
 
   /** Focus moved to a card by the app itself (after editing, or coming Back): keep the camera still. */
@@ -710,7 +751,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
               }}
             />
           </div>
-          <Toolbar tool={tool} spacePan={spaceHeld} libraryOpen={libraryOpen} onChoose={chooseTool} extra={slots.toolbarExtra} />
+          <Toolbar tool={tool} spacePan={spaceHeld} libraryOpen={libraryOpen} onChoose={chooseTool} onTidy={() => void tidy()} tidying={tidying} extra={slots.toolbarExtra} />
           <button
             type="button"
             className="cv-float cv-library-btn"
