@@ -295,4 +295,19 @@ describe('canvas live updates', () => {
     expect(off.data.doc.cabinetLinkNotes).toBeUndefined();
     expect(note()).not.toContain('Canvas links');
   });
+  test('tidy plans a layout for the open document without saving it', async () => {
+    const doc = { nodes: [card('b', 'notes/what-makes-a-room-calm.md'), { id: 'a', type: 'text', text: 'Start', x: 700, y: -300, width: 260, height: 140 }], edges: [{ id: 'e', fromNode: 'a', toNode: 'b', label: 'leads to' }] };
+    const c = (await api('/api/canvases', { method: 'POST', json: { name: 'Tidy me', doc } })).data;
+    const before = readFileSync(join(srv.ctx.lib.root, c.path), 'utf8');
+    const r = await api(`/api/canvases/${c.slug}/tidy`, { method: 'POST', json: { doc: c.doc } });
+    expect(r.status).toBe(200);
+    expect(r.data.plan.flows).toBe(1);
+    expect(r.data.plan.nodes.a.x).toBeLessThan(r.data.plan.nodes.b.x);
+    expect(r.data.plan.edges.e).toEqual({ fromSide: 'right', toSide: 'left' });
+    expect(readFileSync(join(srv.ctx.lib.root, c.path), 'utf8')).toBe(before);
+    // Without a body it plans the saved document.
+    expect((await api(`/api/canvases/${c.slug}/tidy`, { method: 'POST' })).data.plan.nodes.b).toEqual(r.data.plan.nodes.b);
+    expect((await api(`/api/canvases/${c.slug}/tidy`, { method: 'POST', json: { doc: { nodes: 'nope' } } })).status).toBe(400);
+    expect((await api('/api/canvases/missing/tidy', { method: 'POST' })).status).toBe(404);
+  });
 });

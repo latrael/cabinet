@@ -1,5 +1,6 @@
 import type { Item, ItemSummary, LinkKind, SearchHit } from '@cabinet/core/types';
 import type { CanvasDetail, CanvasDocument, CanvasErrorCode, CanvasSummary, ItemCanvasRef } from '@cabinet/core/canvas';
+import type { TidyPlan } from '@cabinet/core/canvas-tidy';
 
 export class ApiError extends Error {
   status: number;
@@ -154,6 +155,15 @@ export function renameCanvas(slug: string, name: string): Promise<CanvasDetail> 
 /** Mirror the canvas's arrows between library items into the notes as `[[links]]`, or stop (#48). */
 export function setCanvasLinkNotes(slug: string, on: boolean): Promise<CanvasDetail> {
   return api<CanvasDetail>(canvasUrl(slug, '/link-notes'), { method: 'POST', json: { on } });
+}
+
+/**
+ * A tidy layout for the document the page has open (unsaved edits included). Nothing is saved:
+ * apply the plan with `applyTidyPlan`. `meaning` is true when cards with no arrows were placed
+ * with the embedding model.
+ */
+export function tidyCanvasLayout(slug: string, doc: CanvasDocument): Promise<{ plan: TidyPlan; meaning: boolean }> {
+  return api<{ plan: TidyPlan; meaning: boolean }>(canvasUrl(slug, '/tidy'), { method: 'POST', json: { doc } });
 }
 
 /** Copy a canvas. The default name is "<name> copy". */

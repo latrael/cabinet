@@ -58,7 +58,7 @@ Clean article text, video transcripts and PDFs sit beside your notes, with backl
   <img alt="A canvas with saved items as cards, a group and labelled arrows" src="docs/readme/canvas-light.png">
 </picture>
 <h3>Lay ideas out</h3>
-Drag saved items onto a canvas, group them and draw labelled arrows. Canvases are JSON Canvas files that Obsidian opens too.
+Drag saved items onto a canvas, group them and draw labelled arrows. Tidy up lays the cards out along their arrows so each line is easy to follow. Canvases are JSON Canvas files that Obsidian opens too.
 </td>
 <td width="50%" valign="top">
 <picture>

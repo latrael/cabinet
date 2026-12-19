@@ -1,5 +1,5 @@
 import { Fragment, type MouseEvent, type ReactNode } from 'react';
-import { File, Hand, MousePointer2, Plus, SquareDashed, Type, type LucideIcon } from 'lucide-react';
+import { File, Hand, MousePointer2, Plus, SquareDashed, Type, Workflow, type LucideIcon } from 'lucide-react';
 
 export type Tool = 'select' | 'pan' | 'text' | 'plain' | 'group';
 export type ToolId = Tool | 'library';
@@ -39,12 +39,16 @@ interface Props {
    * so creation tools can place their card at the viewport centre instead of waiting for a click.
    */
   onChoose: (id: ToolId, viaKeyboard: boolean) => void;
+  /** Tidy up: lay the cards out along their arrows. Hidden when not given. */
+  onTidy?: () => void;
+  /** True while a tidy layout is being worked out. */
+  tidying?: boolean;
   /** Extra buttons after the built-in tools (extension point). */
   extra?: ReactNode;
 }
 
 /** The floating toolbar, top centre (bottom centre on phones). */
-export function Toolbar({ tool, spacePan, libraryOpen, onChoose, extra }: Props) {
+export function Toolbar({ tool, spacePan, libraryOpen, onChoose, onTidy, tidying, extra }: Props) {
   const active = spacePan ? 'pan' : tool;
   return (
     <div className="cv-float cv-toolbar" role="toolbar" aria-label="Canvas tools" data-canvas-control>
@@ -70,6 +74,25 @@ export function Toolbar({ tool, spacePan, libraryOpen, onChoose, extra }: Props)
           </Fragment>
         );
       })}
+      {onTidy && (
+        <>
+          <span className="cv-divider" aria-hidden />
+          <button
+            type="button"
+            className="cv-tool"
+            data-tool="tidy"
+            data-testid="canvas-tidy"
+            aria-label="Tidy up"
+            aria-keyshortcuts="Shift+T"
+            aria-busy={tidying || undefined}
+            disabled={tidying}
+            title="Tidy up: lay cards out along their arrows (Shift+T)"
+            onClick={onTidy}
+          >
+            <Workflow size={19} strokeWidth={1.7} aria-hidden />
+          </button>
+        </>
+      )}
       {extra}
     </div>
   );

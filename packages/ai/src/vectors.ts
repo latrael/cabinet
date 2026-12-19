@@ -115,6 +115,23 @@ export class VectorStore {
     return rows.every((r, i) => r.hash === chunks[i].hash && r.model === model) && this.mem.has(itemId);
   }
 
+  getCache(hash: string, model: string): Float32Array | null {
+    const r = this.db.prepare('SELECT vec FROM cache WHERE hash = ? AND model = ?').get(hash, model) as { vec: Uint8Array } | undefined;
+    return r ? normalize(fromBlob(r.vec)) : null;
+  }
+
+  /** One vector for a whole item: the mean of its chunk vectors, unit length. Null when it has none for this model. */
+  itemVector(itemId: string, model: string): Float32Array | null {
+    const e = this.mem.get(itemId);
+    if (!e || e.model !== model || !e.chunks.length) return null;
+    const out = new Float32Array(e.chunks[0].vec.length);
+    for (const c of e.chunks) {
+      if (c.vec.length !== out.length) continue;
+      for (let i = 0; i < out.length; i++) out[i] += c.vec[i];
+    }
+    return normalize(out);
+  }
+
   putCache(hash: string, model: string, vec: number[]) {
     this.db.prepare('INSERT OR REPLACE INTO cache (hash, model, vec) VALUES (?, ?, ?)').run(hash, model, toBlob(vec));
   }

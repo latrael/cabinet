@@ -765,6 +765,10 @@
   background: var(--color-paper-deep);
   color: var(--color-ink);
 }
+.cv-tool[aria-busy='true'] {
+  opacity: 0.5;
+  cursor: progress;
+}
 .cv-tool[aria-pressed='true'] {
   background: var(--color-lamp-wash);
   color: var(--color-lamp);

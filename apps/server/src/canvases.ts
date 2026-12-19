@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { CanvasConflictError, CanvasNotFoundError, CanvasValidationError, MAX_CANVAS_BYTES, NotFoundError, type CanvasDocument } from '@cabinet/core';
+import { CanvasConflictError, CanvasNotFoundError, CanvasValidationError, MAX_CANVAS_BYTES, NotFoundError, tidyCanvas, validateCanvas, type CanvasDocument } from '@cabinet/core';
 import type { ServerContext, Vars } from './context.ts';
 
 /** Room for `baseHash` and JSON wrapping around a document at the size limit. */
@@ -35,6 +35,32 @@ function requireName(v: unknown): string {
   if (typeof v !== 'string' || !v.trim()) throw new CanvasValidationError('invalid', 'A canvas needs a name');
   if (v.length > 200) throw new CanvasValidationError('invalid', 'Canvas names can be at most 200 characters');
   return v;
+}
+
+/**
+ * Embedding vectors for the cards a tidy layout could place by meaning: only asked for when some
+ * card has no arrows. Library items use their stored vectors; text cards and items not embedded
+ * yet are embedded from their text. Null when there is no embedding model or nothing to place.
+ */
+async function cardVectors(ctx: ServerContext, doc: CanvasDocument): Promise<Map<string, Float32Array> | null> {
+  if (!ctx.ai?.vectorsFor) return null;
+  const joined = new Set(doc.edges.flatMap((e) => [e.fromNode, e.toNode]));
+  if (doc.nodes.every((n) => n.type === 'group' || joined.has(n.id))) return null;
+  const inputs: Array<{ key: string; itemId?: string; text?: string }> = [];
+  for (const n of doc.nodes) {
+    if (n.type === 'text' && typeof n.text === 'string') inputs.push({ key: n.id, text: n.text });
+    else if (n.type === 'link' && typeof n.url === 'string') inputs.push({ key: n.id, text: n.url });
+    else if (n.type === 'file' && typeof n.file === 'string') {
+      const id = ctx.lib.index.idForPath(n.file);
+      const s = id ? ctx.lib.index.getSummaries([id])[0] : undefined;
+      inputs.push({ key: n.id, itemId: id, text: s ? [s.title, s.why, s.excerpt].filter(Boolean).join('\n') : n.file });
+    }
+  }
+  try {
+    return await ctx.ai.vectorsFor(inputs);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -97,6 +123,24 @@ export function canvasRoutes(ctx: ServerContext) {
       const b = await readJson<{ on?: unknown }>(c);
       if (typeof b.on !== 'boolean') throw new CanvasValidationError('invalid', 'Expected { on: true | false }');
       return c.json(ctx.lib.canvases.setLinkNotes(c.req.param('slug'), b.on, c.get('author')));
+    } catch (e) {
+      return errorResponse(c, e);
+    }
+  });
+
+  /**
+   * Plan a tidy layout (#tidy): flows of cards along their arrows, and cards with no arrows placed
+   * by meaning with the embedding model when one is available. Takes the document the page has
+   * open (it may hold unsaved edits); nothing is saved here. The page applies the plan as one
+   * undoable step and autosaves it.
+   */
+  r.post('/:slug/tidy', async (c) => {
+    try {
+      const b = await readJson<{ doc?: unknown }>(c, false);
+      const doc = b.doc === undefined ? ctx.lib.canvases.get(c.req.param('slug')).doc : validateCanvas(b.doc).doc;
+      const vectors = await cardVectors(ctx, doc);
+      const plan = tidyCanvas(doc, { vectors: vectors ?? undefined });
+      return c.json({ plan, meaning: !!vectors?.size });
     } catch (e) {
       return errorResponse(c, e);
     }

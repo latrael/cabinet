@@ -30,6 +30,8 @@ export interface KeysApi {
   announce: (message: string) => void;
   /** True while something modal is open on the canvas page (the conflict dialog). */
   blocked: () => boolean;
+  /** Shift+T: tidy up (lay the cards out along their arrows). */
+  tidy?: () => void;
 }
 
 const ARROWS: Record<string, Point> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -149,6 +151,11 @@ export function useCanvasKeys(apiValue: KeysApi) {
           if (n) a.announce(`Moved ${cards(n)} ${key.replace('Arrow', '').toLowerCase()}`);
         }
         a.revealSelection();
+        return;
+      }
+      if (e.shiftKey && key === 't' && !mod && !e.altKey && a.tidy) {
+        e.preventDefault();
+        a.tidy();
         return;
       }
       if (e.shiftKey) return;

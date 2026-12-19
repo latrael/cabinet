@@ -12,6 +12,7 @@ export * from './watcher.ts';
 export * from './library.ts';
 export * from './canvas.ts';
 export * from './canvas-store.ts';
+export * from './canvas-tidy.ts';
 export * from './archive.ts';
 export * from './agents-md.ts';
 export * from './revisit.ts';

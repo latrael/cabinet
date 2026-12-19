@@ -11,7 +11,8 @@
     "./links": "./src/links.ts",
     "./format": "./src/format.ts",
     "./canvas": "./src/canvas.ts",
-    "./canvas-place": "./src/canvas-place.ts"
+    "./canvas-place": "./src/canvas-place.ts",
+    "./canvas-tidy": "./src/canvas-tidy.ts"
   },
   "dependencies": {
     "chokidar": "^6.0.0",
