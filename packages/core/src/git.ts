@@ -125,6 +125,30 @@ export class AutoCommitter {
     }
   }
 
+  /**
+   * Make sure the files at `paths` are committed exactly as they are on disk, so removing them
+   * can be undone from history even when they were added or edited moments ago. Returns false
+   * when they could not be committed (git off, an ignored file, a git error).
+   */
+  async snapshot(paths: string[], note?: string): Promise<boolean> {
+    if (!this.opts.enabled) return false;
+    await this.flush(); // changes we know about keep their own author
+    if (await this.isCommitted(paths)) return true;
+    for (const p of paths) this.track(p, 'you', note); // edited outside Cabinet, not picked up yet
+    await this.flush();
+    return this.isCommitted(paths);
+  }
+
+  private async isCommitted(paths: string[]): Promise<boolean> {
+    try {
+      const tracked = new Set((await this.git.raw(['ls-files', '-z', '--', ...paths])).split('\0').filter(Boolean));
+      if (!paths.every((p) => tracked.has(p))) return false;
+      return !(await this.git.raw(['status', '--porcelain', '--', ...paths])).trim();
+    } catch {
+      return false;
+    }
+  }
+
   /** The paths that are on disk or tracked by git (so a deletion can still be staged). */
   private async known(paths: string[]): Promise<string[]> {
     const missing = paths.filter((p) => !existsSync(join(this.root, p)));

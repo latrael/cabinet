@@ -1,6 +1,6 @@
-// #45: list_canvases, get_canvas and add_to_canvas over a real MCP client.
+// #45: list_canvases, get_canvas, add_to_canvas, remove_from_canvas, delete_canvas and delete_item over a real MCP client.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -26,9 +26,9 @@ const parse = (r: any) => {
   }
 };
 
-async function setup(opts: { git?: boolean; canvases?: boolean } = {}) {
+async function setup(opts: { git?: boolean; canvases?: boolean; debounceMs?: number } = {}) {
   const t = tempSample({ canvases: opts.canvases });
-  const lib = await Library.open(t.dir, { git: opts.git ?? false, debounceMs: 50 });
+  const lib = await Library.open(t.dir, { git: opts.git ?? false, debounceMs: opts.debounceMs ?? 50 });
   const server = createCabinetMcpServer({ lib: () => lib, agent: 'tester' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a);
@@ -315,5 +315,175 @@ describe('canvas MCP tools', () => {
     await lib.close();
     const log = await simpleGit(dir).log({ file: 'canvases/main.canvas' });
     expect(log.latest).toMatchObject({ author_name: 'agent:tester', message: 'agent:tester: add 2 cards and 2 arrows to canvas “Main”' });
+  });
+
+  test('remove_from_canvas: takes cards and their arrows off; items stay in the library, everything else is untouched', async () => {
+    const { call, lib, file } = await setup();
+    const before = file();
+    const events: LibraryEvent[] = [];
+    lib.on('event', (e: LibraryEvent) => events.push(e));
+    const r = parse(await call('remove_from_canvas', { canvas: 'Main', cards: ['japanese-listening-rooms', 't-question'] }));
+    // Reported in the order they stood on the canvas.
+    expect(r.removed).toEqual([
+      { id: 't-question', card: '“Quiet, or just calm?”' },
+      { id: 'n-rooms', card: 'Japanese listening rooms' },
+    ]);
+    const gone = before.edges.filter((e) => [e.fromNode, e.toNode].some((id) => id === 'n-rooms' || id === 't-question'));
+    expect(gone.length).toBeGreaterThan(0);
+    expect(r.removed_arrows.map((a: any) => a.id)).toEqual(gone.map((e) => e.id));
+    const after = file();
+    expect(after.nodes).toEqual(before.nodes.filter((n) => n.id !== 'n-rooms' && n.id !== 't-question'));
+    expect(after.edges).toEqual(before.edges.filter((e) => !gone.includes(e)));
+    expect(r.hash).toBe(lib.canvases.get('main').hash);
+    expect(lib.find('japanese-listening-rooms')).not.toBeNull();
+    expect(events).toEqual([expect.objectContaining({ kind: 'canvas', author: 'agent:tester', data: { change: 'updated', slug: 'main' } })]);
+  });
+
+  test('remove_from_canvas: arrows alone, and a group without its cards', async () => {
+    const { call, file } = await setup();
+    const before = file();
+    const r = parse(await call('remove_from_canvas', { canvas: 'main', arrows: ['e-supports'] }));
+    expect(r).toMatchObject({ removed: [], removed_arrows: [{ id: 'e-supports', reads: 'Japanese listening rooms → Supports → Choosing bulb colour temperature' }] });
+    expect(file().nodes).toEqual(before.nodes);
+    expect(file().edges).toEqual(before.edges.filter((e) => e.id !== 'e-supports'));
+    parse(await call('remove_from_canvas', { canvas: 'main', cards: ['Lighting'] }));
+    expect(file().nodes).toEqual(before.nodes.filter((n) => n.id !== 'g-lighting'));
+  });
+
+  test('remove_from_canvas writes nothing when any reference is wrong or fits several cards', async () => {
+    const { call, lib } = await setup();
+    const doc = lib.canvases.get('main').doc;
+    doc.nodes.push({ ...doc.nodes.find((n) => n.id === 'n-rooms')!, id: 'n-rooms-2', x: 4000 });
+    lib.canvases.save('main', doc, {}, 'you');
+    const hash = lib.canvases.get('main').hash;
+    const bad: Array<[Record<string, unknown>, RegExp]> = [
+      [{ canvas: 'main' }, /at least one card or arrow/],
+      [{ canvas: 'main', cards: ['n-lamp', 'nobody'] }, /No card on canvas "Main" matches "nobody"/],
+      [{ canvas: 'main', cards: ['n-lamp'], arrows: ['nope'] }, /No arrow on canvas "Main" has the id "nope"/],
+      [{ canvas: 'main', cards: ['japanese-listening-rooms'] }, /matches 2 cards.*n-rooms, n-rooms-2/],
+      [{ canvas: 'nope', cards: ['n-lamp'] }, /No canvas matches/],
+    ];
+    for (const [args, message] of bad) {
+      const r = await call('remove_from_canvas', args);
+      expect(r.isError, JSON.stringify(args)).toBe(true);
+      expect(parse(r)).toMatch(message);
+    }
+    expect(lib.canvases.get('main').hash).toBe(hash);
+    // An id always names one card.
+    expect(parse(await call('remove_from_canvas', { canvas: 'main', cards: ['n-rooms-2'] })).removed).toHaveLength(1);
+  });
+
+  test('remove_from_canvas keeps an edit the owner makes between its read and its save', async () => {
+    const { call, lib, file } = await setup();
+    const store = lib.canvases;
+    const save = store.save.bind(store);
+    let raced = false;
+    store.save = ((slug: string, input: unknown, opts: { baseHash?: string; message?: string } = {}, author?: string) => {
+      if (!raced) {
+        raced = true;
+        const doc = store.get(slug).doc;
+        doc.nodes.find((n) => n.id === 'n-primer')!.x = 1200;
+        save(slug, doc, {}, 'you');
+      }
+      return save(slug, input, opts, author);
+    }) as typeof store.save;
+    parse(await call('remove_from_canvas', { canvas: 'main', cards: ['n-rooms'] }));
+    expect(file().nodes.find((n) => n.id === 'n-primer')!.x).toBe(1200);
+    expect(file().nodes.some((n) => n.id === 'n-rooms')).toBe(false);
+  });
+
+  test('a text card written moments ago is committed before an agent removes it', async () => {
+    const { call, lib, dir } = await setup({ git: true, debounceMs: 60_000 });
+    const doc = lib.canvases.get('main').doc;
+    doc.nodes.push({ id: 't-new', type: 'text', text: 'Only written here', x: 4000, y: 0, width: 260, height: 140 });
+    lib.canvases.save('main', doc, {}, 'you');
+    parse(await call('remove_from_canvas', { canvas: 'main', cards: ['t-new'] }));
+    await lib.git!.flush();
+    const git = simpleGit(dir);
+    const log = (await git.log({ file: 'canvases/main.canvas' })).all;
+    expect(log[0]).toMatchObject({ author_name: 'agent:tester', message: 'agent:tester: remove 1 card from canvas “Main”' });
+    expect(log[1].author_name).toBe('you');
+    expect(await git.show([`${log[0].hash}^:canvases/main.canvas`])).toContain('Only written here');
+  });
+});
+
+describe('deleting over MCP', () => {
+  test('the removing tools are marked destructive', async () => {
+    const { client } = await setup();
+    const tools = (await client.listTools()).tools;
+    for (const name of ['remove_from_canvas', 'delete_canvas', 'delete_item']) expect(tools.find((t) => t.name === name)!.annotations?.destructiveHint, name).toBe(true);
+  });
+
+  test('delete_canvas: needs the current hash, keeps the items, and git can bring it back', async () => {
+    const { call, lib, dir } = await setup({ git: true, debounceMs: 60_000 });
+    const made = lib.canvases.create('Scratch', 'you'); // not committed yet
+    const doc = made.doc;
+    doc.nodes.push({ id: 'a', type: 'file', file: 'notes/vinyl-care.md', x: 0, y: 0, width: 250, height: 150 });
+    lib.canvases.save('scratch', doc, {}, 'you');
+    const stale = await call('delete_canvas', { canvas: 'Scratch', base_hash: made.hash });
+    expect(stale.isError).toBe(true);
+    expect(parse(stale)).toMatch(/not the version you read/);
+    expect(lib.canvases.exists('scratch')).toBe(true);
+    const { hash } = parse(await call('get_canvas', { canvas: 'Scratch' }));
+    expect(parse(await call('delete_canvas', { canvas: 'Scratch', base_hash: hash }))).toMatchObject({ deleted: true, slug: 'scratch', name: 'Scratch', cards: 1 });
+    expect(lib.canvases.exists('scratch')).toBe(false);
+    expect(lib.canvases.exists('main')).toBe(true);
+    expect(lib.find('vinyl-care')).not.toBeNull();
+    const git = simpleGit(dir);
+    const log = await git.log(['--', 'canvases/scratch.canvas']);
+    expect(log.latest).toMatchObject({ author_name: 'agent:tester', message: 'agent:tester: delete canvas “Scratch”' });
+    expect(await git.show([`${log.latest!.hash}^:canvases/scratch.canvas`])).toContain('vinyl-care');
+  });
+
+  test('delete_item: needs the current hash and reports the cards and links left behind', async () => {
+    const { call, lib, dir } = await setup({ git: true, debounceMs: 60_000 });
+    const note = lib.create({ type: 'note', title: 'Throwaway', body: 'Written a second ago' }, 'you');
+    const linker = lib.create({ type: 'note', title: 'Linker', body: 'See [[throwaway]]' }, 'you');
+    const card = parse(await call('add_to_canvas', { canvas: 'main', cards: [{ item: 'throwaway' }] })).added[0];
+    lib.update(note.id, { body: 'Edited since' }, 'you');
+    const stale = await call('delete_item', { ref: 'throwaway', base_hash: note.hash });
+    expect(stale.isError).toBe(true);
+    expect(parse(stale)).toMatch(/Conflict/);
+    const { hash } = parse(await call('get_item', { ref: 'throwaway' }));
+    const r = parse(await call('delete_item', { ref: 'throwaway', base_hash: hash }));
+    expect(r).toMatchObject({ deleted: true, slug: 'throwaway', still_on_canvases: [{ canvas: 'main', name: 'Main', cards: [card.id] }], still_linked_from: [linker.slug] });
+    expect(lib.find('throwaway')).toBeNull();
+    // The card left behind can be removed by the id it reported.
+    expect(parse(await call('remove_from_canvas', { canvas: 'main', cards: [card.id] })).removed).toHaveLength(1);
+    const git = simpleGit(dir);
+    const log = await git.log(['--', 'notes/throwaway.md']);
+    expect(log.latest).toMatchObject({ author_name: 'agent:tester', message: 'agent:tester: delete “Throwaway”' });
+    expect(await git.show([`${log.latest!.hash}^:notes/throwaway.md`])).toContain('Edited since');
+  });
+
+  test('delete_item takes the attached file too, and both can be brought back', async () => {
+    const { call, lib, dir } = await setup({ git: true, debounceMs: 60_000 });
+    const attachment = lib.saveAttachment(Buffer.from('scan'), 'scan.txt');
+    const item = lib.create({ type: 'pdf', title: 'Old scan', frontmatter: { attachment } }, 'you');
+    parse(await call('delete_item', { ref: item.id, base_hash: item.hash }));
+    expect(existsSync(join(dir, attachment))).toBe(false);
+    const git = simpleGit(dir);
+    const { latest } = await git.log(['--', attachment]);
+    expect(await git.show([`${latest!.hash}^:${attachment}`])).toBe('scan');
+    expect((await git.log(['--', item.path])).latest!.hash).toBe(latest!.hash);
+  });
+
+  test('nothing is deleted when git could not bring it back', async () => {
+    const { call, lib } = await setup(); // git off
+    const item = lib.find('vinyl-care')!;
+    for (const r of [await call('delete_item', { ref: 'vinyl-care', base_hash: item.hash }), await call('delete_canvas', { canvas: 'main', base_hash: lib.canvases.get('main').hash })]) {
+      expect(r.isError).toBe(true);
+      expect(parse(r)).toMatch(/Git history is off/);
+    }
+    expect(lib.find('vinyl-care')).not.toBeNull();
+    expect(lib.canvases.exists('main')).toBe(true);
+
+    const on = await setup({ git: true, debounceMs: 60_000 });
+    on.lib.git!.snapshot = async () => false; // a git error
+    const it = on.lib.find('vinyl-care')!;
+    expect((await on.call('delete_item', { ref: 'vinyl-care', base_hash: it.hash })).isError).toBe(true);
+    expect((await on.call('remove_from_canvas', { canvas: 'main', cards: ['n-lamp'] })).isError).toBe(true);
+    expect(on.lib.find('vinyl-care')).not.toBeNull();
+    expect(on.file().nodes.some((n) => n.id === 'n-lamp')).toBe(true);
   });
 });
