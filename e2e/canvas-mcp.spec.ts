@@ -1,4 +1,4 @@
-// Issue #45: an agent adds to a canvas over MCP (HTTP, agent token) while the canvas is open.
+// Issue #45: an agent adds to a canvas, or removes from it, over MCP (HTTP, agent token) while the canvas is open.
 // A clean page shows the new cards and arrow; a page with unsaved edits opens the conflict dialog.
 
 import { spawnSync } from 'node:child_process';
@@ -101,4 +101,22 @@ test('an agent edit while the page has unsaved edits opens the conflict dialog',
   await expect(card(page, r.added[0].id)).toContainText('Agent note');
   await expect(card(page, 'n-rooms')).toHaveCSS('left', '712px');
   await expect(status(page)).toHaveText('Saved');
+});
+
+test('cards an agent removes disappear from the open canvas; deleting the canvas leaves the page', async ({ page }) => {
+  await open(page);
+  await mcp('remove_from_canvas', { canvas: 'main', cards: ['n-rooms'] });
+  await expect(card(page, 'n-rooms')).toHaveCount(0);
+  await expect(page.locator('[data-edge-id="e-supports"]')).toHaveCount(0);
+  await expect(card(page, 'n-lamp')).toBeVisible();
+  await expect(status(page)).toHaveText('Saved');
+  expect(file().nodes.some((n) => n.id === 'n-rooms')).toBe(false);
+
+  await api('/api/canvases', 'POST', { name: 'Scratch' });
+  await page.goto(`${srv.url}/canvases/scratch`);
+  await expect(page.getByTestId('canvas')).toBeVisible();
+  const { hash } = await mcp('get_canvas', { canvas: 'scratch' });
+  await mcp('delete_canvas', { canvas: 'scratch', base_hash: hash });
+  await expect(page).not.toHaveURL(/scratch/);
+  expect((await mcp('list_canvases', {})).map((c: { slug: string }) => c.slug)).toEqual(['main']);
 });

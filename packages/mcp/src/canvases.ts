@@ -1,4 +1,4 @@
-// MCP tools for canvases (#45): list_canvases, get_canvas, add_to_canvas.
+// MCP tools for canvases (#45): list_canvases, get_canvas, add_to_canvas, remove_from_canvas, delete_canvas.
 //
 // Reads and writes go through `lib.canvases` (the CanvasStore), so every change is validated,
 // keeps ids, node order and unknown properties, is committed under the agent's name and is
@@ -51,6 +51,8 @@ export interface CanvasToolContext {
 
 /** Most cards one `add_to_canvas` call may place. */
 export const MAX_ADD_CARDS = 50;
+/** Most cards, and most arrows, one `remove_from_canvas` call may name. */
+export const MAX_REMOVE = 200;
 /** Longest text card an agent may write, in characters. */
 export const MAX_TEXT_CARD = 10_000;
 /** Longest arrow label. */
@@ -358,11 +360,11 @@ function plan(lib: Library, detail: CanvasDetail, cards: PlannedCard[], input: A
   return { doc, added, reused, arrows };
 }
 
-function commitMessage(name: string, cards: number, arrows: number): string {
+function countParts(cards: number, arrows: number): string {
   const parts: string[] = [];
   if (cards) parts.push(`${cards} card${cards === 1 ? '' : 's'}`);
   if (arrows) parts.push(`${arrows} arrow${arrows === 1 ? '' : 's'}`);
-  return `add ${parts.join(' and ')} to canvas “${name}”`;
+  return parts.join(' and ');
 }
 
 export function addToCanvas(ctx: CanvasToolContext, input: AddToCanvasInput) {
@@ -392,7 +394,7 @@ export function addToCanvas(ctx: CanvasToolContext, input: AddToCanvasInput) {
     };
     if (!p.added.length && !p.arrows.length) return { ...report, changed: false, hash: detail.hash };
     try {
-      const { canvas } = lib.canvases.save(slug, p.doc, { baseHash: detail.hash, message: commitMessage(detail.name, p.added.length, p.arrows.length) }, ctx.author);
+      const { canvas } = lib.canvases.save(slug, p.doc, { baseHash: detail.hash, message: `add ${countParts(p.added.length, p.arrows.length)} to canvas “${detail.name}”` }, ctx.author);
       return { ...report, changed: true, hash: canvas.hash };
     } catch (e) {
       if (e instanceof CanvasConflictError && attempt < 3) continue;
@@ -400,6 +402,90 @@ export function addToCanvas(ctx: CanvasToolContext, input: AddToCanvasInput) {
       throw e;
     }
   }
+}
+
+export interface RemoveFromCanvasInput {
+  canvas: string;
+  cards?: string[];
+  arrows?: string[];
+}
+
+/** Like `findCard`, but refuses a name that fits several cards: removing the wrong copy loses something. */
+function findCardToRemove(lib: Library, detail: CanvasDetail, ref: string): CanvasNode {
+  const node = findCard(lib, detail, ref);
+  if (node.id === ref.trim() || !isKnownCanvasNode(node)) return node;
+  const same = detail.doc.nodes.filter((n) => {
+    if (!isKnownCanvasNode(n) || n.type !== node.type) return false;
+    if (n.type === 'file') return n.file === node.file;
+    if (n.type === 'group') return groupLabel(n).toLowerCase() === groupLabel(node).toLowerCase();
+    return textOf(n).trim().toLowerCase() === textOf(node).trim().toLowerCase();
+  });
+  if (same.length > 1) throw new Error(`"${ref}" matches ${same.length} cards on canvas "${detail.name}": ${same.map((n) => n.id).join(', ')}. Give the id of the one to remove.`);
+  return node;
+}
+
+/** Take cards, group frames and arrows off a canvas. The library items the cards show are not touched. */
+export async function removeFromCanvas(ctx: CanvasToolContext, input: RemoveFromCanvasInput) {
+  const cardRefs = input.cards ?? [];
+  const arrowRefs = input.arrows ?? [];
+  if (!cardRefs.length && !arrowRefs.length) throw new Error('Give at least one card or arrow to remove.');
+  const lib = ctx.lib();
+  const slug = findCanvas(lib, input.canvas);
+  // As in addToCanvas: when the file changed since it was read, plan again on the new version.
+  for (let attempt = 0; ; attempt++) {
+    const detail = lib.canvases.get(slug);
+    const { doc } = detail;
+    const cardIds = new Set(cardRefs.map((ref) => findCardToRemove(lib, detail, ref).id));
+    const arrowIds = new Set(arrowRefs.map((ref) => ref.trim()));
+    for (const id of arrowIds) if (!doc.edges.some((e) => e.id === id)) throw new Error(`No arrow on canvas "${detail.name}" has the id "${id}". Use an arrow id from get_canvas.`);
+    // An arrow goes with the card at either end, as in the app.
+    const goes = (e: CanvasEdge) => arrowIds.has(e.id) || cardIds.has(e.fromNode) || cardIds.has(e.toNode);
+    const next: CanvasDocument = { ...doc, nodes: doc.nodes.filter((n) => !cardIds.has(n.id)), edges: doc.edges.filter((e) => !goes(e)) };
+    const before = describeCanvas(detail);
+    const removedArrows = before.arrows.filter((_, i) => goes(doc.edges[i]));
+
+    // Text cards live only in this file: commit it as it is, so they can be brought back.
+    if (lib.git && !(await lib.git.snapshot([detail.path], `edit canvas “${detail.name}”`))) {
+      throw new Error(`Couldn't commit canvas "${detail.name}" to git first, so nothing was removed. Try again.`);
+    }
+    try {
+      const { canvas } = lib.canvases.save(slug, next, { baseHash: detail.hash, message: `remove ${countParts(cardIds.size, removedArrows.length)} from canvas “${detail.name}”` }, ctx.author);
+      return {
+        canvas: slug,
+        name: detail.name,
+        removed: doc.nodes.filter((n) => cardIds.has(n.id)).map((n) => ({ id: n.id, card: cardTitle(n, detail.items) })),
+        removed_arrows: removedArrows.map((a) => ({ id: a.id, reads: a.reads })),
+        hash: canvas.hash,
+      };
+    } catch (e) {
+      if (e instanceof CanvasConflictError && attempt < 3) continue;
+      if (e instanceof CanvasConflictError) throw new Error(`Canvas "${detail.name}" kept changing while saving. Try again.`);
+      throw e;
+    }
+  }
+}
+
+export async function deleteCanvas(ctx: CanvasToolContext, input: { canvas: string; base_hash: string }) {
+  const lib = ctx.lib();
+  const slug = findCanvas(lib, input.canvas);
+  const read = () => {
+    const detail = lib.canvases.get(slug);
+    if (detail.hash !== input.base_hash) throw new Error(`Canvas "${detail.name}" is not the version you read (current hash ${detail.hash}). Call get_canvas again, check it is still the one to delete, and retry with the new hash.`);
+    return detail;
+  };
+  await commitBeforeDelete(lib, [read().path]);
+  const detail = read(); // it may have changed while git ran
+  lib.canvases.delete(slug, ctx.author);
+  await lib.git?.flush();
+  return { deleted: true, slug, name: detail.name, path: detail.path, cards: detail.doc.nodes.length, arrows: detail.doc.edges.length, note: DELETED_NOTE };
+}
+
+export const DELETED_NOTE = "The last version is in the library's git history, so the owner can bring it back.";
+
+/** Agents may only delete what git can bring back: commit the files as they are, or refuse. */
+export async function commitBeforeDelete(lib: Library, paths: string[]) {
+  if (!lib.git) throw new Error("Git history is off for this library, so this couldn't be undone. Ask the owner to delete it in the app.");
+  if (!(await lib.git.snapshot(paths))) throw new Error("Couldn't commit the current version to git first, so nothing was deleted. Try again, or ask the owner to delete it in the app.");
 }
 
 export function registerCanvasTools(server: McpServer, ctx: CanvasToolContext) {
@@ -426,7 +512,7 @@ export function registerCanvasTools(server: McpServer, ctx: CanvasToolContext) {
     {
       title: 'Read a canvas',
       description:
-        'Read one canvas by slug or name: its cards (with the library item each one shows: slug, title, type, why), text cards, links, groups with the cards inside them, and arrows with their labels spelled out ("A → Supports → B"). Positions are in canvas pixels; card ids are what add_to_canvas `connect` and `near` accept.',
+        'Read one canvas by slug or name: its cards (with the library item each one shows: slug, title, type, why), text cards, links, groups with the cards inside them, and arrows with their labels spelled out ("A → Supports → B"). Positions are in canvas pixels; card ids are what add_to_canvas `connect` and `near` and remove_from_canvas accept. `hash` is what delete_canvas needs.',
       inputSchema: { canvas: z.string().min(1).describe('Canvas slug or name, from list_canvases') },
       annotations: { readOnlyHint: true },
     },
@@ -470,5 +556,36 @@ export function registerCanvasTools(server: McpServer, ctx: CanvasToolContext) {
       },
     },
     ctx.guard(async (input: AddToCanvasInput) => ctx.json(addToCanvas(ctx, input))),
+  );
+
+  server.registerTool(
+    'remove_from_canvas',
+    {
+      title: 'Remove from a canvas',
+      description:
+        'Take cards, groups and/or arrows off a canvas when the owner asks you to. Library items stay in Cabinet: only their card goes. Arrows joined to a removed card go with it. Removing a group removes only its frame; to remove its cards too, list their ids (get_canvas gives them in groups[].cards). Call get_canvas first and use its ids. Committed to git under your agent name.',
+      inputSchema: {
+        canvas: z.string().min(1).describe('Canvas slug or name, from list_canvases'),
+        cards: z.array(z.string().min(1)).max(MAX_REMOVE).optional().describe('Cards or groups: an id from get_canvas, the slug of an item on the canvas, a group label or a text card’s text'),
+        arrows: z.array(z.string().min(1)).max(MAX_REMOVE).optional().describe('Arrow ids from get_canvas'),
+      },
+      annotations: { destructiveHint: true },
+    },
+    ctx.guard(async (input: RemoveFromCanvasInput) => ctx.json(await removeFromCanvas(ctx, input))),
+  );
+
+  server.registerTool(
+    'delete_canvas',
+    {
+      title: 'Delete a canvas',
+      description:
+        'Delete a whole canvas, only when the owner asks for that canvas to be deleted. The library items on it stay in Cabinet; its text cards and arrows go with it. Needs base_hash from get_canvas and is refused if the canvas changed since. It stays recoverable from git history.',
+      inputSchema: {
+        canvas: z.string().min(1).describe('Canvas slug or name, from list_canvases'),
+        base_hash: z.string().min(1).describe('`hash` from get_canvas'),
+      },
+      annotations: { destructiveHint: true },
+    },
+    ctx.guard(async (input: { canvas: string; base_hash: string }) => ctx.json(await deleteCanvas(ctx, input))),
   );
 }

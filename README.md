@@ -115,7 +115,7 @@ To capture from your phone, run Cabinet on an always-on machine: see [Home serve
 claude mcp add cabinet -- node /path/to/cabinet/apps/cli/src/main.ts mcp --agent claude-code
 ```
 
-Agents load your profile with `get_profile` and look things up with `search` and `get_item` only when a request needs them. They can also `capture`, write notes, place items on canvases and `suggest_profile_edit`. Every change is a Git commit under the agent's name, so `git log --author=agent:` shows exactly what it did. See [Agents & MCP](docs/AGENTS-MCP.md) for Claude Desktop, Cursor and remote agents over HTTP.
+Agents load your profile with `get_profile` and look things up with `search` and `get_item` only when a request needs them. They can also `capture`, write notes, place items on canvases or take them off, delete items and canvases when you ask, and `suggest_profile_edit`. Every change is a Git commit under the agent's name, so `git log --author=agent:` shows exactly what it did. See [Agents & MCP](docs/AGENTS-MCP.md) for Claude Desktop, Cursor and remote agents over HTTP.
 
 ## Docs
 

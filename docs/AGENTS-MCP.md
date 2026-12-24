@@ -77,11 +77,14 @@ The HTTP endpoint is stateless (a fresh MCP session per request) and always requ
 | `capture` | Save a URL or text (quote/text/note) when you ask. It lands on Today; URLs are fetched, summarized, tagged and linked in the background. |
 | `create_note` | Write a note when you ask; reports any `[[links]]` that don't resolve yet. |
 | `update_note` | Replace the body (needs `base_hash` from `get_item`; refused if the file changed since) or `append` text. |
+| `delete_item` | Delete one item and its attached file when you ask. Needs `base_hash` from `get_item`; refused if the item changed since, or if git history is off. Reports the canvases that still have a card for it (`still_on_canvases`) and the items that still link to it (`still_linked_from`). |
 | `link_items` | Add `[[target]]` to an item's `## Related` list with an optional note. |
 | `suggest_profile_edit` | Suggest one short addition to a profile section (`section`, `change`, `reason`, optional `quote`, `thread_title`). It waits on the Profile page for you to accept (optionally edited), or dismiss. Accepting is a git commit authored by you. Agents can never write `profile.md`. |
 | `list_canvases` | Every canvas with its name, slug, card (`nodes`) and arrow counts and when it was last edited. Seeds "Main" in a library that has none, as the app does. |
 | `get_canvas` | One canvas (by slug or name) without parsing JSON Canvas: `cards` (each with `kind` `item`, `text`, `link`, `missing_item` or `other`, the item it shows with slug, title, type and why, the group it sits in, and its position), `groups` with the ids of their cards, and `arrows` with label, direction and a `reads` line such as `Japanese listening rooms → Supports → Choosing bulb colour temperature`. |
 | `add_to_canvas` | Place library items (`{ item }`) and text cards (`{ text }`, optional `color`) on a canvas in a free spot that overlaps no card or group: next to the card they connect to (or `near`), else near the middle of the canvas. `connect` joins every new card to existing cards (a card id, the slug of an item on the canvas, a group label or a text card's text) with an optional `label` and `direction`. Items already on the canvas are not added twice; arrows still reach them. Existing cards, ids, order and unknown properties are kept. |
+| `remove_from_canvas` | Take `cards` (a card id, the slug of an item on the canvas, a group label or a text card's text) and `arrows` (ids) off a canvas. The library items stay. Arrows joined to a removed card go with it; removing a group removes only its frame. A name that fits several cards is refused with their ids. |
+| `delete_canvas` | Delete a whole canvas; the items on it stay. Needs `base_hash` from `get_canvas`; refused if the canvas changed since, or if git history is off. |
 
 Removed in the revamp: `remember`, `recall` and `get_context` (the memory store is gone; use `get_profile` + `search`), `create_project`, `add_to_project` and `list_projects` (projects left the product; project context lives in each repo's `AGENTS.md`), and `get_backlinks` / `get_graph` (`get_item` already returns backlinks).
 
@@ -93,12 +96,18 @@ Removed in the revamp: `remember`, `recall` and `get_context` (the memory store 
 | "Did I save anything about home-server backups?" | `search` |
 | "Pull up my ideas on agent memory and write a plan" | `search`, `get_item`, maybe `create_note` if asked to save it |
 | "Save this link to Cabinet" | `capture` |
+| "Take the lamp off my Main canvas" | `get_canvas`, then `remove_from_canvas` |
+| "Delete that sourdough note" | `search`, `get_item`, then `delete_item` |
 | "Fix this TypeScript error" | no Cabinet call |
 | "Explain how TCP slow start works" | no Cabinet call |
 
 ### Canvases
 
 Canvas writes go through the same store as the app's saves: the file is validated and written atomically, committed as `agent:<name>: add 2 cards and 1 arrow to canvas “Main”`, and announced to open pages. A canvas page with no unsaved edits shows the new cards straight away; one with unsaved edits opens the conflict dialog (keep mine, use theirs, or save mine as a copy). If the file changes between the tool's read and its save, the tool re-plans on the new version, so the owner's edit is never overwritten.
+
+### Deleting
+
+Changes are normally committed in batches, up to 30 seconds after they happen. The three removing tools commit the current version first, so something you wrote a moment ago can still be brought back from git. If that commit fails, nothing is removed. With git history off, `delete_item` and `delete_canvas` refuse; `remove_from_canvas` still works. The tools carry MCP's `destructiveHint`, which clients can use to ask you before running them.
 
 Every item is also an MCP resource at `cabinet://item/{id}` (Markdown).
 

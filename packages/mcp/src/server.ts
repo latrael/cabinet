@@ -1,7 +1,8 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { ConflictError, ITEM_TYPES, getSection, profileFor, type Item, type ItemSummary, type Library, type SearchHit } from '@cabinet/core';
-import { registerCanvasTools } from './canvases.ts';
+import { DELETED_NOTE, commitBeforeDelete, registerCanvasTools } from './canvases.ts';
 
 /** What the MCP tools need. Everything is resolved lazily so a restored library is picked up. */
 export interface McpDeps {
@@ -43,7 +44,8 @@ Stay away from Cabinet for general questions and coding work that doesn't involv
 - Save with capture, or write longer text with create_note, only when the user asks you to save or write something into Cabinet.
 - Never edit the profile. When you learn something durable about how the user works (a standing preference, a correction they repeat), call suggest_profile_edit; the user accepts or dismisses it.
 - Reference items as [[slug]] inside note bodies to link them. update_note needs the base_hash from get_item so you never overwrite edits made elsewhere.
-- Canvases are boards of library items, text cards and labelled arrows: list_canvases, get_canvas, and add_to_canvas when the user asks you to lay things out. Don't edit .canvas files directly.
+- Delete only what the user asks you to delete: delete_item for a library item, delete_canvas for a whole canvas. Both need the hash from get_item or get_canvas. If it isn't clear which one they mean, or whether they want it off a canvas or gone from Cabinet, ask.
+- Canvases are boards of library items, text cards and labelled arrows: list_canvases, get_canvas, add_to_canvas when the user asks you to lay things out, and remove_from_canvas to take cards or arrows off. Don't edit .canvas files directly.
 Every change you make is committed to git under your agent name, so the user can review and revert it.`;
 
 /** Item types agents can filter on (projects and collections left the product). */
@@ -255,6 +257,37 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
       const b = resolve(to);
       const r = L().linkItems(a.id, b.id, author, note);
       return json({ from: r.slug, to: b.slug, linked: true });
+    }),
+  );
+
+  server.registerTool(
+    'delete_item',
+    {
+      title: 'Delete an item',
+      description:
+        "Delete one item (and its attached file) from the owner's Cabinet, only when the owner asks for that item to be deleted. To only take it off a canvas, use remove_from_canvas. Needs base_hash from get_item, so read it first and check it is the right one; refused if it changed since. Reports the canvases that still have a card for it and the items that still link to it. It stays recoverable from git history.",
+      inputSchema: { ref: z.string().min(1).describe('id, slug, title or [[link]]'), base_hash: z.string().min(1).describe('`hash` from get_item') },
+      annotations: { destructiveHint: true },
+    },
+    guard(async ({ ref, base_hash }: { ref: string; base_hash: string }) => {
+      const lib = L();
+      const { id } = resolve(ref);
+      const read = () => {
+        const item = lib.read(id);
+        if (item.hash !== base_hash) throw new ConflictError(item);
+        return item;
+      };
+      const found = read();
+      const attachment = found.frontmatter.attachment;
+      const files = [found.path];
+      if (typeof attachment === 'string' && attachment.startsWith('attachments/') && existsSync(lib.abs(attachment))) files.push(attachment);
+      await commitBeforeDelete(lib, files);
+      const item = read(); // it may have changed while git ran
+      const canvases = lib.canvases.forItem(item.path).map((c) => ({ canvas: c.slug, name: c.name, cards: c.nodeIds }));
+      const linkedFrom = [...new Set(lib.index.backlinks(id).map((b) => b.sourceId))].flatMap((s) => (s === id ? [] : (lib.index.getSummary(s)?.slug ?? [])));
+      lib.delete(id, author);
+      await lib.git?.flush();
+      return json({ deleted: true, id, slug: item.slug, title: item.title, path: item.path, still_on_canvases: canvases, still_linked_from: linkedFrom, note: DELETED_NOTE });
     }),
   );
 
