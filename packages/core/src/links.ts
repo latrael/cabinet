@@ -1,5 +1,7 @@
 // Wikilink parsing, resolution keys and rewriting. Pure module.
 
+import { folderFromTarget, folderKey, isFolderTarget } from './notes.ts';
+
 export interface WikiLink {
   raw: string; // full match including brackets
   target: string; // target without heading/alias
@@ -64,26 +66,45 @@ export function attachmentKey(s: string): string {
 }
 
 export function isAttachmentTarget(target: string): boolean {
-  return /\.(png|jpe?g|gif|webp|avif|svg|pdf|mp3|m4a|ogg|oga|wav|mp4|webm|mov)$/i.test(target);
+  return /^attachments\//i.test(target.trim()) || /\.(png|jpe?g|gif|webp|avif|svg|heic|pdf|mp3|m4a|ogg|oga|opus|wav|mp4|m4v|webm|mov)$/i.test(target);
 }
 
 /**
- * Rewrite links whose key is in `fromKeys` so they point at `toSlug`, keeping aliases and headings.
+ * Rewrite links (and embedded notes) whose key is in `fromKeys` so they point at `toSlug`,
+ * keeping aliases and headings. Embedded files are left alone.
  * Returns the new text and the number of links changed.
  */
 export function rewriteLinks(text: string, fromKeys: string[], toSlug: string): { text: string; count: number } {
   const keys = new Set(fromKeys.map(linkKey));
-  const links = extractLinks(text).filter((l) => !l.embed && keys.has(linkKey(l.target)));
+  const links = extractLinks(text).filter((l) => !(l.embed && isAttachmentTarget(l.target)) && !isFolderTarget(l.target) && keys.has(linkKey(l.target)));
   if (!links.length) return { text, count: 0 };
   let out = '';
   let pos = 0;
   for (const l of links) {
     out += text.slice(pos, l.start);
-    out += `[[${toSlug}${l.heading ? '#' + l.heading : ''}${l.alias ? '|' + l.alias : ''}]]`;
+    out += `${l.embed ? '!' : ''}[[${toSlug}${l.heading ? '#' + l.heading : ''}${l.alias ? '|' + l.alias : ''}]]`;
     pos = l.end;
   }
   out += text.slice(pos);
   return { text: out, count: links.length };
+}
+
+/** Rewrite `[[folder/]]` links to `from` and the folders inside it after a move to `to`. */
+export function rewriteFolderLinks(text: string, from: string, to: string): { text: string; count: number } {
+  const old = folderKey(from);
+  let out = '';
+  let pos = 0;
+  let count = 0;
+  for (const l of extractLinks(text)) {
+    if (!isFolderTarget(l.target)) continue;
+    const key = folderKey(l.target);
+    if (key !== old && !key.startsWith(old + '/')) continue;
+    const rest = folderFromTarget(l.target).split('/').slice(from.split('/').length);
+    out += text.slice(pos, l.start) + `${l.embed ? '!' : ''}[[${[to, ...rest].join('/')}/${l.alias ? '|' + l.alias : ''}]]`;
+    pos = l.end;
+    count++;
+  }
+  return { text: out + text.slice(pos), count };
 }
 
 /** The `[[` query being typed at `pos`, if any (for autocomplete). */

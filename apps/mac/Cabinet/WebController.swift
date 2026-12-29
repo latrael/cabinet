@@ -46,9 +46,11 @@ final class WebController: NSObject {
         }
     }
 
-    func run(_ command: WebCommand) {
-        webView.evaluateJavaScript(command.script) { _, error in
+    /// `completion` gets true when the page handled the command.
+    func run(_ command: WebCommand, completion: ((Bool) -> Void)? = nil) {
+        webView.evaluateJavaScript(command.script) { result, error in
             if let error { NSLog("Cabinet: command %@ failed: %@", command.rawValue, error.localizedDescription) }
+            completion?((result as? Bool) == true)
         }
     }
 

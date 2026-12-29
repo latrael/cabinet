@@ -1,6 +1,7 @@
 import { excerpt, findSection, getPreamble, parseMarkdown, splitNotesAndContent } from './format.ts';
 import { sha1 } from './ids.ts';
-import { attachmentKey, extractLinks, linkKey } from './links.ts';
+import { attachmentKey, extractLinks, isAttachmentTarget, linkKey } from './links.ts';
+import { folderKey, isFolderTarget } from './notes.ts';
 import { parseMaterial } from './project.ts';
 import {
   ITEM_TYPES,
@@ -143,6 +144,12 @@ export function summarize(item: Item): ItemSummary {
   };
 }
 
+/** The index key a link target is looked up by: a folder, a file or an item. */
+export function targetKey(target: string): string {
+  if (isFolderTarget(target)) return folderKey(target);
+  return isAttachmentTarget(target) ? attachmentKey(target) : linkKey(target);
+}
+
 export function buildRecord(relPath: string, text: string, mtime?: number): IndexRecord {
   const item = itemFromText(relPath, text, mtime);
   const summary = summarize(item);
@@ -158,7 +165,7 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
     }
   }
   for (const l of extractLinks(item.body)) {
-    const key = l.embed ? attachmentKey(l.target) : linkKey(l.target);
+    const key = targetKey(l.target);
     const inMaterial = material && l.start >= material.bodyStart && l.start < material.end;
     const info = inMaterial ? materialInfo.get(key) : undefined;
     links.push({
@@ -171,7 +178,7 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
     });
   }
   if (item.why) {
-    for (const l of extractLinks(item.why)) links.push({ target: l.target, key: linkKey(l.target), kind: 'link', alias: l.alias });
+    for (const l of extractLinks(item.why)) links.push({ target: l.target, key: targetKey(l.target), kind: 'link', alias: l.alias });
   }
 
   const keys: Array<{ key: string; priority: number }> = [

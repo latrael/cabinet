@@ -33,23 +33,60 @@ export interface ParsedFile {
   hasFrontmatter: boolean;
 }
 
-const FM_RE = /^---[ \t]*\n([\s\S]*?)\n?---[ \t]*(?:\n|$)/;
+/** The closing `---` is a line of its own: `title: Draft ---` does not end the block. */
+const FM_RE = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/;
 
-/** Parse a markdown file into frontmatter + body. Tolerant: bad YAML yields empty frontmatter. */
+/** Parse a markdown file into frontmatter + body. Tolerant: from bad YAML it keeps every field it can read. */
 export function parseMarkdown(text: string): ParsedFile {
   const src = text.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
   const m = FM_RE.exec(src);
   if (!m) return { frontmatter: {}, body: src, hasFrontmatter: false };
   let fm: unknown;
   try {
-    fm = YAML.parse(m[1]) ?? {};
+    fm = YAML.parse(m[1] ?? '') ?? {};
   } catch {
-    fm = {};
+    fm = recoverFrontmatter(m[1] ?? '');
   }
   if (typeof fm !== 'object' || Array.isArray(fm) || fm === null) fm = {};
   let body = src.slice(m[0].length);
   if (body.startsWith('\n')) body = body.slice(1);
   return { frontmatter: fm as Record<string, unknown>, body, hasFrontmatter: true };
+}
+
+/**
+ * Fields written by hand are often not quite YAML (`title: Week 1: Supply`). Read them one by one:
+ * what does not parse is kept as the text it is, so rewriting the file never drops a field.
+ */
+function recoverFrontmatter(yaml: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const fields: Array<{ key: string; lines: string[] }> = [];
+  for (const line of yaml.split('\n')) {
+    const key = /^([^\s#:'"{}[\],&*?|>%@`-][^:]*):(?:\s|$)/.exec(line)?.[1];
+    if (key) fields.push({ key: key.trim(), lines: [line] });
+    else fields.at(-1)?.lines.push(line);
+  }
+  for (const { key, lines } of fields) {
+    const text = lines.join('\n');
+    try {
+      const v = YAML.parse(text) as Record<string, unknown> | null;
+      if (v && typeof v === 'object' && key in v) {
+        out[key] = v[key];
+        continue;
+      }
+    } catch {
+      /* keep the text */
+    }
+    out[key] = text.slice(text.indexOf(':') + 1).trim();
+  }
+  return out;
+}
+
+/** The same file with another body. The frontmatter stays exactly as it is written. */
+export function replaceBody(text: string, body: string): string {
+  const src = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  const head = FM_RE.exec(src)?.[0];
+  const b = body.replace(/^\n+/, '');
+  return head ? `${head.trimEnd()}\n${b ? '\n' + b : ''}` : body;
 }
 
 function clean(value: unknown): unknown {
@@ -208,6 +245,8 @@ export function toPlainText(md: string): string {
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
     .replace(/^\s*[-*+>]\s+/gm, '')
+    .replace(/^\s*\[!([\w-]+)\][+-]?[ \t]*/gm, '')
+    .replace(/==(?=\S)([^\n]*?\S)==/g, '$1')
     .replace(/[*_`~]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();

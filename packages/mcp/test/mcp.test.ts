@@ -43,7 +43,7 @@ describe('MCP tools (in-memory client)', () => {
     const { client } = await memoryClient();
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
-      ['add_to_canvas', 'capture', 'create_note', 'delete_canvas', 'delete_item', 'get_canvas', 'get_item', 'get_profile', 'link_items', 'list_canvases', 'list_recent', 'remove_from_canvas', 'search', 'suggest_profile_edit', 'update_note'].sort(),
+      ['add_to_canvas', 'capture', 'create_note', 'delete_canvas', 'delete_item', 'get_canvas', 'get_item', 'get_profile', 'link_items', 'list_canvases', 'list_notes', 'list_recent', 'move_note', 'remove_from_canvas', 'search', 'suggest_profile_edit', 'update_note'].sort(),
     );
     for (const gone of ['remember', 'recall', 'get_context', 'create_project', 'add_to_project', 'list_projects', 'get_backlinks', 'get_graph']) expect(tools).not.toContain(gone);
     const templates = (await client.listResourceTemplates()).resourceTemplates.map((r) => r.uriTemplate);
@@ -97,6 +97,18 @@ describe('MCP tools (in-memory client)', () => {
     expect(profileFor(lib).read()).not.toContain('screenshots');
   });
 
+  test('note folders: create_note files a note, list_notes shows it, move_note moves it', async () => {
+    const { client, lib } = await memoryClient();
+    const made = parse(await client.callTool({ name: 'create_note', arguments: { title: 'Elasticity', body: '$e = 1$', folder: 'Econ 101/Week 1' } }));
+    expect(made.path).toBe('notes/Econ 101/Week 1/elasticity.md');
+    const listed = parse(await client.callTool({ name: 'list_notes', arguments: { folder: 'econ 101' } }));
+    expect(listed.folders.map((f: any) => [f.folder, f.notes.map((n: any) => n.slug)])).toEqual([['Econ 101', []], ['Econ 101/Week 1', ['elasticity']]]);
+    expect((await client.callTool({ name: 'list_notes', arguments: { folder: 'nope' } })).isError).toBe(true);
+    const moved = parse(await client.callTool({ name: 'move_note', arguments: { ref: 'elasticity', folder: 'Econ 101' } }));
+    expect(moved).toMatchObject({ id: made.id, folder: 'Econ 101' });
+    expect(lib.read(made.id).path).toBe('notes/Econ 101/elasticity.md');
+  });
+
   test('write tools: create_note, update_note, link_items, capture', async () => {
     const { client, lib } = await memoryClient();
     const note = parse(await client.callTool({ name: 'create_note', arguments: { title: 'Horn plan', body: 'See [[room-acoustics-primer]] and [[nothing-yet]].' } }));
@@ -136,7 +148,7 @@ describe('real MCP clients', () => {
     const client = new Client({ name: 'stdio-test', version: '1' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(15);
+    expect(tools.tools.length).toBe(17);
     const s = parse(await client.callTool({ name: 'search', arguments: { query: 'sourdough' } }));
     expect(s.hits.length).toBeGreaterThan(0);
     const note = parse(await client.callTool({ name: 'create_note', arguments: { title: 'Sunday bake', body: 'Bakes on Sundays.' } }));

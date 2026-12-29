@@ -6,7 +6,7 @@ import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit } from './types.ts';
 
-const SCHEMA_VERSION = '6';
+const SCHEMA_VERSION = '7';
 
 export interface ListQuery {
   type?: string | string[];
@@ -387,6 +387,17 @@ export class LibraryIndex {
       out.push({ sourceId: r.src, kind: r.kind, context: r.context ?? undefined, section: r.section ?? undefined, alias: r.alias ?? undefined });
     }
     return out;
+  }
+
+  /** Items with a link whose key is `key` or starts with `key/` (folder links, see `folderKey`). */
+  sourcesLinkingUnder(key: string): string[] {
+    const rows = this.stmt('SELECT DISTINCT src FROM links WHERE target_key = ? OR substr(target_key, 1, ?) = ?').all(key, key.length + 1, key + '/') as Row[];
+    return rows.map((r) => r.src);
+  }
+
+  /** Items that link to exactly this key. */
+  sourcesLinking(key: string): string[] {
+    return (this.stmt('SELECT DISTINCT src FROM links WHERE target_key = ?').all(key) as Row[]).map((r) => r.src);
   }
 
   /** Resolved edges, optionally limited to a set of items at both ends. */

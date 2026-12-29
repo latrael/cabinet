@@ -10,7 +10,7 @@ If you can, prefer the Cabinet MCP server (\`cabinet mcp\`), which keeps the ind
 
 | Folder | Contains |
 | --- | --- |
-| \`notes/\` | The owner's own thinking (\`type: note\`). |
+| \`notes/\` | The owner's own notes (\`type: note\`), in folders they make, such as \`notes/Econ 101/Week 1/\`. Notes in \`notes/Templates/\` are templates. |
 | \`sources/\` | Saved things: \`article\`, \`link\`, \`quote\`, \`text\`, \`video\`, \`image\`, \`pdf\`, \`audio\`. |
 | \`profile.md\` | "How I work": the owner's short profile. Agents read it with \`get_profile\` and may only *suggest* edits with \`suggest_profile_edit\`; never edit it directly. |
 | \`projects/\`, \`collections/\` | Legacy folders from older versions (\`type: project\`, \`type: collection\`). Not used for new items. |
@@ -44,7 +44,9 @@ Cabinet fills in \`title\`, \`summary\`, \`tags\` and \`category\` by itself aft
 
 - Sources: the owner's notes first, then \`## Content\` with extracted text. Videos may have \`## Timestamps\` with lines like
   \`- [04:12](https://youtu.be/ID?t=252) what happens here\`.
-- Links: \`[[slug]]\`, \`[[slug|label]]\`, embeds \`![[attachments/2026/11/x.jpg]]\`. Slugs are file names without \`.md\`.
+- Links: \`[[slug]]\`, \`[[slug|label]]\`, embeds \`![[attachments/2026/11/x.jpg]]\`. Slugs are file names without \`.md\` and are unique across folders.
+  \`![[slug]]\` shows another note in place, and \`[[Econ 101/Week 1/]]\` (with the slash at the end) links to a folder of notes.
+- Notes can have equations: \`$MR = MC$\` in a line, \`$$ ... $$\` on their own lines.
 - \`## Related\` lists connections: \`- [[slug]]: why they connect\`. Cabinet adds up to three itself for new items.
 
 ## Rules for agents

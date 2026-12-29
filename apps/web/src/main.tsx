@@ -13,6 +13,7 @@ import { ChatPage } from './routes/Chat.tsx';
 import { SettingsPage } from './routes/Settings.tsx';
 import { SettingsCapturePage } from './routes/SettingsCapture.tsx';
 import { QuickCapturePage } from './routes/QuickCapture.tsx';
+import { NotesPage } from './notes/NotesPage.tsx';
 import { CanvasesPage } from './routes/CanvasesPage.tsx';
 import { CanvasPage } from './routes/CanvasPage.tsx';
 import { installTheme } from './lib/theme.ts';
@@ -32,6 +33,19 @@ const moved = (path: string, to: '/' | '/library', search?: (s: Record<string, u
     },
   });
 
+/**
+ * The notes workspace: the folder tree, tabs and the open note (`/notes/<id>`), or a folder's page
+ * (`?folder=`). One page for all of them, so open notes stay as they are when you switch.
+ * `new` starts a note (the Mac app's New Note, from another page).
+ */
+const notesRoute = createRoute({
+  getParentRoute: parent,
+  path: '/notes',
+  component: NotesPage,
+  staticData: { fullBleed: true },
+  validateSearch: (s: Record<string, unknown>): { folder?: string; new?: 1 } => ({ ...(str(s.folder) && { folder: str(s.folder) }), ...(s.new ? { new: 1 as const } : {}) }),
+});
+
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: parent, path: '/', component: TodayPage }),
   createRoute({
@@ -41,6 +55,7 @@ const routeTree = rootRoute.addChildren([
     validateSearch: (s: Record<string, unknown>): LibrarySearch => ({ type: str(s.type), tag: str(s.tag), view: str(s.view), sort: str(s.sort), q: str(s.q), inbox: str(s.inbox) }),
   }),
   createRoute({ getParentRoute: parent, path: '/item/$id', component: ItemPage, validateSearch: (s: Record<string, unknown>) => ({ edit: s.edit ? 1 : undefined }) }),
+  notesRoute.addChildren([createRoute({ getParentRoute: () => notesRoute, path: '$id' })]),
   createRoute({ getParentRoute: parent, path: '/canvases', component: CanvasesPage }),
   createRoute({
     getParentRoute: parent,

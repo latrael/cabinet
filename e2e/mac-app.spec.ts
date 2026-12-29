@@ -7,7 +7,7 @@ import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './h
 // Mirrors the declaration in apps/web/src/lib/platform.ts (a separate TS project).
 declare global {
   interface Window {
-    cabinetMac?: { version: string; command: (name: 'capture' | 'palette' | 'search' | 'settings') => void };
+    cabinetMac?: { version: string; command: (name: 'capture' | 'palette' | 'search' | 'settings' | 'new-note' | 'close-tab') => boolean | void };
   }
 }
 
@@ -61,6 +61,32 @@ test.describe('inside the Mac app', () => {
 
     await page.evaluate(() => window.cabinetMac!.command('search'));
     await expect(page).toHaveURL(/\/library$/);
+  });
+
+  test('New Note starts one from anywhere; Close closes note tabs, then leaves the window to the app', async ({ page }) => {
+    expect(await page.evaluate(() => window.cabinetMac!.command('close-tab'))).toBe(false);
+    await page.evaluate(() => window.cabinetMac!.command('new-note'));
+    const title = page.locator('.nt-pane:not([hidden])').getByTestId('item-title');
+    await expect(title).toBeFocused();
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    await page.evaluate(() => window.cabinetMac!.command('new-note'));
+    await expect(page.getByRole('tab')).toHaveCount(2);
+    expect(await page.evaluate(() => window.cabinetMac!.command('close-tab'))).toBe(true);
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    expect(await page.evaluate(() => window.cabinetMac!.command('close-tab'))).toBe(true);
+    await expect(page.getByTestId('notes-home')).toBeVisible();
+    expect(await page.evaluate(() => window.cabinetMac!.command('close-tab'))).toBe(false);
+  });
+
+  test('⌘F with the cursor in a note finds text in it', async ({ page }) => {
+    await page.evaluate(() => window.cabinetMac!.command('new-note'));
+    const pane = page.locator('.nt-pane:not([hidden])');
+    await expect(pane.getByTestId('item-title')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('supply and demand');
+    await page.evaluate(() => window.cabinetMac!.command('search'));
+    await expect(pane.locator('.cm-search')).toBeVisible();
+    await expect(page).toHaveURL(/\/notes\//);
   });
 
   test('⌘K handled by the page is not undone by the menu echo', async ({ page }) => {

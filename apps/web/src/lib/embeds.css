@@ -1,0 +1,165 @@
+/* What a note shows in place, the same while writing and reading: pictures, players, PDFs,
+   saved items, other notes, and callouts. */
+
+:is(.cm-embed, .prose-cabinet) > :is(img, video),
+.prose-cabinet p > :is(img, video) {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 4px;
+}
+:is(.cm-embed, .prose-cabinet) audio {
+  width: min(100%, 460px);
+}
+.embed-video {
+  display: block;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--color-paper-deep);
+}
+.embed-video iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.embed-pdf {
+  display: block;
+  width: 100%;
+  height: min(72vh, 760px);
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-card);
+}
+.embed-file {
+  display: inline-block;
+  padding: 6px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  color: var(--color-lamp);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+}
+.embed-missing {
+  color: var(--color-faded);
+  font-style: italic;
+}
+.embed-loading {
+  display: inline-block;
+  width: 9em;
+  height: 1em;
+  border-radius: 4px;
+  background: var(--color-paper-deep);
+}
+.embed-broken {
+  min-width: 160px;
+  min-height: 60px;
+  outline: 1px dashed var(--color-rule-strong);
+}
+.embed-card,
+.prose-cabinet a.embed-card {
+  display: block;
+  max-width: 560px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  color: var(--color-ink);
+  line-height: 1.4;
+  text-decoration: none;
+}
+.embed-card:hover {
+  border-color: var(--color-rule-strong);
+}
+.embed-card-title {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 1.02em;
+}
+.embed-card-about {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+.embed-note {
+  display: block;
+  padding: 4px 0 4px 16px;
+  border-left: 2px solid var(--color-rule-strong);
+}
+.embed-note-title,
+.prose-cabinet a.embed-note-title {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.embed-note-title:hover {
+  color: var(--color-lamp);
+}
+.prose-cabinet.embed-note-body {
+  max-width: none;
+  font-size: 1em;
+}
+.prose-cabinet.embed-note-body > :first-child {
+  margin-top: 0;
+}
+
+.callout {
+  --tone: var(--color-lamp);
+  padding: 9px 14px;
+  border-left: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+.callout > * + * {
+  margin-top: 0.5em;
+}
+.callout-title {
+  color: var(--tone);
+  font-family: var(--font-sans);
+  font-size: 0.86em;
+  font-weight: 650;
+}
+[data-tone='tip'] {
+  --tone: var(--color-canvas-4) !important;
+}
+[data-tone='warning'] {
+  --tone: var(--color-canvas-2) !important;
+}
+[data-tone='danger'] {
+  --tone: var(--color-alert) !important;
+}
+[data-tone='question'] {
+  --tone: var(--color-canvas-6) !important;
+}
+[data-tone='example'] {
+  --tone: var(--color-canvas-5) !important;
+}
+
+.katex {
+  font-size: 1.08em;
+}
+.katex-display {
+  margin: 0.4em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.prose-cabinet > .katex-display,
+.prose-cabinet > p > .katex-display {
+  margin: 1.1em 0;
+}
+.math-error {
+  color: var(--color-alert);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+}
+.prose-cabinet li:has(> input[type='checkbox']) {
+  margin-left: -1.3em;
+  list-style: none;
+}

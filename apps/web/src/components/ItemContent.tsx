@@ -1,14 +1,19 @@
 // Item rendering shared by the item page and the canvas reader panel (#43): the body split,
 // Markdown with wikilinks, the source line, media players and a whole read-only view.
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { getSection, splitSections } from '@cabinet/core/format';
 import { linkKey } from '@cabinet/core/links';
-import { fileUrl, type Item, type ItemDetail, type ItemSummary } from '../lib/api.ts';
-import { renderMarkdown } from '../lib/markdown.ts';
+import { fileUrl, type Item, type ItemDetail } from '../lib/api.ts';
+import { fillEmbeds } from '../lib/embeds.ts';
+import { detailResolver, renderMarkdown } from '../lib/markdown.ts';
 import { host, longDate, TYPE_LABEL } from '../lib/meta.ts';
+import { videoIds } from '../lib/video.ts';
+import '../lib/embeds.css';
+
+export { videoIds };
 
 // ------------------------------------------------------------------ body helpers
 
@@ -32,34 +37,48 @@ export function composeBody(notes: string, rest: string): string {
   return [notes.trim(), rest.trim()].filter(Boolean).join('\n\n') + '\n';
 }
 
-function useResolver(detail: ItemDetail | undefined) {
-  return useMemo(() => {
-    const map = new Map<string, ItemSummary>();
-    for (const o of detail?.outgoing ?? []) if (o.item) map.set(linkKey(o.target), o.item);
-    return (target: string) => {
-      const i = map.get(linkKey(target));
-      return i ? { id: i.id, title: i.title } : null;
-    };
-  }, [detail]);
-}
-
 /**
  * Rendered Markdown. Wikilinks open the linked item: on its page, or through `onOpenItem`
- * when given (the canvas reader opens it in place).
+ * when given (the canvas reader opens it in place). `note` turns on what only the owner's own
+ * writing has: equations, callouts, highlights and notes shown in place.
  */
-export function Markdown({ md, detail, className, onOpenItem }: { md: string; detail?: ItemDetail; className?: string; onOpenItem?: (id: string) => void }) {
-  const resolve = useResolver(detail);
+export function Markdown({
+  md,
+  detail,
+  className,
+  note,
+  onOpenItem,
+  onOpenLink,
+}: {
+  md: string;
+  detail?: ItemDetail;
+  className?: string;
+  note?: boolean;
+  onOpenItem?: (id: string) => void;
+  /** Gets every internal link, unresolved ones and folders (`folder/`) too. */
+  onOpenLink?: (target: string, opts: { newTab: boolean; heading?: string }) => void;
+}) {
   const navigate = useNavigate();
-  const html = useMemo(() => renderMarkdown(md, resolve), [md, resolve]);
+  const root = useRef<HTMLDivElement>(null);
+  const html = useMemo(() => renderMarkdown(md, detailResolver(detail, linkKey), { note }), [md, detail, note]);
+  // React leaves the node alone while `html` is the same, so what was filled in stays.
+  const content = useMemo(() => ({ __html: html }), [html]);
+  useEffect(() => {
+    if (note && root.current) fillEmbeds(root.current);
+  }, [note, html]);
   const onClick = (e: React.MouseEvent) => {
-    const a = (e.target as HTMLElement).closest('a.wikilink') as HTMLAnchorElement | null;
+    const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.wikilink, a.embed-card');
     if (!a) return;
     e.preventDefault();
-    if (!a.dataset.id) return;
-    if (onOpenItem) onOpenItem(a.dataset.id);
-    else void navigate({ to: '/item/$id', params: { id: a.dataset.id } });
+    const { id, target, folder, heading } = a.dataset;
+    if (onOpenLink) {
+      const to = folder ? `${folder}/` : (id ?? target);
+      if (to) onOpenLink(to, { newTab: e.metaKey || e.ctrlKey, heading });
+    } else if (folder) void navigate({ to: '/notes', search: { folder } });
+    else if (id && onOpenItem) onOpenItem(id);
+    else if (id) void navigate({ to: '/item/$id', params: { id } });
   };
-  return <div className={`prose-cabinet ${className ?? ''}`} onClick={onClick} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div ref={root} className={`prose-cabinet ${className ?? ''}`} onClick={onClick} dangerouslySetInnerHTML={content} />;
 }
 
 // ------------------------------------------------------------------ source line
@@ -91,13 +110,6 @@ export function ItemSourceLine({ item, className }: { item: Item; className?: st
 }
 
 // ------------------------------------------------------------------ media
-
-const YT = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([\w-]{6,})/;
-const VIMEO = /vimeo\.com\/(\d+)/;
-
-export function videoIds(url: string | undefined) {
-  return { yt: url ? YT.exec(url)?.[1] : undefined, vm: url ? VIMEO.exec(url)?.[1] : undefined };
-}
 
 export interface Timestamp {
   label: string;
@@ -225,7 +237,7 @@ export function ItemReader({ detail, onOpenItem }: { detail: ItemDetail; onOpenI
       {notes.trim() && (
         <section className="mt-6">
           {!isNoteLike && <h2 className="mb-1 font-sans text-[13px] font-semibold text-ink-soft">Your notes</h2>}
-          <Markdown md={notes} detail={detail} onOpenItem={onOpenItem} />
+          <Markdown md={notes} detail={detail} onOpenItem={onOpenItem} note />
         </section>
       )}
       {showContent && (

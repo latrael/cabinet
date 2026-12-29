@@ -1,0 +1,774 @@
+/* The Notes workspace: folders and notes on the left, tabs and the open note on the right. */
+
+.nt {
+  --nt-head: 44px;
+  --nt-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  font-size: 13.5px;
+}
+.nt[data-tree] {
+  grid-template-columns: 252px minmax(0, 1fr);
+}
+.nt:not([data-tree]) .nt-tree {
+  display: none;
+}
+
+/* ------------------------------------------------------------ small controls */
+.nt-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--color-faded);
+}
+.nt-iconbtn:hover,
+.nt-iconbtn[data-state='open'] {
+  background: var(--nt-hover);
+  color: var(--color-ink);
+}
+.nt-iconbtn[aria-pressed='true'] {
+  color: var(--color-ink);
+}
+.nt button:focus-visible,
+.nt [role='treeitem']:focus-visible {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: -2px;
+}
+.nt-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.nt-hint {
+  padding: 8px 10px;
+  color: var(--color-faded);
+  line-height: 1.5;
+}
+
+.nt-menu {
+  z-index: 60;
+  min-width: 190px;
+  max-width: 320px;
+  padding: 4px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  box-shadow: var(--shadow-lift);
+  font-size: 13.5px;
+}
+.nt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  outline: none;
+  cursor: pointer;
+}
+.nt-menu-item svg {
+  flex: none;
+}
+.nt-menu-item[data-highlighted] {
+  background: var(--color-paper-deep);
+}
+.nt-menu-item[data-danger] {
+  color: var(--color-alert);
+}
+.nt-menu-item[data-danger][data-highlighted] {
+  background: var(--color-alert-wash);
+}
+.nt-menu-line {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--color-rule);
+}
+
+/* ------------------------------------------------------------ the tree */
+.nt-tree {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--color-rule);
+  background: color-mix(in srgb, var(--color-sidebar) 45%, var(--color-paper));
+}
+.nt-tree-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--nt-head);
+  padding: 0 8px 0 16px;
+}
+.nt-tree-title {
+  margin: 0 auto 0 0;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.nt-filter {
+  position: relative;
+  padding: 0 10px 8px;
+}
+.nt-filter .field {
+  height: 30px;
+  padding: 0 28px 0 10px;
+  border-color: var(--color-rule);
+  font-size: 13px;
+}
+.nt-filter .field::-webkit-search-cancel-button {
+  display: none;
+}
+.nt-filter .nt-iconbtn {
+  position: absolute;
+  top: 1px;
+  right: 11px;
+}
+.nt-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 8px 32px;
+  scrollbar-width: thin;
+}
+.nt-list[data-drop] {
+  box-shadow: inset 0 0 0 2px var(--color-lamp);
+}
+.nt-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 29px;
+  padding: 0 4px 0 calc(4px + var(--depth) * 15px);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nt-row[data-kind='folder'] {
+  font-weight: 550;
+  color: var(--color-ink);
+}
+/* A note's name starts where a folder's name does. */
+.nt-row[data-kind='note'] > .nt-name,
+.nt-row[data-kind='note'] > .nt-name-field {
+  margin-left: 20px;
+}
+.nt-row:hover {
+  background: var(--nt-hover);
+}
+.nt-row[aria-selected='true'] {
+  background: var(--color-lamp-wash);
+  color: var(--color-ink);
+}
+.nt-row[data-drop] {
+  background: var(--color-lamp-wash);
+  box-shadow: inset 0 0 0 2px var(--color-lamp);
+}
+.nt-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 22px;
+  color: var(--color-faded);
+}
+.nt-chevron > svg {
+  transition: transform var(--motion-fast) ease;
+}
+.nt-chevron[data-open] > svg {
+  transform: rotate(90deg);
+}
+.nt-row-actions {
+  display: none;
+  flex: none;
+}
+.nt-row:hover > .nt-row-actions,
+.nt-row:focus-within > .nt-row-actions,
+.nt-row-actions:has([data-state='open']) {
+  display: flex;
+}
+.nt-row-actions .nt-iconbtn {
+  width: 24px;
+  height: 24px;
+}
+.nt-name-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--color-lamp);
+  border-radius: 4px;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font: inherit;
+  font-weight: 450;
+}
+.nt-name-field:focus {
+  outline: none;
+}
+
+.nt-found {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+.nt-found > .nt-name {
+  width: 100%;
+}
+.nt-found:hover {
+  background: var(--nt-hover);
+}
+.nt-found[aria-current] {
+  background: var(--color-lamp-wash);
+}
+.nt-found-where {
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.nt-found-head {
+  padding: 12px 8px 4px;
+  color: var(--color-faded);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ tabs */
+.nt-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.nt-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: var(--nt-head);
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid var(--color-rule);
+  background: color-mix(in srgb, var(--color-sidebar) 45%, var(--color-paper));
+}
+.nt-tabstrip {
+  display: flex;
+  align-items: flex-end;
+  align-self: stretch;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nt-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 190px;
+  min-width: 96px;
+  height: 34px;
+  padding-right: 5px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  color: var(--color-faded);
+}
+.nt-tab:hover {
+  background: var(--nt-hover);
+  color: var(--color-ink);
+}
+.nt-tab[data-active] {
+  margin-bottom: -1px;
+  height: 35px;
+  border-color: var(--color-rule);
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+.nt-tab > [role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+}
+.nt-tab > [role='tab'] > svg {
+  flex: none;
+}
+.nt-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--color-faded);
+  opacity: 0;
+}
+.nt-tab:hover > .nt-tab-close,
+.nt-tab[data-active] > .nt-tab-close,
+.nt-tab-close:focus-visible {
+  opacity: 1;
+}
+.nt-tab-close:hover {
+  background: var(--nt-hover);
+  color: var(--color-ink);
+}
+
+/* ------------------------------------------------------------ the open note */
+.nt-panes {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.nt-pane {
+  height: 100%;
+}
+.nt-pane[hidden] {
+  display: none;
+}
+.nt-loading {
+  margin: 40px auto;
+  color: var(--color-faded);
+}
+.nt-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18vh 24px 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  color: var(--color-faded);
+  text-align: center;
+}
+.nt-note {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.nt-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 40px;
+  padding: 0 10px 0 18px;
+}
+.nt-crumbs {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--color-faded);
+  font-size: 13px;
+}
+.nt-crumbs button {
+  overflow: hidden;
+  padding: 2px 4px;
+  border-radius: 4px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-crumbs button:hover {
+  background: var(--nt-hover);
+  color: var(--color-ink);
+}
+.nt-crumbs button + button {
+  margin-left: 11px;
+  overflow: visible;
+}
+.nt-crumbs button + button::before {
+  content: '/';
+  display: inline-block;
+  width: 0;
+  color: var(--color-rule-strong);
+  transform: translateX(-11px);
+}
+.nt-status {
+  margin: 0 6px 0 auto;
+  color: var(--color-faded);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.nt-status:is([data-state='offline'], [data-state='gone']) {
+  color: var(--color-alert);
+}
+.nt-gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-card);
+  font-size: 13.5px;
+}
+.nt-gone > div {
+  display: flex;
+  gap: 8px;
+}
+.nt-gone > pre {
+  flex-basis: 100%;
+  margin: 6px 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  white-space: pre-wrap;
+}
+.nt-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.nt-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+.nt-page {
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 22px 40px 40px;
+}
+.nt-title {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-size: 34px;
+  font-weight: 560;
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+  resize: none;
+}
+.nt-title:focus {
+  outline: none;
+}
+.nt-title::placeholder {
+  color: color-mix(in srgb, var(--color-faded) 55%, transparent);
+}
+/* Tags sit quietly under the title until you use them. */
+.nt-tags {
+  margin: 2px 0 12px;
+}
+.nt-tags .field {
+  min-height: 32px;
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.nt-tags input {
+  font-size: 13px;
+}
+.nt-page .cm-editor,
+.nt-page .prose-cabinet {
+  max-width: none;
+  font-size: 17px;
+}
+.nt-count {
+  position: sticky;
+  bottom: 0;
+  align-self: flex-end;
+  flex: none;
+  margin: 0;
+  padding: 4px 14px 8px;
+  color: var(--color-faded);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ outline and links */
+.nt-side {
+  flex: none;
+  box-sizing: border-box;
+  width: 280px;
+  overflow-y: auto;
+  padding: 6px 16px 32px;
+  border-left: 1px solid var(--color-rule);
+  scrollbar-width: thin;
+}
+.nt-side section:first-child {
+  border-top: 0;
+}
+.nt-outline {
+  padding: 8px 0 14px;
+}
+.nt-outline h3 {
+  margin-bottom: 6px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink-soft);
+}
+.nt-outline button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 3px 6px 3px calc(6px + var(--depth) * 12px);
+  border-radius: 4px;
+  color: var(--color-ink-soft);
+  font-size: 13px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-outline button:hover {
+  background: var(--nt-hover);
+  color: var(--color-ink);
+}
+@media (max-width: 1180px) {
+  .nt-side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    width: min(300px, 90%);
+    border-top: 1px solid var(--color-rule);
+    background: var(--color-card);
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+/* ------------------------------------------------------------ a folder's page, and nothing open */
+.nt-folder-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 22px;
+}
+.nt-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.nt-folder-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  font-weight: 550;
+}
+.nt-folder-card:hover {
+  border-color: var(--color-rule-strong);
+}
+.nt-folder-card > svg {
+  flex: none;
+  color: var(--color-faded);
+}
+.nt-folder-notes > li {
+  border-top: 1px solid var(--color-rule);
+}
+.nt-folder-notes > li:last-child {
+  border-bottom: 1px solid var(--color-rule);
+}
+.nt-folder-notes button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  align-items: baseline;
+  width: 100%;
+  padding: 10px 4px;
+  text-align: left;
+}
+.nt-folder-notes button:hover .nt-folder-note-title {
+  color: var(--color-lamp);
+}
+.nt-folder-note-title {
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-folder-note-date {
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.nt-folder-note-text {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.nt-folder-links {
+  margin-top: 30px;
+}
+.nt-folder-links h2,
+.nt-home-head {
+  margin-bottom: 8px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-ink-soft);
+}
+.nt-folder-links button {
+  display: block;
+  padding: 3px 0;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  text-align: left;
+}
+.nt-folder-links button:hover {
+  color: var(--color-lamp);
+}
+.nt-home {
+  padding-top: 44px;
+}
+
+/* ------------------------------------------------------------ moving */
+.nt-move {
+  position: fixed;
+  top: 14vh;
+  left: 50%;
+  z-index: 50;
+  width: min(460px, 94vw);
+  padding: 18px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: var(--shadow-sheet);
+  transform: translateX(-50%);
+}
+.nt-move-title {
+  overflow: hidden;
+  margin-bottom: 12px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nt-move-list {
+  max-height: 44vh;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+.nt-move-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  cursor: pointer;
+}
+.nt-move-option svg {
+  flex: none;
+  color: var(--color-faded);
+}
+.nt-move-option[aria-selected='true'] {
+  background: var(--color-lamp-wash);
+}
+
+/* The Mac app draws its title bar over the page: the top strip stays free to drag the window by. */
+html.cabinet-mac .nt-tree,
+html.cabinet-mac .nt-main {
+  padding-top: 28px;
+}
+
+/* ------------------------------------------------------------ phones: the tree, then the note */
+@media (max-width: 760px) {
+  .nt,
+  .nt[data-tree] {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: env(safe-area-inset-top);
+  }
+  .nt[data-view='tree'] .nt-main,
+  .nt[data-view='page'] .nt-tree {
+    display: none;
+  }
+  .nt[data-view='tree'] .nt-tree {
+    display: flex;
+    border-right: 0;
+    background: var(--color-paper);
+  }
+  .nt-tree-title {
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 400;
+  }
+  .nt {
+    --nt-head: 56px;
+  }
+  .nt-tree-head .nt-iconbtn,
+  .nt-bar .nt-iconbtn {
+    width: 40px;
+    height: 40px;
+  }
+  .nt-filter .field {
+    height: 38px;
+    font-size: 16px; /* smaller, and iOS zooms in on the field */
+  }
+  .nt-filter .nt-iconbtn {
+    top: 5px;
+  }
+  .nt-row {
+    min-height: 42px;
+    font-size: 15.5px;
+  }
+  .nt-row-actions {
+    display: flex;
+  }
+  .nt-row-actions .nt-iconbtn {
+    width: 38px;
+    height: 38px;
+  }
+  .nt-tabs {
+    display: none;
+  }
+  .nt-bar {
+    height: 48px;
+    padding: 0 6px;
+  }
+  .nt-page {
+    padding: 8px 20px 40px;
+  }
+  .nt-title {
+    font-size: 28px;
+  }
+  .nt-tags input {
+    font-size: 16px;
+  }
+}

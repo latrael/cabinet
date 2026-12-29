@@ -75,7 +75,9 @@ The HTTP endpoint is stateless (a fresh MCP session per request) and always requ
 | `get_item` | Full Markdown (extracted article text, transcripts, your notes), frontmatter (with Cabinet's summary and tags), `hash`, backlinks and outgoing links for one item (by id, slug, title or `[[link]]`). |
 | `list_recent` | Newest items, optionally by type or status (`inbox` is what you haven't looked at yet). |
 | `capture` | Save a URL or text (quote/text/note) when you ask. It lands on Today; URLs are fetched, summarized, tagged and linked in the background. |
-| `create_note` | Write a note when you ask; reports any `[[links]]` that don't resolve yet. |
+| `create_note` | Write a note when you ask, in a `folder` such as `Econ 101/Week 1` if you name one (created if missing); reports any `[[links]]` that don't resolve yet. |
+| `list_notes` | Your note folders and the notes in each, or only one `folder` and what is inside it. |
+| `move_note` | Move a note to another folder when you ask. Links to it keep working. |
 | `update_note` | Replace the body (needs `base_hash` from `get_item`; refused if the file changed since) or `append` text. |
 | `delete_item` | Delete one item and its attached file when you ask. Needs `base_hash` from `get_item`; refused if the item changed since, or if git history is off. Reports the canvases that still have a card for it (`still_on_canvases`) and the items that still link to it (`still_linked_from`). |
 | `link_items` | Add `[[target]]` to an item's `## Related` list with an optional note. |
@@ -97,6 +99,7 @@ Removed in the revamp: `remember`, `recall` and `get_context` (the memory store 
 | "Pull up my ideas on agent memory and write a plan" | `search`, `get_item`, maybe `create_note` if asked to save it |
 | "Save this link to Cabinet" | `capture` |
 | "Take the lamp off my Main canvas" | `get_canvas`, then `remove_from_canvas` |
+| "Put a summary of this in my econ notes" | `list_notes`, then `create_note` with a `folder` |
 | "Delete that sourdough note" | `search`, `get_item`, then `delete_item` |
 | "Fix this TypeScript error" | no Cabinet call |
 | "Explain how TCP slow start works" | no Cabinet call |

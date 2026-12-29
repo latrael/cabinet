@@ -1,7 +1,7 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
-import { ConflictError, ITEM_TYPES, getSection, profileFor, type Item, type ItemSummary, type Library, type SearchHit } from '@cabinet/core';
+import { ConflictError, ITEM_TYPES, folderOfPath, getSection, profileFor, type Item, type ItemSummary, type Library, type SearchHit } from '@cabinet/core';
 import { DELETED_NOTE, commitBeforeDelete, registerCanvasTools } from './canvases.ts';
 
 /** What the MCP tools need. Everything is resolved lazily so a restored library is picked up. */
@@ -43,6 +43,7 @@ Stay away from Cabinet for general questions and coding work that doesn't involv
 - get_profile returns how the user wants to be worked with. Clients usually inject it once per thread; call it yourself only when you have not seen it.
 - Save with capture, or write longer text with create_note, only when the user asks you to save or write something into Cabinet.
 - Never edit the profile. When you learn something durable about how the user works (a standing preference, a correction they repeat), call suggest_profile_edit; the user accepts or dismisses it.
+- The owner's notes sit in folders (a course, a project). list_notes shows the folders and what is in them; create_note takes a folder, and move_note files an existing note when the owner asks.
 - Reference items as [[slug]] inside note bodies to link them. update_note needs the base_hash from get_item so you never overwrite edits made elsewhere.
 - Delete only what the user asks you to delete: delete_item for a library item, delete_canvas for a whole canvas. Both need the hash from get_item or get_canvas. If it isn't clear which one they mean, or whether they want it off a canvas or gone from Cabinet, ask.
 - Canvases are boards of library items, text cards and labelled arrows: list_canvases, get_canvas, add_to_canvas when the user asks you to lay things out, and remove_from_canvas to take cards or arrows off. Don't edit .canvas files directly.
@@ -196,14 +197,50 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     'create_note',
     {
       title: 'Write a note into Cabinet',
-      description: "Write a new Markdown note into the owner's Cabinet when they ask you to write something there (a summary, a plan, research notes). Use [[slug]] to link other items.",
-      inputSchema: { title: z.string(), body: z.string(), tags: z.array(z.string()).optional() },
+      description: "Write a new Markdown note into the owner's Cabinet when they ask you to write something there (a summary, a plan, research notes). Use [[slug]] to link other items, [[Folder/Subfolder/]] to link a folder and $...$ or $$...$$ for equations.",
+      inputSchema: {
+        title: z.string(),
+        body: z.string(),
+        tags: z.array(z.string()).optional(),
+        folder: z.string().optional().describe('Folder to put it in, such as "Econ 101/Week 1" (see list_notes). Created if missing. Leave out for the top level.'),
+      },
     },
-    guard(async ({ title, body, tags }: { title: string; body: string; tags?: string[] }) => {
-      const item = L().create({ type: 'note', title, body, tags, captured_via: via }, author);
+    guard(async ({ title, body, tags, folder }: { title: string; body: string; tags?: string[]; folder?: string }) => {
+      const item = L().create({ type: 'note', title, body, tags, folder, captured_via: via }, author);
       deps.onChanged?.(item.id);
       const lib = L();
       return json({ id: item.id, slug: item.slug, path: item.path, hash: item.hash, unresolved_links: lib.index.outgoing(item.id).filter((o) => !o.targetId).map((o) => o.target) });
+    }),
+  );
+
+  server.registerTool(
+    'list_notes',
+    {
+      title: 'Note folders and notes',
+      description: "The owner's note folders and the notes in each (title and slug), as in the Notes section. Use it to find where something belongs before create_note or move_note, or when the owner asks about a folder (\"my econ notes\"). Pass folder to see only that one and what is inside it.",
+      inputSchema: { folder: z.string().optional() },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async ({ folder }: { folder?: string }) => {
+      const tree = L().notesTree();
+      const want = (folder ?? '').replace(/^\/+|\/+$/g, '').toLowerCase();
+      const inside = (path: string) => !want || path.toLowerCase() === want || path.toLowerCase().startsWith(want + '/');
+      const folders = (want ? tree.folders : ['', ...tree.folders]).filter(inside);
+      if (want && !folders.length) return fail(`There is no folder called "${folder}". Folders: ${tree.folders.join(', ') || 'none yet'}.`);
+      return json({ folders: folders.map((path) => ({ folder: path, notes: tree.notes.filter((n) => n.folder === path).map((n) => ({ title: n.title, slug: n.slug, updated: n.updated })) })) });
+    }),
+  );
+
+  server.registerTool(
+    'move_note',
+    {
+      title: 'Move a note to a folder',
+      description: 'File a note in another folder when the owner asks. The folder is created if missing; an empty string is the top level. Links to the note keep working.',
+      inputSchema: { ref: z.string(), folder: z.string() },
+    },
+    guard(async ({ ref, folder }: { ref: string; folder: string }) => {
+      const moved = L().moveNote(resolve(ref).id, folder, author);
+      return json({ id: moved.id, slug: moved.slug, path: moved.path, folder: folderOfPath(moved.path) });
     }),
   );
 
