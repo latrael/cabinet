@@ -69,7 +69,7 @@ export function FolderView({ path, tree, phone, actions, onMove }: { path: strin
           entries={[
             { label: 'Move to…', icon: FolderInput, run: () => onMove({ kind: 'folder', path }) },
             'line',
-            { label: 'Delete', icon: Trash2, danger: true, run: () => void actions.removeFolder(path, tree ? notesIn(tree, path) : notes.length) },
+            { label: 'Delete', icon: Trash2, danger: true, run: () => void actions.removeFolder(path) },
           ]}
         >
           <MoreHorizontal size={16} aria-hidden />

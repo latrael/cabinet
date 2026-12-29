@@ -150,6 +150,10 @@
   overflow-x: auto;
   overflow-y: hidden;
 }
+.prose-cabinet > .katex-display,
+.prose-cabinet > p > .katex-display {
+  margin: 1.1em 0;
+}
 .math-error {
   color: var(--color-alert);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

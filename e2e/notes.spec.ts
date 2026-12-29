@@ -279,6 +279,7 @@ test('nothing typed is lost: offline edits, a closed page and edits made elsewhe
   // The server is unreachable while typing, and the page is closed before it comes back.
   await page.route('**/api/items/**', (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
   await page.keyboard.type('Written on a train.');
+  await expect(editor(page).locator('input[type="checkbox"]').last()).toBeVisible(); // the template ends with an empty task
   await expect(pane(page).getByText('Offline, kept on this device')).toBeVisible();
   expect(path()).not.toContain('Written on a train.');
   await page.goto(srv.url + '/library');
@@ -310,6 +311,172 @@ test('nothing typed is lost: offline edits, a closed page and edits made elsewhe
   const { hits } = await apiGet(srv.url, '/api/search?mode=keyword&q=' + encodeURIComponent('my copy'));
   const copy = await apiGet(srv.url, `/api/items/${hits.find((h: any) => h.item.title === 'Lecture 4 (my copy)').item.id}`);
   expect(copy.item.body).toContain('Quick exit. Mine.');
+});
+
+/** A note made through the API, opened on the page. */
+const make = async (page: Page, input: { title: string; body?: string; folder?: string }) => {
+  const r = await fetch(srv.url + '/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+  const { item } = (await r.json()) as { item: { id: string; path: string } };
+  await page.goto(srv.url + `/notes/${item.id}`);
+  await expect(title(page)).toHaveValue(input.title);
+  return item;
+};
+const atEnd = async (page: Page) => {
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+};
+/** The server stops answering saves, until the returned function is called. */
+const cutOff = async (page: Page) => {
+  await page.route('**/api/items/**', (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+  return () => page.unroute('**/api/items/**');
+};
+
+test('a title typed offline is kept and saved later', async ({ page }) => {
+  await make(page, { title: 'Draft title', body: 'Some text.' });
+  const back = await cutOff(page);
+  await title(page).fill('Better title');
+  await page.keyboard.press('Enter');
+  await expect(pane(page).getByText('Offline, kept on this device')).toBeVisible();
+  // Closed before the server answers, then opened again: it is still there, and still on its way.
+  await page.reload();
+  await expect(title(page)).toHaveValue('Better title');
+  await back();
+  await expect.poll(() => existsSync(join(lib.dir, 'notes/better-title.md'))).toBe(true);
+  expect(existsSync(join(lib.dir, 'notes/draft-title.md'))).toBe(false);
+  await saved(page);
+  await expect(row(page, 'Better title')).toBeVisible();
+  expect(file('notes/better-title.md')).toContain('Some text.');
+});
+
+test('a note deleted elsewhere while you type can be saved again', async ({ page }) => {
+  const item = await make(page, { title: 'Shared', body: 'Start.', folder: 'Group' });
+  const back = await cutOff(page);
+  await atEnd(page);
+  await page.keyboard.type(' My part.');
+  await expect(pane(page).getByText('Offline, kept on this device')).toBeVisible();
+  await fetch(srv.url + `/api/items/${item.id}`, { method: 'DELETE' });
+  await back();
+  const gone = page.getByTestId('note-gone');
+  await expect(gone).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Shared' })).toBeVisible();
+  await atEnd(page);
+  await page.keyboard.type(' And more.');
+  // The same after a reload, when there is no note left to show.
+  await page.reload();
+  await expect(gone).toContainText('Start. My part. And more.');
+  await shot(page, 'gone.png');
+  await gone.getByRole('button', { name: 'Save as a new note' }).click();
+  await expect(title(page)).toHaveValue('Shared');
+  await expect(editor(page)).toContainText('Start. My part. And more.');
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cabinet.draft.')))).toEqual([]);
+
+  // Deleting it yourself asks once and leaves nothing behind.
+  page.once('dialog', (d) => void d.accept());
+  await menu(page, 'Shared', 'Delete');
+  await expect(page.getByTestId('notes-home')).toBeVisible();
+});
+
+test('two browser tabs on one note keep what each of them typed', async ({ page, context }) => {
+  const item = await make(page, { title: 'Two tabs', body: 'Start.' });
+  const second = await context.newPage();
+  await blockInternet(second);
+  await second.goto(srv.url + `/notes/${item.id}`);
+  await expect(title(second)).toHaveValue('Two tabs');
+  // Cut off inside the page: a route would be lifted as the page closes, and let its last save through.
+  for (const p of [page, second]) {
+    await p.evaluate(() => {
+      const send = window.fetch;
+      window.fetch = (to, init) => (init?.method === 'PUT' ? Promise.reject(new TypeError('offline')) : send(to, init));
+    });
+  }
+  await atEnd(page);
+  await page.keyboard.type(' From one.');
+  await atEnd(second);
+  await second.keyboard.type(' From two.');
+  await page.close();
+  await second.close();
+
+  const third = await context.newPage();
+  await blockInternet(third);
+  await third.goto(srv.url + `/notes/${item.id}`);
+  await expect.poll(() => file(item.path)).toContain('Start. From two.');
+  await third.reload();
+  const dialog = third.getByTestId('conflict-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save mine as a copy' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => existsSync(join(lib.dir, 'notes/two-tabs-my-copy.md'))).toBe(true);
+  expect(file('notes/two-tabs-my-copy.md')).toContain('Start. From one.');
+  expect(file(item.path)).toContain('Start. From two.');
+});
+
+test('typing right after a conflict is settled is kept, and the copy stays in the folder', async ({ page }) => {
+  const item = await make(page, { title: 'Busy', body: 'Start.', folder: 'Group' });
+  await atEnd(page);
+  await page.keyboard.type(' Mine.');
+  writeFileSync(join(lib.dir, item.path), file(item.path).replace('Start.', 'Theirs.'));
+  const dialog = page.getByTestId('conflict-dialog');
+  await expect(dialog).toBeVisible();
+  await page.route('**/copy', async (r) => {
+    await new Promise((done) => setTimeout(done, 600));
+    await r.continue();
+  });
+  await dialog.getByRole('button', { name: 'Save mine as a copy' }).click();
+  await expect(dialog.getByRole('button', { name: 'Keep mine' })).toBeDisabled();
+  await expect(dialog).toBeHidden();
+  await atEnd(page);
+  await page.keyboard.type(' Then this.');
+  await expect.poll(() => file(item.path)).toContain('Theirs. Then this.');
+  await expect(editor(page)).toHaveText('Theirs. Then this.');
+  expect(file('notes/Group/busy-my-copy.md')).toContain('Start. Mine.');
+});
+
+test('the delete question counts archived notes and other files', async ({ page }) => {
+  const item = await make(page, { title: 'Put away', folder: 'Attic' });
+  await fetch(srv.url + `/api/items/${item.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ frontmatter: { status: 'archived' } }) });
+  writeFileSync(join(lib.dir, 'notes/Attic/data.csv'), 'a,b\n');
+  await notes(page);
+  let asked = '';
+  page.once('dialog', (d) => {
+    asked = d.message();
+    void d.dismiss();
+  });
+  await menu(page, 'Attic', 'Delete');
+  await expect.poll(() => asked).toContain('“Attic”, the note in it (archived) and one other file');
+  expect(existsSync(join(lib.dir, 'notes/Attic/data.csv'))).toBe(true);
+});
+
+test('nothing written in a note can run as a script', async ({ page }) => {
+  const body = [
+    '<img src=x onerror="window.hacked=1">',
+    '![x](javascript:window.hacked=1)',
+    '[link](javascript:window.hacked=1)',
+    '![[attachments/a" onload="window.hacked=1.png]]',
+    '![a" onerror="window.hacked=1](https://x.test/a.png)',
+    '<span data-slot="0"></span> $x$',
+    '$\\href{javascript:window.hacked=1}{x}$',
+    '> [!note] <img src=x onerror="window.hacked=1">',
+    '[[a|<img src=x onerror="window.hacked=1">]]',
+    '| a |\n| --- |\n| <img src=x onerror="window.hacked=1"> |',
+    '<svg onload="window.hacked=1"></svg>',
+  ].join('\n\n');
+  const r = await fetch(srv.url + '/api/notes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Hostile', body }) });
+  const { item } = (await r.json()) as { item: { id: string } };
+  await page.goto(srv.url + `/notes/${item.id}`);
+  const check = async (root: string) => {
+    await page.waitForTimeout(300);
+    const bad = await page.locator(root).evaluate((el) =>
+      [...el.querySelectorAll('*')].flatMap((n) => [...n.attributes].filter((a) => a.name.startsWith('on') || (['href', 'src'].includes(a.name) && /^\s*javascript:/i.test(a.value))).map((a) => `${n.tagName} ${a.name}=${a.value}`)),
+    );
+    expect(bad).toEqual([]);
+    expect(await page.evaluate(() => (window as any).hacked)).toBeUndefined();
+  };
+  await expect(title(page)).toHaveValue('Hostile');
+  await check('.nt-pane:not([hidden]) .cm-content');
+  await pane(page).getByRole('button', { name: 'Read', exact: true }).click();
+  await expect(pane(page).getByTestId('note-reading')).toBeVisible();
+  await check('[data-testid="note-reading"]');
 });
 
 test('deleting a folder takes its notes and closes their tabs', async ({ page }) => {

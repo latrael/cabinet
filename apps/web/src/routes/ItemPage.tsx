@@ -49,7 +49,7 @@ export function ItemPage() {
   return (
     <>
       <ItemView it={it} />
-      <ConflictDialog conflict={it.conflict} onResolve={(c) => void it.resolveConflict(c)} />
+      <ConflictDialog conflict={it.conflict} onResolve={it.resolveConflict} />
     </>
   );
 }

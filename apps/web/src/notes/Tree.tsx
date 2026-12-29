@@ -7,7 +7,7 @@ import { toast } from '../lib/store.ts';
 import type { NoteActions } from './actions.ts';
 import { MenuButton, RightClick, type MenuEntry } from './menus.tsx';
 import type { Moving } from './MoveDialog.tsx';
-import { ancestors, notesIn, treeRows, type TreeRow } from './rows.ts';
+import { ancestors, treeRows, type TreeRow } from './rows.ts';
 import { folderTab, noteKey, type TabKey } from './tabs.ts';
 
 const OPEN = 'cabinet.notes.open';
@@ -103,7 +103,7 @@ export function Tree({ tree, active, folder, actions, onMove }: TreeProps) {
           { label: 'Rename', icon: PencilLine, run: () => setEditing(folderTab(row.path)) },
           { label: 'Move to…', icon: FolderInput, run: () => onMove({ kind: 'folder', path: row.path }) },
           'line',
-          { label: 'Delete', icon: Trash2, danger: true, run: () => void actions.removeFolder(row.path, notesIn(tree!, row.path)) },
+          { label: 'Delete', icon: Trash2, danger: true, run: () => void actions.removeFolder(row.path) },
         ]
       : [
           { label: 'Open in a new tab', icon: SquareArrowOutUpRight, run: () => actions.openNote(row.note.id, { newTab: true }) },
@@ -179,7 +179,7 @@ export function Tree({ tree, active, folder, actions, onMove }: TreeProps) {
     } else if (e.key === 'Enter' || e.key === ' ') activate(row, e.metaKey || e.ctrlKey);
     else if (e.key === 'F2') setEditing(key);
     else if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) {
-      if (row.kind === 'folder') void actions.removeFolder(row.path, row.notes);
+      if (row.kind === 'folder') void actions.removeFolder(row.path);
       else void actions.removeNote(row.note.id, row.note.title);
     } else return;
     e.preventDefault();

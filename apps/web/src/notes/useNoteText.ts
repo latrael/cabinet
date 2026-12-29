@@ -1,30 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../lib/api.ts';
+import { onLibraryEvent } from '../lib/events.ts';
 import { toast } from '../lib/store.ts';
 import type { useItem } from '../lib/useItem.ts';
+import { dropDrafts, readDrafts, sameText, toEdit, writeDraft } from './drafts.ts';
 
-const DRAFT = 'cabinet.draft.';
-/** Blank lines at either end are not kept in the file, so they don't count as a difference. */
-const trim = (s: string) => s.replace(/^\n+/, '').trimEnd();
-export const sameText = (a: string, b: string) => trim(a) === trim(b);
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-export interface Draft {
-  text: string;
-  /** What the note said when these edits started. */
-  base: string;
-}
-
-/** `idle` until the first edit. */
-export type SaveState = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline';
-
-export function readDraft(id: string): Draft | null {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT + id) ?? 'null') as Draft | null;
-    return d && typeof d.text === 'string' && typeof d.base === 'string' ? d : null;
-  } catch {
-    return null;
-  }
-}
+/** `idle` until the first edit. `gone`: the note was deleted somewhere else, with edits here that it doesn't have. */
+export type SaveState = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'gone';
 
 /** The view that saves a note. A note closed and opened again has a new one, and the old one stops. */
 const owners = new Map<string, object>();
@@ -32,25 +16,38 @@ const owners = new Map<string, object>();
 /** The server understood the request and said no, so sending it again won't help. */
 const refused = (e: unknown): e is ApiError => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
 
+/** What an open note starts with: edits left in the browser by an earlier visit, or the note as it is. */
+export function startingPoint(id: string, item: { title: string; body: string }) {
+  const drafts = readDrafts(id);
+  const saved = (d: (typeof drafts)[number]) => sameText(d.text, item.body) && (d.title === d.baseTitle || d.title === item.title);
+  // One draft at a time. Another that is left comes up the next time the note opens.
+  const draft = drafts.find((d) => !saved(d));
+  const used = drafts.filter((d) => d === draft || saved(d)).map((d) => d.key);
+  if (!draft) return { text: toEdit(item.body), base: item.body, name: null, used };
+  return { text: draft.text, base: draft.base, name: draft.title === draft.baseTitle ? null : draft.title, used };
+}
+
 /**
- * The text of an open note and its autosave.
+ * The title and text of an open note, and their autosave.
  *
- * Saves run one after another, 0.7 s after you stop typing, and when the note is closed. Until the
- * server has an edit it is also kept in the browser, so a lost connection, a closed lid or a crash
- * loses nothing: the edit is sent when the server answers again, or restored the next time the note
- * opens. If the note changed somewhere else meanwhile, you choose which version to keep.
+ * Saves run one after another: 0.7 s after you stop typing, when you leave the title, and when the
+ * note is closed. Until the server has an edit it is also kept in the browser, so a lost
+ * connection, a closed lid or a crash loses nothing: the edit is sent when the server answers
+ * again, or restored the next time the note opens. If the note changed somewhere else meanwhile,
+ * you choose which version to keep.
  */
 export function useNoteText(it: ReturnType<typeof useItem>) {
   const item = it.data!.item;
   const id = item.id;
-  const [initial] = useState(() => {
-    const draft = readDraft(id);
-    return draft && !sameText(draft.text, item.body) ? draft : { text: item.body.trimEnd(), base: item.body };
-  });
+  const [initial] = useState(() => startingPoint(id, item));
   const [text, setText] = useState(initial.text);
+  /** The title as typed, or null when it is the note's own. */
+  const [name, setName] = useState<string | null>(initial.name);
   const [state, setState] = useState<SaveState>('idle');
   const now = useRef(initial.text);
   const base = useRef(initial.base);
+  const nowName = useRef(initial.name);
+  const baseName = useRef(item.title);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = useRef<Promise<void> | null>(null);
   const latest = useRef(it);
@@ -59,44 +56,50 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
   const blocked = useRef(false);
   const me = useRef({});
 
+  /** A new title that the server doesn't have. */
+  const newName = useCallback(() => {
+    const t = oneLine(nowName.current ?? '');
+    return t && t !== baseName.current ? t : null;
+  }, []);
+  const unsaved = useCallback(() => !sameText(now.current, base.current) || newName() !== null, [newName]);
+
   const keepDraft = useCallback(() => {
-    if (owners.get(id) !== me.current) return;
-    try {
-      if (!sameText(now.current, base.current)) localStorage.setItem(DRAFT + id, JSON.stringify({ text: now.current, base: base.current } satisfies Draft));
-      else localStorage.removeItem(DRAFT + id);
-    } catch {
-      /* storage is full or off: autosave still runs */
-    }
-  }, [id]);
+    if (owners.get(id) !== me.current) return true;
+    return writeDraft(id, unsaved() ? { text: now.current, base: base.current, title: newName() ?? baseName.current, baseTitle: baseName.current } : null);
+  }, [id, newName, unsaved]);
 
   const save = useCallback((): Promise<void> => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
     const run = async () => {
       try {
-        while (!sameText(now.current, base.current) && !blocked.current && owners.get(id) === me.current) {
+        while (unsaved() && !blocked.current && owners.get(id) === me.current) {
           const value = now.current;
+          const edited = !sameText(value, base.current);
+          const title = newName();
           const seen: { stale?: typeof item } = {};
-          setState('saving');
+          setState((s) => (s === 'gone' ? s : 'saving'));
           const res = await latest.current.mutate((cur) => {
-            seen.stale = sameText(cur.body, base.current) || sameText(cur.body, value) ? undefined : cur;
-            return seen.stale ? null : { body: value };
+            seen.stale = !edited || sameText(cur.body, base.current) || sameText(cur.body, value) ? undefined : cur;
+            return seen.stale ? null : { ...(edited && { body: value }), ...(title !== null && { frontmatter: { title }, renameFile: true }) };
           });
           if (!res) {
-            if (seen.stale) {
-              blocked.current = true;
-              latest.current.raiseConflict({ body: value }, seen.stale);
-            }
+            blocked.current = true;
+            if (seen.stale) latest.current.raiseConflict({ body: value }, seen.stale);
             setState('unsaved');
             return;
           }
-          base.current = value;
+          if (edited) base.current = value;
+          if (title !== null) {
+            baseName.current = title;
+            if (nowName.current === title) setName((nowName.current = null));
+          }
           keepDraft();
         }
-        if (sameText(now.current, base.current)) setState((s) => (s === 'idle' ? s : 'saved'));
+        if (!unsaved()) setState((s) => (s === 'idle' ? s : 'saved'));
       } catch (e) {
         if (refused(e)) {
-          setState('unsaved');
+          setState(e.status === 404 ? 'gone' : 'unsaved');
           if (e.status !== 404) toast(`Couldn’t save this note: ${e.message}`, { tone: 'error', ms: 8000 });
           return;
         }
@@ -109,26 +112,45 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
       running.current = null;
     });
     return running.current;
-  }, [id, keepDraft]);
+  }, [id, keepDraft, newName, unsaved]);
+
+  /** Something was typed: keep it here at once. `offline` and `gone` stay until a save says otherwise. */
+  const typed = useCallback(() => {
+    keepDraft();
+    if (unsaved()) setState((s) => (s === 'offline' || s === 'gone' ? s : 'unsaved'));
+    else setState((s) => (s === 'unsaved' ? 'saved' : s));
+  }, [keepDraft, unsaved]);
 
   const change = useCallback(
     (value: string) => {
       now.current = value;
       setText(value);
-      keepDraft();
+      typed();
       if (sameText(value, base.current)) return;
       latest.current.setDirty(true);
-      setState((s) => (s === 'offline' ? s : 'unsaved'));
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void save(), 700);
     },
-    [keepDraft, save],
+    [save, typed],
   );
+
+  /** The title as it is typed. It is saved when you leave it: the file is renamed along with it. */
+  const setTitle = useCallback(
+    (value: string | null) => {
+      setName((nowName.current = value));
+      typed();
+    },
+    [typed],
+  );
+  const saveTitle = useCallback(() => {
+    if (newName() === null) setTitle(null);
+    void save();
+  }, [newName, save, setTitle]);
 
   const adopt = useCallback(
     (body: string) => {
       base.current = body;
-      now.current = body.trimEnd();
+      now.current = toEdit(body);
       setText(now.current);
       keepDraft();
     },
@@ -142,23 +164,31 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
     else if (sameText(item.body, now.current)) {
       base.current = item.body;
       keepDraft();
-      setState('saved');
+      if (!unsaved()) setState('saved');
     }
-  }, [item.hash, item.body, adopt, keepDraft]);
+  }, [item.hash, item.body, adopt, keepDraft, unsaved]);
+  useEffect(() => {
+    baseName.current = item.title;
+    keepDraft();
+  }, [item.title, keepDraft]);
 
   // Edits restored from the browser go out right away; leaving the note saves what is left.
   useEffect(() => {
     owners.set(id, me.current);
+    if (keepDraft()) dropDrafts(id, initial.used);
     void save();
     const flush = () => void save();
+    // Deleted, and back again: moved by another program, or restored.
+    const back = onLibraryEvent((e) => e.id === id && (e.kind === 'created' || e.kind === 'updated') && void save());
     window.addEventListener('pagehide', flush);
     window.addEventListener('online', flush);
     return () => {
+      back();
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('online', flush);
       void save();
     };
-  }, [id, save]);
+  }, [id, initial, keepDraft, save]);
 
   const resolve = useCallback(
     async (choice: 'mine' | 'disk' | 'copy') => {
@@ -179,12 +209,12 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
       if (choice === 'mine') {
         base.current = mine;
         keepDraft();
-        void save();
       } else adopt(conflict.current.body);
       setState('saved');
+      void save(); // a new title, if there is one
     },
     [adopt, keepDraft, save],
   );
 
-  return { text, change, save, state, resolve };
+  return { text, change, title: name ?? (item.title === 'Untitled' ? '' : item.title), setTitle, saveTitle, save, state, resolve };
 }

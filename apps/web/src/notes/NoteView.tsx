@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { DropdownMenu } from 'radix-ui';
+import { openSearchPanel } from '@codemirror/search';
 import { EditorView } from '@codemirror/view';
 import { Archive, ArchiveRestore, BookOpen, Check, ChevronLeft, FolderInput, LayoutTemplate, Loader2, PanelRight, PenLine } from 'lucide-react';
 import { folderName, folderOfPath, TEMPLATES_FOLDER } from '@cabinet/core/notes';
@@ -12,10 +13,11 @@ import { Editor } from '../editor/Editor.tsx';
 import { ApiError } from '../lib/api.ts';
 import { findHeading, headings } from '../lib/markdown.ts';
 import { MOD } from '../lib/meta.ts';
-import { getUi } from '../lib/store.ts';
+import { getUi, toast } from '../lib/store.ts';
 import { useItem } from '../lib/useItem.ts';
 import { ItemMenu } from '../routes/ItemPage.tsx';
 import type { NoteActions } from './actions.ts';
+import { readDrafts } from './drafts.ts';
 import type { Moving } from './MoveDialog.tsx';
 import { closeTabs, getTabs, noteKey, replaceTab, setTabs, takeNew } from './tabs.ts';
 import { ancestors } from './rows.ts';
@@ -57,17 +59,13 @@ export function NoteView(props: NoteViewProps) {
   if (!it.data) {
     if (!it.query.isError) return <Loader2 className="nt-loading animate-spin" size={18} aria-label="Opening" />;
     const gone = it.query.error instanceof ApiError && it.query.error.status === 404;
+    const [draft] = gone ? readDrafts(id) : [];
+    if (draft) return <Gone text={draft.text} onKeep={() => void actions.rescue(id, { title: draft.title, body: draft.text })} onDiscard={() => actions.discard(id, draft.text)} />;
     return (
       <div className="nt-blank">
         <p>{gone ? 'This note isn’t in your cabinet any more. It may have been deleted.' : 'Can’t reach your home server right now.'}</p>
         {gone ? (
-          <button
-            className="btn"
-            onClick={() => {
-              setTabs(closeTabs(getTabs(), (k) => k === noteKey(id)));
-              actions.goToActive();
-            }}
-          >
+          <button className="btn" onClick={() => actions.discard(id)}>
             Close
           </button>
         ) : (
@@ -81,12 +79,31 @@ export function NoteView(props: NoteViewProps) {
   return <NoteEditor {...props} it={it} />;
 }
 
+/** The note was deleted somewhere else, and there is text here that was never saved. */
+function Gone({ text, onKeep, onDiscard }: { text?: string; onKeep: () => void; onDiscard: () => void }) {
+  return (
+    <div className="nt-gone" role="alert" data-testid="note-gone">
+      <p>This note was deleted somewhere else. What you typed since is still on this device.</p>
+      <div>
+        <button className="btn btn-primary btn-sm" onClick={onKeep}>
+          Save as a new note
+        </button>
+        <button className="btn btn-sm" onClick={onDiscard}>
+          Discard
+        </button>
+      </div>
+      {text && <pre>{text}</pre>}
+    </div>
+  );
+}
+
 const STATUS: Record<SaveState, string> = {
   idle: '',
   unsaved: 'Not saved yet',
   saving: 'Saving…',
   saved: 'Saved',
   offline: 'Offline, kept on this device',
+  gone: 'Deleted, kept on this device',
 };
 
 function NoteEditor({ it, active, heading, side, onSide, phone, actions, onMove }: NoteViewProps & { it: ReturnType<typeof useItem> }) {
@@ -103,7 +120,7 @@ function NoteEditor({ it, active, heading, side, onSide, phone, actions, onMove 
   // A new note starts with its title; one made from a link already has it.
   useEffect(() => {
     if (!isNew) return;
-    if (item.title === 'Untitled') title.current?.focus();
+    if (!note.title) title.current?.focus();
     else editor.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew]);
@@ -138,14 +155,25 @@ function NoteEditor({ it, active, heading, side, onSide, phone, actions, onMove 
       e.preventDefault();
       setReading((r) => !r);
     };
+    const onFind = (e: Event) => {
+      const view = editor.current;
+      if (!view?.dom.contains(document.activeElement)) return;
+      e.preventDefault();
+      openSearchPanel(view);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('cabinet:find', onFind);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('cabinet:find', onFind);
+    };
   }, [active]);
 
   const outline = useMemo(() => headings(note.text), [note.text]);
   const words = useMemo(() => note.text.replace(/!\[\[[^\]\n]*\]\]|!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').match(/[\p{L}\p{N}]+(?:['’.-][\p{L}\p{N}]+)*/gu)?.length ?? 0, [note.text]);
   const open = useCallback((target: string, opts: { newTab?: boolean; heading?: string }) => void actions.follow(target, { ...opts, folder }), [actions, folder]);
-  const setStatus = (status: string) => void it.mutate(() => ({ frontmatter: { status } }));
+  const setFields = (frontmatter: Record<string, unknown>) => void it.mutate(() => ({ frontmatter })).catch((e: Error) => toast(`Couldn’t save that: ${e.message}`, { tone: 'error', ms: 6000 }));
+  const setStatus = (status: string) => setFields({ status });
 
   return (
     <div className="nt-note">
@@ -191,12 +219,13 @@ function NoteEditor({ it, active, heading, side, onSide, phone, actions, onMove 
         </ItemMenu>
       </div>
 
+      {note.state === 'gone' && <Gone onKeep={() => void actions.rescue(item.id, { title: note.title || item.title, body: note.text, folder, tags: item.tags })} onDiscard={() => actions.discard(item.id, note.text)} />}
       <div className="nt-body">
         <div className="nt-scroll">
           <article className="nt-page">
-            <TitleField ref={title} title={item.title} onSave={(t) => void it.mutate(() => ({ frontmatter: { title: t }, renameFile: true }))} onEnter={() => editor.current?.focus()} />
+            <TitleField ref={title} value={note.title} onChange={note.setTitle} onSave={note.saveTitle} onEnter={() => editor.current?.focus()} />
             <div className="nt-tags">
-              <TagInput value={item.tags} onChange={(tags) => void it.mutate(() => ({ frontmatter: { tags } }))} />
+              <TagInput value={item.tags} onChange={(tags) => setFields({ tags })} />
             </div>
             <div data-testid="notes-editor" data-dropzone hidden={reading}>
               <Editor
@@ -239,7 +268,7 @@ function NoteEditor({ it, active, heading, side, onSide, phone, actions, onMove 
           </aside>
         )}
       </div>
-      <ConflictDialog conflict={active ? it.conflict : null} onResolve={(c) => void note.resolve(c)} />
+      <ConflictDialog conflict={active ? it.conflict : null} onResolve={note.resolve} />
     </div>
   );
 }
@@ -262,10 +291,7 @@ export function Crumbs({ folder, actions }: { folder: string; actions: NoteActio
 }
 
 /** The title wraps when it is long. Enter goes on to the text. */
-function TitleField({ ref, title, onSave, onEnter }: { ref: React.RefObject<HTMLTextAreaElement | null>; title: string; onSave: (title: string) => void; onEnter: () => void }) {
-  const shown = title === 'Untitled' ? '' : title;
-  const [v, setV] = useState(shown);
-  useEffect(() => setV(shown), [shown]);
+function TitleField({ ref, value, onChange, onSave, onEnter }: { ref: React.RefObject<HTMLTextAreaElement | null>; value: string; onChange: (title: string | null) => void; onSave: () => void; onEnter: () => void }) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -277,29 +303,24 @@ function TitleField({ ref, title, onSave, onEnter }: { ref: React.RefObject<HTML
     const seen = new ResizeObserver(fit);
     seen.observe(el.parentElement!);
     return () => seen.disconnect();
-  }, [ref, v]);
-  const save = () => {
-    const next = v.replace(/\s+/g, ' ').trim();
-    if (next && next !== title) onSave(next);
-    else if (!next) setV(shown);
-  };
+  }, [ref, value]);
   return (
     <textarea
       ref={ref}
       className="nt-title"
       rows={1}
-      value={v}
+      value={value}
       placeholder="Untitled"
       aria-label="Title"
       data-testid="item-title"
-      onChange={(e) => setV(e.target.value.replace(/\n/g, ' '))}
-      onBlur={save}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+      onBlur={onSave}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
           e.preventDefault();
           e.currentTarget.blur();
           onEnter();
-        } else if (e.key === 'Escape') setV(shown);
+        } else if (e.key === 'Escape') onChange(null);
       }}
     />
   );

@@ -52,6 +52,8 @@ export function installPlatform(opts: { navigate: (to: string) => void }) {
           setUi({ palette: true, paletteMode: 'search', capture: null });
           break;
         case 'search':
+          // With the cursor in a note, ⌘F finds text in it.
+          if (!window.dispatchEvent(new CustomEvent('cabinet:find', { cancelable: true }))) break;
           setUi({ palette: false, capture: null });
           opts.navigate('/search');
           break;

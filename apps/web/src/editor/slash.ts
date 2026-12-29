@@ -79,7 +79,7 @@ export function slashCompletion(opts: { title: () => string; templates?: boolean
           apply: (view: EditorView, _c: Completion, f: number, t: number) => {
             view.dispatch({ changes: { from: f, to: t } });
             void api<ItemDetail>(`/api/items/${n.id}`).then((d) => {
-              const text = fillTemplate(d.item.body.trimEnd(), opts.title());
+              const text = fillTemplate(d.item.body.replace(/\n+$/, ''), opts.title());
               view.dispatch({ changes: { from: f, insert: text }, selection: { anchor: f + text.length }, userEvent: 'input.complete' });
             });
           },

@@ -6,6 +6,8 @@ export interface FolderDetail {
   folders: string[];
   notes: ItemSummary[];
   backlinks: ItemSummary[];
+  /** Everything deleting the folder would take, in folders inside it too. */
+  contents: { notes: number; archived: number; files: number } | null;
 }
 
 export const notesKeys = {

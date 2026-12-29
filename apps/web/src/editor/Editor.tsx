@@ -15,6 +15,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { search, searchKeymap } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
 import { compareNames, folderOfPath, type NotesTree } from '@cabinet/core/notes';
 import { api, type ItemSummary } from '../lib/api.ts';
@@ -175,6 +176,8 @@ export function Editor(props: EditorProps) {
               indentUnit.of('    '),
               livePreview((target, opts) => latest.current.onOpenLink?.(target, opts)),
               fileDrops,
+              search({ top: true }),
+              keymap.of(searchKeymap),
             ]
           : [markdown({ base: markdownLanguage }), wikiLinks],
         syntaxHighlighting(highlight),

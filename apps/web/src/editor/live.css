@@ -298,3 +298,49 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Find in this note (⌘F). */
+.cm-live .cm-panels {
+  position: sticky;
+  z-index: 6;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-lift);
+}
+.cm-live .cm-panel.cm-search {
+  padding: 8px 30px 8px 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+.cm-live .cm-search :is(.cm-textfield, .cm-button) {
+  height: 26px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 4px;
+  background: var(--color-paper);
+  background-image: none;
+  color: var(--color-ink);
+  font-size: 12.5px;
+}
+.cm-live .cm-search .cm-button:hover {
+  background: var(--color-paper-deep);
+}
+.cm-live .cm-search label {
+  color: var(--color-ink-soft);
+  font-size: 12.5px;
+}
+.cm-live .cm-search [name='close'] {
+  top: 6px;
+  right: 8px;
+  color: var(--color-faded);
+  font-size: 18px;
+}
+.cm-live .cm-searchMatch {
+  background: color-mix(in srgb, var(--color-highlight) 70%, transparent);
+  color: var(--color-on-highlight);
+}
+.cm-live .cm-searchMatch-selected {
+  background: var(--color-highlight);
+  outline: 1px solid var(--color-brass);
+}

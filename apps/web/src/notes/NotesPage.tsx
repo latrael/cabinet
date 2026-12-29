@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Folder, FolderPlus, PanelLeft, Plus, SquarePen, X } from 'lucide-react';
 import { folderName, type NotesTree } from '@cabinet/core/notes';
+import type { ItemDetail } from '../lib/api.ts';
 import { onLibraryEvent } from '../lib/events.ts';
 import { relTime } from '../lib/meta.ts';
 import { useNoteActions, type NoteActions } from './actions.ts';
 import { notesQuery } from './api.ts';
+import { readDrafts } from './drafts.ts';
 import { FolderView } from './FolderView.tsx';
 import { MoveDialog, type Moving } from './MoveDialog.tsx';
 import { NoteView } from './NoteView.tsx';
@@ -16,6 +18,9 @@ import './notes.css';
 
 /** Notes kept ready in the background, so switching tabs keeps your place and your undo history. */
 const KEPT = 12;
+
+/** Text typed in a note that is gone stays open until you say what to do with it. */
+const hasDraft = (key: TabKey) => !!tabNote(key) && readDrafts(tabNote(key)!).length > 0;
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
@@ -104,14 +109,14 @@ export function NotesPage() {
     // Whatever was deleted or archived since the last visit, except what was asked for just now.
     const notes = new Set(tree.notes.map((n) => noteKey(n.id)));
     const folders = new Set(tree.folders.map(folderTab));
-    setTabs(closeTabs(getTabs(), (k) => k !== current && !notes.has(k) && !folders.has(k)));
+    setTabs(closeTabs(getTabs(), (k) => k !== current && !notes.has(k) && !folders.has(k) && !hasDraft(k)));
   }, [tree, current]);
 
   useEffect(
     () =>
       onLibraryEvent((e) => {
         const before = getTabs();
-        if (e.kind === 'deleted' && e.id) setTabs(closeTabs(before, (k) => k === noteKey(e.id)));
+        if (e.kind === 'deleted' && e.id) setTabs(closeTabs(before, (k) => k === noteKey(e.id) && !hasDraft(k)));
         else if (e.kind === 'folders' && e.oldPath) setTabs(moveFolderTabs(before, e.oldPath, e.path));
         if (getTabs().active !== before.active) actions.goToActive();
       }),
@@ -217,7 +222,8 @@ export function NotesPage() {
 function Tab({ tabKey, active, tree, onShow, onClose }: { tabKey: TabKey; active: boolean; tree: NotesTree | undefined; onShow: () => void; onClose: () => void }) {
   const note = tabNote(tabKey);
   const Icon = note ? FileText : Folder;
-  const label = note ? (tree?.notes.find((n) => n.id === note)?.title ?? (tree ? 'Note' : '')) : folderName(tabFolder(tabKey)!);
+  const qc = useQueryClient();
+  const label = note ? (tree?.notes.find((n) => n.id === note)?.title ?? qc.getQueryData<ItemDetail>(['item-edit', note])?.item.title ?? (tree ? 'Note' : '')) : folderName(tabFolder(tabKey)!);
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (active) el.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
