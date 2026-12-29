@@ -1,0 +1,300 @@
+/* The live Markdown editor: text looks finished, and its marks show where the cursor is. */
+
+.cm-live .cm-content {
+  font-size: inherit;
+}
+.cm-live .cm-line {
+  padding: 0;
+}
+
+/* Headings: the size is on the line, so it stays the same while the # is showing. */
+.cm-live .cm-l-heading {
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+.cm-live .cm-l-heading :is(.cm-md-h1, .cm-md-h2, .cm-md-h3) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+.cm-live .cm-l-h1 {
+  padding-top: 0.55em;
+  padding-bottom: 0.1em;
+  font-size: 1.6em;
+}
+.cm-live .cm-l-h2 {
+  padding-top: 0.6em;
+  padding-bottom: 0.1em;
+  font-size: 1.3em;
+}
+.cm-live .cm-l-h3 {
+  padding-top: 0.5em;
+  font-size: 1.12em;
+}
+.cm-live .cm-l-h4,
+.cm-live .cm-l-h5,
+.cm-live .cm-l-h6 {
+  padding-top: 0.4em;
+  font-size: 1em;
+  font-weight: 650;
+}
+
+.cm-md-strike {
+  text-decoration: line-through;
+}
+.cm-l-highlight {
+  padding: 0 1px;
+  background: var(--color-highlight);
+  color: var(--color-on-highlight);
+}
+.cm-l-highlight .cm-md-mark {
+  color: inherit;
+  opacity: 0.5;
+}
+.cm-l-code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--color-paper-deep);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+}
+.cm-l-code .cm-md-code {
+  font-size: 1em;
+}
+.cm-l-link,
+.cm-l-link .cm-md-link {
+  color: var(--color-lamp);
+}
+.cm-l-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-lamp) 40%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.cm-l-open {
+  cursor: pointer;
+}
+.cm-wikilink-missing {
+  color: var(--color-faded);
+  text-decoration-color: var(--color-rule-strong);
+}
+.cm-live .cm-wikilink:hover {
+  text-decoration-style: solid;
+}
+
+/* Lists: the marker hangs in the indent, and wrapped lines line up with the text. */
+.cm-l-marker {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1.7em;
+  text-indent: 0;
+}
+.cm-l-bullet {
+  padding-left: 0.45em;
+  color: var(--color-faded);
+}
+.cm-l-number {
+  padding-right: 0.5em;
+  color: var(--color-faded);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cm-l-marker input {
+  width: 15px;
+  height: 15px;
+  margin: 0 0 0 0.15em;
+  accent-color: var(--color-lamp);
+  cursor: pointer;
+  vertical-align: -2px;
+}
+.cm-l-done {
+  color: var(--color-faded);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--color-faded) 60%, transparent);
+}
+.cm-l-done .cm-l-marker {
+  text-decoration: none;
+}
+
+/* Quotes and callouts: one block, drawn line by line. */
+.cm-live .cm-l-quote {
+  padding-left: 1em;
+  border-left: 2px solid var(--color-ink);
+  color: var(--color-ink-soft);
+  font-style: italic;
+}
+.cm-live .cm-l-callout {
+  --tone: var(--color-lamp);
+  padding-right: 14px;
+  padding-left: 14px;
+  border-left: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+}
+.cm-live .cm-l-callout .cm-md-quote,
+.cm-live .cm-l-quote .cm-md-quote {
+  color: inherit;
+}
+.cm-live .cm-l-callout .cm-md-quote {
+  font-style: normal;
+}
+.cm-live .cm-l-callout-title {
+  padding-top: 7px;
+  color: var(--tone);
+  font-family: var(--font-sans);
+  font-size: 0.86em;
+  font-weight: 650;
+}
+.cm-live .cm-l-callout:not(:has(+ .cm-l-callout:not(.cm-l-callout-title))) {
+  padding-bottom: 9px;
+}
+
+/* Code blocks and the source of tables and equations. */
+.cm-live .cm-l-codeblock,
+.cm-live .cm-l-tablesource,
+.cm-live .cm-l-mathsource {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82em;
+  line-height: 1.6;
+}
+.cm-live .cm-l-codeblock .cm-md-code {
+  font-size: 1em;
+}
+.cm-live .cm-l-codeblock {
+  position: relative;
+  padding: 0 14px;
+  background: var(--color-paper-deep);
+}
+.cm-live .cm-l-codeblock-first {
+  padding-top: 5px;
+  border-radius: 5px 5px 0 0;
+}
+.cm-live .cm-l-codeblock-last {
+  padding-bottom: 5px;
+  border-radius: 0 0 5px 5px;
+}
+.cm-live .cm-l-codeblock-first[data-lang]::after {
+  content: attr(data-lang);
+  position: absolute;
+  top: 5px;
+  right: 12px;
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+}
+.cm-code-keyword {
+  color: var(--color-canvas-6);
+}
+.cm-code-string {
+  color: var(--color-canvas-4);
+}
+.cm-code-number {
+  color: var(--color-canvas-2);
+}
+.cm-code-comment {
+  color: var(--color-faded);
+  font-style: italic;
+}
+.cm-code-name {
+  color: var(--color-lamp);
+}
+.cm-l-mathtext {
+  color: var(--color-canvas-5);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+}
+.cm-live .cm-l-mathsource {
+  color: var(--color-canvas-5);
+}
+.cm-l-math {
+  cursor: text;
+}
+.cm-l-math-display {
+  display: block;
+  padding: 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.cm-l-rule {
+  display: inline-block;
+  width: 100%;
+  vertical-align: middle;
+}
+.cm-l-rule hr {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--color-rule-strong);
+}
+.cm-l-table {
+  padding: 8px 0;
+  overflow-x: auto;
+  cursor: text;
+}
+
+/* Things shown in place. The Edit button appears over them. */
+.cm-embed,
+.cm-l-table {
+  white-space: normal; /* the editor keeps line breaks, which rendered HTML has between its tags */
+}
+.cm-embed {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.cm-embed:has(.embed-video, .embed-pdf, .embed-note, audio) {
+  display: block;
+}
+.cm-embed-edit {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  padding: 2px 9px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 0;
+  transition: opacity var(--motion-fast) ease;
+}
+.cm-embed:hover > .cm-embed-edit,
+.cm-embed-edit:focus-visible {
+  opacity: 1;
+}
+.cm-embed:has(.embed-missing, .embed-loading, .embed-file) > .cm-embed-edit {
+  display: none;
+}
+.cm-uploading {
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-lamp-wash);
+  color: var(--color-lamp);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+
+/* The / and [[ menus. */
+.cm-tooltip.cm-tooltip-autocomplete {
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+.cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+}
+.cm-tooltip-autocomplete ul li[aria-selected] .cm-completionDetail {
+  color: inherit;
+  opacity: 0.75;
+}
+.cm-completionLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

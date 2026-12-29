@@ -11,7 +11,6 @@ const RESERVED = new Set(['attachments', 'node_modules']);
 export function cleanFolderName(name: string): string {
   const clean = name
     .normalize('NFC')
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\\/:*?"<>|#^[\]]+/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[.\s]+|[.\s]+$/g, '')

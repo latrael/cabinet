@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { EditorState, type Extension } from '@codemirror/state';
+import { EditorState, Prec, type Extension } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -12,11 +12,20 @@ import {
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { autocompletion, completionKeymap, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { languages } from '@codemirror/language-data';
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
+import { compareNames, folderOfPath, type NotesTree } from '@cabinet/core/notes';
 import { api, type ItemSummary } from '../lib/api.ts';
+import { headings } from '../lib/markdown.ts';
 import { TYPE_LABEL } from '../lib/meta.ts';
+import { formatKeys } from './format-keys.ts';
+import { livePreview, type OpenLink } from './live.ts';
+import { linkResolver } from './resolver.ts';
+import { slashCompletion } from './slash.ts';
+import { cabinetMarkdown } from './syntax.ts';
+import { fileDrops } from './upload.ts';
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, class: 'cm-md-h1' },
@@ -25,11 +34,18 @@ const highlight = HighlightStyle.define([
   { tag: t.strong, class: 'cm-md-strong' },
   { tag: t.emphasis, class: 'cm-md-em' },
   { tag: t.quote, class: 'cm-md-quote' },
+  { tag: t.strikethrough, class: 'cm-md-strike' },
   { tag: t.monospace, class: 'cm-md-code' },
   { tag: t.link, class: 'cm-md-link' },
   { tag: t.url, class: 'cm-md-link' },
   { tag: t.processingInstruction, class: 'cm-md-mark' },
   { tag: t.meta, class: 'cm-md-mark' },
+  // Code inside fenced blocks.
+  { tag: [t.keyword, t.operatorKeyword, t.modifier], class: 'cm-code-keyword' },
+  { tag: [t.string, t.special(t.string), t.regexp], class: 'cm-code-string' },
+  { tag: [t.number, t.bool, t.null, t.atom], class: 'cm-code-number' },
+  { tag: [t.comment, t.lineComment, t.blockComment], class: 'cm-code-comment' },
+  { tag: [t.function(t.variableName), t.definition(t.variableName), t.typeName, t.className], class: 'cm-code-name' },
 ]);
 
 const wikiMatcher = new MatchDecorator({
@@ -50,8 +66,27 @@ const wikiLinks = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
-/** `[[` autocomplete against the library. Inserts `slug]]`. */
-export function wikiCompletion(opts: { exclude?: string } = {}) {
+/** The headings of the note named before the `#` in `[[note#`. */
+async function headingCompletion(ctx: CompletionContext, target: string, query: string): Promise<CompletionResult | null> {
+  const { id } = await api<{ id: string | null }>(`/api/resolve?ref=${encodeURIComponent(target)}`);
+  const note = id ? await linkResolver.note(id) : null;
+  if (!note) return null;
+  const q = query.toLowerCase();
+  const found = headings(note.item.body).filter((h) => h.text.toLowerCase().includes(q));
+  return { from: ctx.pos - query.length, filter: false, options: found.map((h) => ({ label: h.text, detail: `heading ${h.level}`, apply: finishLink(h.text.replace(/[[\]|#]/g, ' ')) })) };
+}
+
+/** Insert a link target and close the brackets, unless they are closed already. */
+function finishLink(target: string) {
+  return (view: EditorView, _c: unknown, from: number, to: number) => {
+    const closed = view.state.sliceDoc(to, to + 2) === ']]';
+    const insert = closed ? target : `${target}]]`;
+    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length + (closed ? 2 : 0) }, userEvent: 'input.complete' });
+  };
+}
+
+/** `[[` autocomplete against the library. Inserts `slug]]`. With `folders`, also folders and "create". */
+export function wikiCompletion(opts: { exclude?: string; folders?: boolean } = {}) {
   return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
     const before = ctx.state.sliceDoc(Math.max(0, ctx.pos - 120), ctx.pos);
     const open = before.lastIndexOf('[[');
@@ -59,21 +94,24 @@ export function wikiCompletion(opts: { exclude?: string } = {}) {
     const query = before.slice(open + 2);
     if (/[\]\n|]/.test(query)) return null;
     const from = ctx.pos - query.length;
-    const { items } = await api<{ items: ItemSummary[] }>(`/api/suggest?q=${encodeURIComponent(query)}&limit=10`);
-    const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 2);
+    const hash = query.indexOf('#');
+    if (hash > 0) return headingCompletion(ctx, query.slice(0, hash), query.slice(hash + 1));
+    const [{ items }, tree] = await Promise.all([
+      api<{ items: ItemSummary[] }>(`/api/suggest?q=${encodeURIComponent(query)}&limit=10`),
+      opts.folders ? api<NotesTree>('/api/notes').catch(() => null) : null,
+    ]);
+    const q = query.trim().toLowerCase();
+    const folders = q ? (tree?.folders ?? []).filter((f) => f.toLowerCase().includes(q.replace(/\/$/, ''))).sort(compareNames).slice(0, 4) : [];
+    const found = items.filter((i) => i.id !== opts.exclude);
+    const exact = found.some((i) => i.title.toLowerCase() === q || i.slug === q);
     return {
       from,
       filter: false,
-      options: items
-        .filter((i) => i.id !== opts.exclude)
-        .map((i) => ({
-          label: i.title,
-          detail: TYPE_LABEL[i.type],
-          apply: (view: EditorView, _c: unknown, f: number, to: number) => {
-            const insert = after === ']]' ? i.slug : `${i.slug}]]`;
-            view.dispatch({ changes: { from: f, to, insert }, selection: { anchor: f + insert.length + (after === ']]' ? 2 : 0) } });
-          },
-        })),
+      options: [
+        ...found.map((i) => ({ label: i.title, detail: [TYPE_LABEL[i.type], i.type === 'note' && folderOfPath(i.path)].filter(Boolean).join(' in '), apply: finishLink(i.slug) })),
+        ...folders.map((f) => ({ label: `${f}/`, detail: 'folder', apply: finishLink(`${f}/`) })),
+        ...(opts.folders && q && !exact && !q.endsWith('/') ? [{ label: `New note “${query.trim()}”`, detail: 'created when you open it', apply: finishLink(query.trim()) }] : []),
+      ],
     };
   };
 }
@@ -84,7 +122,7 @@ export interface EditorProps {
   placeholder?: string;
   onSave?: () => void;
   onSubmit?: () => void; // Mod-Enter
-  onOpenLink?: (target: string) => void;
+  onOpenLink?: OpenLink;
   excludeId?: string;
   minHeight?: string;
   autoFocus?: boolean;
@@ -93,6 +131,12 @@ export interface EditorProps {
   className?: string;
   extensions?: Extension[];
   ariaLabel?: string;
+  /** Format Markdown as it is typed, with the `/` menu, files by paste or drop, and folders in `[[`. */
+  live?: boolean;
+  /** The note's title, for templates inserted with `/`. */
+  title?: string;
+  /** The CodeMirror view once it exists, and null when it is gone. */
+  onView?: (view: EditorView | null) => void;
 }
 
 /** Markdown editor. `value` changes from outside replace the doc only when they differ. */
@@ -119,13 +163,27 @@ export function Editor(props: EditorProps) {
       doc: props.value,
       extensions: [
         keys,
+        props.live ? Prec.high(formatKeys) : [],
         history(),
         keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
-        markdown({ base: markdownLanguage }),
+        props.live
+          ? [
+              markdown({ base: markdownLanguage, extensions: cabinetMarkdown, codeLanguages: languages }),
+              markdownLanguage.data.of({ closeBrackets: { brackets: ['(', '['] } }),
+              closeBrackets(),
+              keymap.of(closeBracketsKeymap),
+              indentUnit.of('    '),
+              livePreview((target, opts) => latest.current.onOpenLink?.(target, opts)),
+              fileDrops,
+            ]
+          : [markdown({ base: markdownLanguage }), wikiLinks],
         syntaxHighlighting(highlight),
         EditorView.lineWrapping,
-        wikiLinks,
-        autocompletion({ override: [wikiCompletion({ exclude: props.excludeId })], icons: false, activateOnTyping: true }),
+        autocompletion({
+          override: [wikiCompletion({ exclude: props.excludeId, folders: props.live }), ...(props.live ? [slashCompletion({ title: () => latest.current.title ?? '', templates: true })] : [])],
+          icons: false,
+          activateOnTyping: true,
+        }),
         cmPlaceholder(props.placeholder ?? ''),
         EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel ?? 'Editor' }),
         EditorView.theme({
@@ -143,7 +201,7 @@ export function Editor(props: EditorProps) {
             const el = (e.target as HTMLElement).closest('.cm-wikilink') as HTMLElement | null;
             if (el && (e.metaKey || e.ctrlKey) && latest.current.onOpenLink) {
               e.preventDefault();
-              latest.current.onOpenLink(el.dataset.target!);
+              latest.current.onOpenLink(el.dataset.target!, { newTab: false });
               return true;
             }
             return false;
@@ -154,8 +212,12 @@ export function Editor(props: EditorProps) {
     });
     const v = new EditorView({ state, parent: host.current! });
     view.current = v;
+    latest.current.onView?.(v);
     if (props.autoFocus) v.focus();
-    return () => v.destroy();
+    return () => {
+      latest.current.onView?.(null);
+      v.destroy();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -163,7 +225,14 @@ export function Editor(props: EditorProps) {
     const v = view.current;
     if (!v) return;
     const cur = v.state.doc.toString();
-    if (props.value !== cur) v.dispatch({ changes: { from: 0, to: cur.length, insert: props.value } });
+    if (props.value === cur) return;
+    // Only the part that differs, so the cursor and the scroll position stay put.
+    const next = props.value;
+    let start = 0;
+    while (start < cur.length && start < next.length && cur[start] === next[start]) start++;
+    let end = 0;
+    while (end < cur.length - start && end < next.length - start && cur[cur.length - 1 - end] === next[next.length - 1 - end]) end++;
+    v.dispatch({ changes: { from: start, to: cur.length - end, insert: next.slice(start, next.length - end) } });
   }, [props.value]);
 
   return <div ref={host} className={props.className} data-editor />;

@@ -3,12 +3,12 @@ import { openCapture, setUi } from './store.ts';
 /** The native Mac app (apps/mac) appends `CabinetMac/<version>` to its user agent. */
 const MAC_APP = /\bCabinetMac\/([\w.+-]+)/;
 
-export type MacCommand = 'capture' | 'palette' | 'search' | 'settings';
+export type MacCommand = 'capture' | 'palette' | 'search' | 'settings' | 'new-note' | 'close-tab';
 
 declare global {
   interface Window {
     /** Present only inside the Mac app. The app calls `command()` from its menu items. */
-    cabinetMac?: { version: string; command: (name: MacCommand) => void };
+    cabinetMac?: { version: string; /** False when there was nothing to do, so the app can fall back (⌘W closes the window). */ command: (name: MacCommand) => boolean | void };
   }
 }
 
@@ -59,6 +59,13 @@ export function installPlatform(opts: { navigate: (to: string) => void }) {
           setUi({ palette: false, capture: null });
           opts.navigate('/settings');
           break;
+        case 'new-note':
+          setUi({ palette: false, capture: null });
+          // The open notes page makes it in the current folder; from anywhere else, go there first.
+          if (window.dispatchEvent(new CustomEvent('cabinet:new-note', { cancelable: true }))) opts.navigate('/notes?new=1');
+          break;
+        case 'close-tab':
+          return !window.dispatchEvent(new CustomEvent('cabinet:close-tab', { cancelable: true }));
       }
     },
   };

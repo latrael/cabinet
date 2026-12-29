@@ -1,15 +1,16 @@
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Frame, Library, Search, Settings, Sun, UserRound, type LucideIcon } from 'lucide-react';
+import { Frame, Library, NotebookPen, Search, Settings, Sun, UserRound, type LucideIcon } from 'lucide-react';
 import { api, todayQuery } from '../lib/api.ts';
 import { MOD, relTime } from '../lib/meta.ts';
 import { setUi } from '../lib/store.ts';
 import './sidebar.css';
 
-/** The four places. The sidebar (desktop) and the tab bar (phone) both list them. */
-const PLACES: Array<{ to: '/' | '/library' | '/canvases' | '/profile'; label: string; icon: LucideIcon; exact?: boolean; today?: boolean }> = [
+/** The five places. The sidebar (desktop) and the tab bar (phone) both list them. */
+const PLACES: Array<{ to: '/' | '/library' | '/notes' | '/canvases' | '/profile'; label: string; icon: LucideIcon; exact?: boolean; today?: boolean }> = [
   { to: '/', label: 'Today', icon: Sun, exact: true, today: true },
   { to: '/library', label: 'Library', icon: Library },
+  { to: '/notes', label: 'Notes', icon: NotebookPen },
   { to: '/canvases', label: 'Canvas', icon: Frame },
   { to: '/profile', label: 'Profile', icon: UserRound },
 ];
@@ -40,7 +41,7 @@ function Count({ n }: { n: number | undefined }) {
   );
 }
 
-/** Left sidebar on desktop: Today, Library, Canvas, Profile, then Settings and the server status. */
+/** Left sidebar on desktop: Today, Library, Notes, Canvas, Profile, then Settings and the server status. */
 export function Sidebar() {
   const count = useInboxCount();
   const { online, lastCapture } = useServerStatus();
@@ -83,7 +84,7 @@ export function Sidebar() {
   );
 }
 
-/** Bottom tab bar on phones: the same four places. */
+/** Bottom tab bar on phones: the same five places. */
 export function TabBar() {
   const count = useInboxCount();
   return (

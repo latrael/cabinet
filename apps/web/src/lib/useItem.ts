@@ -12,8 +12,9 @@ export interface ConflictState {
  * Loads an item and provides `mutate(fn)`: apply a transformation to the latest body/frontmatter
  * and save it with the base hash. If the file changed in between, the transformation is
  * re-applied to the new version once (safe for structural edits like project reorders).
+ * `quiet`: open but out of sight (a background tab), so only its own changes refresh it.
  */
-export function useItem(id: string) {
+export function useItem(id: string, { quiet = false }: { quiet?: boolean } = {}) {
   const qc = useQueryClient();
   const opened = useRef(false);
   const query = useQuery({
@@ -33,11 +34,19 @@ export function useItem(id: string) {
     dirty.current = v;
   }, []);
 
+  const hushed = useRef(quiet);
+  useEffect(() => {
+    // Links to it may have changed while it was out of sight.
+    if (hushed.current && !quiet && !dirty.current) void qc.invalidateQueries({ queryKey: ['item-edit', id] });
+    hushed.current = quiet;
+  }, [id, qc, quiet]);
+
   // Refresh when the file changes elsewhere, unless the user has unsaved edits.
   useEffect(() => {
     return onLibraryEvent((e) => {
       const itemId = query.data?.item.id;
       if (!itemId) return;
+      if (hushed.current && e.id !== itemId) return;
       if (e.kind === 'suggestions' || (e.kind === 'job' && e.id === itemId)) {
         void qc.invalidateQueries({ queryKey: ['item-edit', id] });
         return;
@@ -53,6 +62,8 @@ export function useItem(id: string) {
 
   const apply = useCallback(
     (detail: ItemDetail) => {
+      // A refresh that is still on its way holds an older version than this one.
+      void qc.cancelQueries({ queryKey: ['item-edit', id] });
       qc.setQueryData(['item-edit', id], detail);
       if (detail.item.id !== id) qc.setQueryData(['item-edit', detail.item.id], detail);
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'item-edit' });
@@ -122,5 +133,8 @@ export function useItem(id: string) {
     [apply, conflict, id, qc],
   );
 
-  return { query, data: query.data, mutate, saving, conflict, resolveConflict, changedOnDisk, setDirty, apply };
+  /** Ask which version to keep, for an edit that can't be applied to what is there now. */
+  const raiseConflict = useCallback((mine: ConflictState['mine'], current: Item) => setConflict({ mine, current }), []);
+
+  return { query, data: query.data, mutate, saving, conflict, resolveConflict, raiseConflict, changedOnDisk, setDirty, apply };
 }

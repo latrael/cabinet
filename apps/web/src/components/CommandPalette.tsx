@@ -3,10 +3,11 @@ import { Dialog } from 'radix-ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Frame, Library, Link2, MessageCircle, NotebookPen, Plus, Quote, Search, Settings, Sun, UserRound, type LucideIcon } from 'lucide-react';
-import { api, canvasesQuery, type ItemDetail, type ItemSummary } from '../lib/api.ts';
+import { api, canvasesQuery, type ItemSummary } from '../lib/api.ts';
 import { byRecent } from '../canvas/actions.ts';
 import { TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
 import { openCanvasDialog, openCapture, setUi, useUi } from '../lib/store.ts';
+import { useNoteActions } from '../notes/actions.ts';
 import { isUrl } from './CaptureSheet.tsx';
 
 interface Action {
@@ -38,6 +39,7 @@ export function CommandPalette() {
 
 function PaletteSearch() {
   const navigate = useNavigate();
+  const notes = useNoteActions();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const close = () => setUi({ palette: false });
@@ -57,7 +59,7 @@ function PaletteSearch() {
     const t = q.trim();
     if (t && isUrl(t)) a.push({ id: 'save-url', label: `Save link ${t.slice(0, 50)}`, icon: Link2, run: () => openCapture({ url: t }) });
     a.push(
-      { id: 'new-note', label: t && !isUrl(t) ? `New note “${t}”` : 'New note', icon: NotebookPen, run: () => void createNote(t && !isUrl(t) ? t : 'Untitled note') },
+      { id: 'new-note', label: t && !isUrl(t) ? `New note “${t}”` : 'New note', icon: NotebookPen, run: () => void createNote(t && !isUrl(t) ? t : 'Untitled') },
       { id: 'new-canvas', label: 'New canvas', icon: Plus, run: () => openCanvasDialog({ kind: 'new' }) },
       { id: 'open-canvas', label: 'Open canvas…', icon: Frame, run: () => setUi({ paletteMode: 'canvases' }) },
       { id: 'capture', label: t && !isUrl(t) ? `Save “${t.slice(0, 40)}” as a quote` : 'Save a quote or snippet', icon: Quote, run: () => openCapture({ text: t && !isUrl(t) ? t : '', kind: 'quote' }) },
@@ -66,6 +68,7 @@ function PaletteSearch() {
     a.push(
       { id: 'today', label: 'Go to today', icon: Sun, run: () => go('/') },
       { id: 'library', label: 'Go to library', icon: Library, run: () => go('/library') },
+      { id: 'notes', label: 'Go to notes', icon: NotebookPen, run: () => go('/notes') },
       { id: 'canvases', label: 'Go to canvases', icon: Frame, run: () => go('/canvases') },
       { id: 'profile', label: 'Go to profile', icon: UserRound, run: () => go('/profile') },
       { id: 'chat', label: 'Ask your cabinet', icon: MessageCircle, run: () => go('/chat') },
@@ -79,8 +82,7 @@ function PaletteSearch() {
 
   async function createNote(title: string) {
     close();
-    const d = await api<ItemDetail>('/api/items', { method: 'POST', json: { type: 'note', title } });
-    navigate({ to: '/item/$id', params: { id: d.item.id }, search: { edit: 1 } as any });
+    await notes.newNote({ title });
   }
 
   const items = q.trim() ? (results.data?.items ?? []) : [];
@@ -94,7 +96,7 @@ function PaletteSearch() {
   const run = (i: number) => {
     const r = rows[i];
     if (!r) return;
-    if (r.kind === 'item') go(`/item/${r.item.id}`);
+    if (r.kind === 'item') go(`/${r.item.type === 'note' ? 'notes' : 'item'}/${r.item.id}`);
     else r.action.run();
   };
 

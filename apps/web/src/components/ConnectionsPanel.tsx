@@ -1,9 +1,12 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Check, Frame, Link2, Plus, Sparkles, X } from 'lucide-react';
+import { isAttachmentTarget } from '@cabinet/core/links';
+import { folderFromTarget, folderOfPath, isFolderTarget } from '@cabinet/core/notes';
+import { ArrowDownLeft, ArrowUpRight, Check, Folder, Frame, Link2, Plus, Sparkles, X } from 'lucide-react';
 import { api, itemCanvasesQuery, type ItemDetail, type RelatedHit, type Suggestion } from '../lib/api.ts';
 import { TYPE_ICON } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
+import { useNoteActions } from '../notes/actions.ts';
 import { GraphCanvas, type GraphData } from './GraphCanvas.tsx';
 
 function Section({ title, count, children, testid }: { title: string; count?: number; children: React.ReactNode; testid?: string }) {
@@ -45,7 +48,7 @@ function OnCanvases({ itemId }: { itemId: string }) {
 function Row({ id, title, type, note, icon }: { id: string; title: string; type: any; note?: React.ReactNode; icon?: React.ReactNode }) {
   const Icon = TYPE_ICON[type as keyof typeof TYPE_ICON] ?? Link2;
   return (
-    <Link to="/item/$id" params={{ id }} className="group flex gap-2 px-1.5 py-1 hover:bg-card">
+    <Link to={type === 'note' ? '/notes/$id' : '/item/$id'} params={{ id }} className="group flex gap-2 px-1.5 py-1 hover:bg-card">
       <span className="mt-[3px] text-faded">{icon ?? <Icon size={13} strokeWidth={1.7} />}</span>
       <span className="min-w-0">
         <span className="block font-serif text-[14.5px] leading-snug group-hover:text-lamp">{title}</span>
@@ -119,21 +122,17 @@ export function SuggestionTray({ suggestions, itemId }: { suggestions: Suggestio
 
 export function ConnectionsPanel({ detail }: { detail: ItemDetail }) {
   const navigate = useNavigate();
+  const actions = useNoteActions();
   const qc = useQueryClient();
   const { item } = detail;
   const graph = useQuery({ queryKey: ['graph', item.id, 1], queryFn: () => api<GraphData>(`/api/items/${item.id}/graph?depth=1`) });
   const related = useQuery({ queryKey: ['related-item', item.id], queryFn: () => api<{ hits: RelatedHit[] }>(`/api/items/${item.id}/related`), staleTime: 60_000 });
   const backlinks = detail.backlinks.filter((b) => b.kind !== 'material');
-  const outgoing = detail.outgoing.filter((o) => o.kind !== 'embed' || !o.item || o.item.id !== item.id);
+  const outgoing = detail.outgoing.filter((o) => (o.kind !== 'embed' || !o.item || o.item.id !== item.id) && !(isAttachmentTarget(o.target) && !o.item));
   const link = async (targetId: string) => {
     await api(`/api/items/${item.id}/link`, { method: 'POST', json: { targetId } });
     qc.invalidateQueries();
     toast('Linked', { tone: 'ok' });
-  };
-  const createFromLink = async (title: string) => {
-    const d = await api<ItemDetail>('/api/items', { method: 'POST', json: { type: 'note', title } });
-    qc.invalidateQueries();
-    navigate({ to: '/item/$id', params: { id: d.item.id }, search: { edit: 1 } as any });
   };
   return (
     <div className="text-[14px]" data-testid="connections">
@@ -152,12 +151,19 @@ export function ConnectionsPanel({ detail }: { detail: ItemDetail }) {
           outgoing.map((o, i) =>
             o.item ? (
               <Row key={i} id={o.item.id} title={o.item.title} type={o.item.type} icon={<ArrowUpRight size={13} />} note={o.context} />
+            ) : isFolderTarget(o.target) ? (
+              <button key={i} type="button" className="group flex w-full gap-2 px-1.5 py-1 text-left hover:bg-card" onClick={() => actions.openFolder(folderFromTarget(o.target))}>
+                <span className="mt-[3px] text-faded">
+                  <Folder size={13} strokeWidth={1.7} />
+                </span>
+                <span className="font-serif text-[14.5px] leading-snug group-hover:text-lamp">{folderFromTarget(o.target)}</span>
+              </button>
             ) : (
               <div key={i} className="flex items-center gap-2 px-1.5 py-1 text-[13.5px] text-faded">
                 <ArrowUpRight size={13} />
                 <span className="flex-1 truncate font-serif">{o.target}</span>
                 {o.kind !== 'embed' && (
-                  <button className="btn btn-sm btn-quiet" onClick={() => void createFromLink(o.target)}>
+                  <button className="btn btn-sm btn-quiet" onClick={() => void actions.follow(o.target, { folder: folderOfPath(item.path) })}>
                     <Plus size={12} /> Create
                   </button>
                 )}

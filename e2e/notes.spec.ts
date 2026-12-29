@@ -1,0 +1,351 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { apiGet, blockInternet, ROOT, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
+
+test.describe.configure({ mode: 'serial' });
+
+let lib: ReturnType<typeof tempLibrary>;
+let srv: ServerHandle;
+
+test.beforeAll(async () => {
+  lib = tempLibrary();
+  srv = await startCabinet(lib.dir);
+});
+
+test.afterAll(async () => {
+  await srv?.stop();
+  lib?.cleanup();
+});
+
+test.beforeEach(async ({ page }) => {
+  await blockInternet(page);
+  page.on('pageerror', (e) => {
+    throw e;
+  });
+});
+
+const SHOTS = process.env.CABINET_NOTES_SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, name) });
+};
+
+const tree = (page: Page) => page.getByTestId('notes-tree');
+/** Open the notes page with every folder unfolded (each test starts in a fresh browser). */
+const notes = async (page: Page) => {
+  await page.goto(srv.url + '/notes');
+  await expect(tree(page).getByRole('treeitem').first()).toBeVisible();
+  const closed = tree(page).locator('[role="treeitem"][aria-expanded="false"]');
+  while (await closed.count()) await closed.first().click();
+};
+const row = (page: Page, name: string) => tree(page).getByRole('treeitem', { name, exact: true });
+/** The note on screen; notes in other tabs are there too, hidden. */
+const pane = (page: Page) => page.locator('.nt-pane:not([hidden])');
+const editor = (page: Page) => pane(page).getByTestId('notes-editor').locator('.cm-content');
+const title = (page: Page) => pane(page).getByTestId('item-title');
+const saved = (page: Page) => expect(pane(page).getByText('Saved', { exact: true })).toBeVisible();
+/** A new note opens with its title ready to type; Enter goes on to the text. */
+const nameNote = async (page: Page, name: string) => {
+  await expect(title(page)).toBeFocused();
+  await expect(title(page)).toHaveValue('');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+  await expect(editor(page)).toBeFocused();
+};
+const file = (rel: string) => readFileSync(join(lib.dir, rel), 'utf8');
+const menu = async (page: Page, name: string, entry: string | RegExp) => {
+  await row(page, name).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: entry }).click();
+};
+
+test('make folders and notes; they are plain folders and .md files', async ({ page }) => {
+  await page.goto(srv.url + '/');
+  await page.getByTestId('sidebar').getByRole('link', { name: 'Notes' }).click();
+  await expect(page.getByTestId('notes-home')).toBeVisible();
+
+  await page.getByRole('button', { name: 'New folder' }).first().click();
+  await page.getByRole('textbox', { name: 'Folder name' }).fill('Econ 101');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Econ 101')).toBeVisible();
+  await menu(page, 'Econ 101', 'New folder inside');
+  await page.getByRole('textbox', { name: 'Folder name' }).fill('Week 1');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Week 1')).toBeVisible();
+  expect(existsSync(join(lib.dir, 'notes/Econ 101/Week 1'))).toBe(true);
+
+  await menu(page, 'Week 1', 'New note');
+  await nameNote(page, 'Elasticity');
+  await page.keyboard.type('How much quantity moves when the price does.');
+  await saved(page);
+  await expect(row(page, 'Elasticity')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => existsSync(join(lib.dir, 'notes/Econ 101/Week 1/elasticity.md'))).toBe(true);
+  await expect.poll(() => file('notes/Econ 101/Week 1/elasticity.md')).toContain('How much quantity moves');
+  await expect(page.getByRole('tab', { name: 'Elasticity' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('Markdown is formatted as it is typed, and its marks show at the cursor', async ({ page }) => {
+  await notes(page);
+  await row(page, 'Elasticity').click();
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\n\n## Formula\nThis is **important** and ==worth remembering==, with $\\varepsilon = 2$ inline.\n\n- first\nsecond\n\n');
+  await page.keyboard.type('/equation');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Equation');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('\\frac{\\Delta Q}{\\Delta P}');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\n> [!tip] Exam\nAlways draw the graph.\n\n\n');
+  await saved(page);
+  const body = file('notes/Econ 101/Week 1/elasticity.md');
+  expect(body).toContain('- first\n- second');
+  expect(body).toContain('$$\n\\frac{\\Delta Q}{\\Delta P}\n$$');
+  expect(body).toContain('> [!tip] Exam\n> Always draw the graph.');
+
+  const text = editor(page);
+  await expect(text.locator('.cm-l-h2')).toHaveText('Formula');
+  await expect(text).not.toContainText('**important**');
+  await expect(text.locator('.cm-l-highlight')).toHaveText('worth remembering');
+  await expect(text.locator('.katex')).toHaveCount(2);
+  await expect(text.locator('.cm-l-callout-title')).toHaveText('Exam');
+  await shot(page, 'live.png');
+  // The marks come back where the cursor goes.
+  await text.locator('.cm-l-h2').click();
+  await expect(text.locator('.cm-l-h2')).toHaveText('## Formula');
+
+  await page.keyboard.press('ControlOrMeta+e');
+  const reading = pane(page).getByTestId('note-reading');
+  await expect(reading.locator('h2')).toHaveText('Formula');
+  await expect(reading.locator('.callout-title')).toHaveText('Exam');
+  await expect(reading.locator('.katex')).toHaveCount(2);
+  await shot(page, 'reading.png');
+  await page.keyboard.press('ControlOrMeta+e');
+  await expect(text).toBeVisible();
+});
+
+test('pictures and PDFs dropped in are stored in the library and shown in place', async ({ page }) => {
+  await notes(page);
+  await menu(page, 'Week 1', 'New note');
+  await nameNote(page, 'Pictures');
+  const picture = readdirSync(join(ROOT, 'sample-library/attachments'), { recursive: true }).map(String).find((f) => /\.(png|jpe?g|webp)$/.test(f))!;
+  const send = async (path: string, name: string, type: string) => {
+    const b64 = readFileSync(path).toString('base64');
+    await editor(page).evaluate(
+      (el, f) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.type }));
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      },
+      { b64, name, type },
+    );
+  };
+  await send(join(ROOT, 'sample-library/attachments', picture), 'supply curve.png', 'image/png');
+  await expect(editor(page).locator('.cm-embed img')).toBeVisible();
+  await expect.poll(() => editor(page).locator('.cm-embed img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  await send(join(ROOT, 'sample-library/attachments/2026/07/01j2-room-acoustics-primer.pdf'), 'Lecture 1.pdf', 'application/pdf');
+  await expect(editor(page).locator('.cm-embed iframe.embed-pdf')).toBeVisible();
+  // Nothing opened the capture sheet: the drop was for the note.
+  await expect(page.getByTestId('capture-sheet')).toBeHidden();
+  await saved(page);
+  const refs = [...file('notes/Econ 101/Week 1/pictures.md').matchAll(/!\[\[(attachments\/[^\]]+)\]\]/g)].map((m) => m[1]);
+  expect(refs).toHaveLength(2);
+  for (const r of refs) expect(existsSync(join(lib.dir, r))).toBe(true);
+  await page.keyboard.type('![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n');
+  await expect(editor(page).locator('.embed-video iframe')).toHaveAttribute('src', /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
+  await shot(page, 'embeds.png');
+});
+
+test('link notes, folders and saved items; missing notes are created from their link', async ({ page }) => {
+  await notes(page);
+  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await nameNote(page, 'Exam plan');
+  await page.keyboard.type('Read [[elas');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Elasticity');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(' and everything in [[econ 101/we');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Econ 101/Week 1/');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(', then [[Japanese lis');
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Japanese listening rooms');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(' and [[Consumer surplus]].\n\n![[elasticity#Formula]]\n\n');
+  await saved(page);
+  expect(file('notes/exam-plan.md')).toContain('Read [[elasticity]] and everything in [[Econ 101/Week 1/]], then [[japanese-listening-rooms]] and [[Consumer surplus]].');
+
+  const text = editor(page);
+  await expect(text.locator('.cm-wikilink', { hasText: 'Elasticity' }).first()).toBeVisible();
+  // One section of another note, shown in place.
+  await expect(text.locator('.embed-note')).toContainText('worth remembering');
+  await expect(text.locator('.embed-note')).not.toContainText('How much quantity');
+  await expect(text.locator('.cm-wikilink-missing')).toHaveText('Consumer surplus');
+  await shot(page, 'links.png');
+
+  await text.locator('.cm-wikilink-missing').click();
+  await expect(title(page)).toHaveValue('Consumer surplus');
+  await expect(pane(page).getByTestId('backlinks')).toContainText('Exam plan');
+  await page.goBack();
+  await expect(title(page)).toHaveValue('Exam plan');
+  await expect(text.locator('.cm-wikilink-missing')).toHaveCount(0);
+
+  await text.locator('.cm-wikilink-folder').click();
+  await expect(page.getByTestId('folder-page')).toContainText('Elasticity');
+  await expect(page.getByTestId('folder-page')).toContainText('Exam plan'); // linked from
+  await shot(page, 'folder.png');
+  await page.goBack();
+  await expect(title(page)).toHaveValue('Exam plan');
+
+  await text.locator('.cm-wikilink', { hasText: 'Japanese listening rooms' }).click();
+  await expect(page).toHaveURL(/\/(item|notes)\//);
+  await expect(page.getByTestId('backlinks').last()).toContainText('Exam plan');
+});
+
+test('renaming and moving keep every link working', async ({ page }) => {
+  await notes(page);
+  await menu(page, 'Econ 101', 'Rename');
+  await page.getByRole('textbox', { name: 'Name' }).fill('Microeconomics');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Microeconomics')).toBeVisible();
+  await expect.poll(() => file('notes/exam-plan.md')).toContain('[[Microeconomics/Week 1/]]');
+  expect(existsSync(join(lib.dir, 'notes/Econ 101'))).toBe(false);
+
+  await menu(page, 'Elasticity', 'Rename');
+  await page.getByRole('textbox', { name: 'Name' }).fill('Price elasticity');
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Price elasticity')).toBeVisible();
+  await expect.poll(() => file('notes/exam-plan.md')).toContain('Read [[price-elasticity]]');
+  expect(file('notes/exam-plan.md')).toContain('![[price-elasticity#Formula]]');
+
+  await row(page, 'Exam plan').dragTo(row(page, 'Microeconomics'));
+  await expect.poll(() => existsSync(join(lib.dir, 'notes/Microeconomics/exam-plan.md'))).toBe(true);
+  await expect(row(page, 'Exam plan')).toHaveAttribute('aria-level', '2');
+
+  await menu(page, 'Exam plan', 'Move to…');
+  await page.getByTestId('move-dialog').getByRole('textbox', { name: 'Folder' }).fill('Revision');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => existsSync(join(lib.dir, 'notes/Revision/exam-plan.md'))).toBe(true);
+  await expect(row(page, 'Revision')).toBeVisible();
+});
+
+test('tabs keep the place and the undo history of each note', async ({ page }) => {
+  await notes(page);
+  await row(page, 'Price elasticity').click();
+  await expect(title(page)).toHaveValue('Price elasticity');
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('typed by mistake');
+  await saved(page);
+  await row(page, 'Exam plan').click({ modifiers: ['ControlOrMeta'] });
+  await expect(title(page)).toHaveValue('Exam plan');
+  await expect(page.getByRole('tab')).toHaveCount(2);
+  await page.getByRole('tab', { name: 'Price elasticity' }).click();
+  await editor(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor(page)).not.toContainText('typed by mistake');
+  await saved(page);
+  await expect.poll(() => file('notes/Microeconomics/Week 1/price-elasticity.md')).not.toContain('typed by mistake');
+
+  await page.reload();
+  await expect(page.getByRole('tab')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Close Price elasticity' }).click();
+  await expect(title(page)).toHaveValue('Exam plan');
+  await page.getByRole('button', { name: 'Close Exam plan' }).click();
+  await expect(page.getByTestId('notes-home')).toBeVisible();
+});
+
+test('templates: add the starters and start a note from one', async ({ page }) => {
+  await notes(page);
+  await page.getByRole('button', { name: 'New note from a template' }).click();
+  await page.getByRole('menuitem', { name: /starter templates/ }).click();
+  await expect(row(page, 'Templates')).toBeVisible();
+  await page.getByRole('button', { name: 'New note from a template' }).click();
+  await page.getByRole('menuitem', { name: 'Lecture' }).click();
+  await nameNote(page, 'Lecture 4');
+  await expect(editor(page)).toContainText('Key ideas');
+  const today = await page.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  await expect(editor(page)).toContainText(today);
+  await expect.poll(() => existsSync(join(lib.dir, 'notes/lecture-4.md'))).toBe(true);
+  await shot(page, 'template.png');
+});
+
+test('nothing typed is lost: offline edits, a closed page and edits made elsewhere', async ({ page }) => {
+  const path = () => file('notes/lecture-4.md');
+  await notes(page);
+  await row(page, 'Lecture 4').click();
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+
+  // The server is unreachable while typing, and the page is closed before it comes back.
+  await page.route('**/api/items/**', (r) => (r.request().method() === 'PUT' ? r.abort() : r.continue()));
+  await page.keyboard.type('Written on a train.');
+  await expect(pane(page).getByText('Offline, kept on this device')).toBeVisible();
+  expect(path()).not.toContain('Written on a train.');
+  await page.goto(srv.url + '/library');
+  await page.unroute('**/api/items/**');
+  await notes(page);
+  await expect(title(page)).toHaveValue('Lecture 4');
+  await expect(editor(page)).toContainText('Written on a train.');
+  await expect.poll(path).toContain('Written on a train.');
+
+  // Leaving within the autosave delay.
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' Quick exit.');
+  await page.getByTestId('sidebar').getByRole('link', { name: 'Library' }).click();
+  await expect.poll(path).toContain('Quick exit.');
+
+  // Changed by another editor at the same time: both versions survive.
+  await page.goBack();
+  await expect(editor(page)).toContainText('Quick exit.');
+  await editor(page).click();
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type(' Mine.');
+  writeFileSync(join(lib.dir, 'notes/lecture-4.md'), path().replace('Quick exit.', 'Theirs.'));
+  const dialog = page.getByTestId('conflict-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save mine as a copy' }).click();
+  await expect(editor(page)).toContainText('Theirs.');
+  await expect(row(page, 'Lecture 4 (my copy)')).toBeVisible();
+  const { hits } = await apiGet(srv.url, '/api/search?mode=keyword&q=' + encodeURIComponent('my copy'));
+  const copy = await apiGet(srv.url, `/api/items/${hits.find((h: any) => h.item.title === 'Lecture 4 (my copy)').item.id}`);
+  expect(copy.item.body).toContain('Quick exit. Mine.');
+});
+
+test('deleting a folder takes its notes and closes their tabs', async ({ page }) => {
+  await notes(page);
+  await row(page, 'Exam plan').click();
+  await expect(title(page)).toHaveValue('Exam plan');
+  page.once('dialog', (d) => {
+    expect(d.message()).toContain('the note in it');
+    void d.accept();
+  });
+  await menu(page, 'Revision', 'Delete');
+  await expect(row(page, 'Revision')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Exam plan' })).toHaveCount(0);
+  expect(existsSync(join(lib.dir, 'notes/Revision'))).toBe(false);
+});
+
+test('find notes by name and by what they say', async ({ page }) => {
+  await notes(page);
+  await page.getByRole('searchbox', { name: 'Find in notes' }).fill('quantity moves');
+  const found = page.getByTestId('notes-found');
+  await expect(found).toContainText('In the text');
+  await expect(found.getByRole('button', { name: /Price elasticity/ })).toBeVisible();
+  await found.getByRole('button', { name: /Price elasticity/ }).click();
+  await expect(title(page)).toHaveValue('Price elasticity');
+});
+
+test('on a phone: the list, then the note, and back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(srv.url + '/notes');
+  await expect(tree(page)).toBeVisible();
+  await shot(page, 'phone-tree.png');
+  await row(page, 'Lecture 4').click();
+  await expect(tree(page)).toBeHidden();
+  await expect(editor(page)).toContainText('Theirs.');
+  await shot(page, 'phone-note.png');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  await page.getByRole('button', { name: 'All notes' }).click();
+  await expect(tree(page)).toBeVisible();
+});

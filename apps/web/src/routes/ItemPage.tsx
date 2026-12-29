@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useRouter, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Dialog, DropdownMenu } from 'radix-ui';
@@ -12,6 +12,7 @@ import { Editor } from '../editor/Editor.tsx';
 import { ConnectionsPanel } from '../components/ConnectionsPanel.tsx';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { TagInput } from '../components/TagInput.tsx';
+import { useNoteActions } from '../notes/actions.ts';
 import { AttachmentMedia, composeBody, contentHeading, ItemSourceLine, Markdown, splitBody, VideoPlayer, videoIds } from '../components/ItemContent.tsx';
 
 // ------------------------------------------------------------------ page
@@ -36,6 +37,13 @@ export function ItemPage() {
     return () => window.removeEventListener('keydown', escape);
   }, [fromBoard, fromCanvas, id, router]);
   const d = it.data;
+  // Notes are written in the Notes section. One opened from a canvas stays here, so Esc goes back to the canvas.
+  const toNotes = d?.item.type === 'note' && !fromCanvas && !fromBoard ? d.item.id : null;
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (toNotes) void navigate({ to: '/notes/$id', params: { id: toNotes }, replace: true });
+  }, [navigate, toNotes]);
+  if (toNotes) return null;
   if (it.query.isError) return <p className="font-serif text-[18px] text-faded">This item isn't in your cabinet. It may have been deleted or renamed.</p>;
   if (!d) return <Loader2 className="animate-spin text-faded" />;
   return (
@@ -50,7 +58,8 @@ type It = ReturnType<typeof useItem>;
 
 // ------------------------------------------------------------------ header pieces
 
-export function ItemMenu({ item, onRefetch }: { item: Item; onRefetch?: () => void }) {
+/** `children` are extra entries at the top; `onDelete` replaces deleting and going back to the library. */
+export function ItemMenu({ item, onRefetch, onDelete, children }: { item: Item; onRefetch?: () => void; onDelete?: () => void; children?: ReactNode }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [raw, setRaw] = useState<string | null>(null);
@@ -63,6 +72,7 @@ export function ItemMenu({ item, onRefetch }: { item: Item; onRefetch?: () => vo
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-48 border border-rule-strong bg-card p-1 text-[13.5px] shadow-[var(--shadow-lift)]">
+            {children}
             <DropdownMenu.Item className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 outline-none data-[highlighted]:bg-paper" onSelect={async () => setRaw(await api<string>(`/api/items/${item.id}/raw`))}>
               <FileCode size={14} /> Show Markdown file
             </DropdownMenu.Item>
@@ -90,6 +100,7 @@ export function ItemMenu({ item, onRefetch }: { item: Item; onRefetch?: () => vo
             <DropdownMenu.Item
               className="flex cursor-pointer items-center gap-2 px-2.5 py-1.5 text-alert outline-none data-[highlighted]:bg-alert-wash"
               onSelect={async () => {
+                if (onDelete) return onDelete();
                 if (!confirm(`Delete “${item.title}”? The file is removed; git history keeps a copy.`)) return;
                 await api(`/api/items/${item.id}`, { method: 'DELETE' });
                 qc.invalidateQueries();
@@ -297,6 +308,7 @@ function ItemView({ it }: { it: It }) {
   const setStatus = (status: string) => void it.mutate(() => ({ frontmatter: { status } }));
   const content = getSection(item.body, 'Content');
   const navigate = useNavigate();
+  const actions = useNoteActions();
 
   return (
     <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -383,13 +395,12 @@ function ItemView({ it }: { it: It }) {
               minHeight={isNoteLike ? '50vh' : '80px'}
               autoFocus={new URLSearchParams(location.search).has('edit')}
               ariaLabel="Notes"
-              onOpenLink={async (t) => {
-                const r = await api<{ id: string | null }>(`/api/resolve?ref=${encodeURIComponent(t)}`);
-                if (r.id) navigate({ to: '/item/$id', params: { id: r.id } });
-              }}
+              live
+              title={item.title}
+              onOpenLink={(t, opts) => void actions.follow(t, opts)}
             />
           </div>
-          <p className="mt-1 text-[12px] text-faded">Saves as you type. Hold {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} and click a link to open it.</p>
+          <p className="mt-1 text-[12px] text-faded">Saves as you type. Type / for everything a note can hold.</p>
         </section>
 
         {/* Extracted content */}
