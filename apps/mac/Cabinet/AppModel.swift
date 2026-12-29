@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// App state: which server we talk to and whether it answered.
@@ -89,6 +89,18 @@ final class AppModel {
     func send(_ command: WebCommand) {
         guard isConnected else { return }
         web.run(command)
+    }
+
+    /// ⌘W: closes the open note's tab, or the window when there is none (or another window is in front).
+    func closeTabOrWindow() {
+        let window = NSApp.keyWindow
+        guard isConnected, let window, window == web.webView.window else {
+            window?.performClose(nil)
+            return
+        }
+        web.run(.closeTab) { closed in
+            if !closed { window.performClose(nil) }
+        }
     }
 
     private func webViewFailed(_ error: Error) {

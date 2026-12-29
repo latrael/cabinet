@@ -126,7 +126,7 @@ test.describe('phone', () => {
     const tabs = page.getByTestId('tabbar');
     await expect(tabs).toBeVisible();
     await expect(page.getByTestId('sidebar')).toBeHidden();
-    await expect(tabs.getByRole('link')).toHaveText(['Today', 'Library', 'Canvas', 'Profile']);
+    await expect(tabs.getByRole('link')).toHaveText(['Today', 'Library', 'Notes', 'Canvas', 'Profile']);
     for (const [name, path] of [
       ['Library', '/library'],
       ['Canvas', '/canvases'],

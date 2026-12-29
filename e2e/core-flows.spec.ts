@@ -154,7 +154,7 @@ test('2. a note that links to them shows up in their backlinks', async ({ page }
   await page.keyboard.type(' and [[bass-traps');
   await page.keyboard.press('Enter');
   await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 5000 });
-  ids.note = page.url().split('/item/')[1].split('?')[0];
+  ids.note = page.url().split('/notes/')[1].split(/[?#]/)[0];
   await expect(page.getByTestId('outgoing')).toContainText('Lamps that glow');
   await shot(page, '05-note-editor.png');
 

@@ -30,14 +30,14 @@ const shot = async (page: Page, name: string) => {
 /** True when the page itself can scroll sideways. */
 const scrollsSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 
-test('the sidebar lists the four places, then Settings and the server status', async ({ page }) => {
+test('the sidebar lists the five places, then Settings and the server status', async ({ page }) => {
   await page.goto(srv.url + '/');
   const sidebar = page.getByTestId('sidebar');
   await expect(sidebar).toBeVisible();
   await expect(page.getByTestId('tabbar')).toBeHidden();
 
   const main = sidebar.getByRole('navigation', { name: 'Main' });
-  await expect(main.getByRole('link')).toHaveText([/^Today/, 'Library', 'Canvas', 'Profile']);
+  await expect(main.getByRole('link')).toHaveText([/^Today/, 'Library', 'Notes', 'Canvas', 'Profile']);
   await expect(main.getByRole('link', { name: /^Today/ })).toHaveAttribute('aria-current', 'page');
   const today = await apiGet(srv.url, '/api/today');
   if (today.inboxCount > 0) await expect(main.getByTestId('today-count')).toHaveText(String(today.inboxCount));
@@ -46,6 +46,7 @@ test('the sidebar lists the four places, then Settings and the server status', a
 
   for (const [name, path] of [
     ['Library', '/library'],
+    ['Notes', '/notes'],
     ['Canvas', '/canvases'],
     ['Profile', '/profile'],
   ] as const) {
@@ -81,7 +82,7 @@ test('the search field and ⌘K open the command palette; it searches the librar
   await page.keyboard.press('ControlOrMeta+k');
   await expect(page.getByRole('textbox', { name: 'Command' })).toBeVisible();
   await page.getByRole('textbox', { name: 'Command' }).fill('go to');
-  await expect(page.getByRole('option', { name: /^Go to/ })).toHaveText(['Go to today', 'Go to library', 'Go to canvases', 'Go to profile']);
+  await expect(page.getByRole('option', { name: /^Go to/ })).toHaveText(['Go to today', 'Go to library', 'Go to notes', 'Go to canvases', 'Go to profile']);
   await page.keyboard.press('Escape');
 });
 

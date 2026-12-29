@@ -30,9 +30,29 @@ Plain words, short paragraphs, real numbers. Tables when comparing.
 Look things up in my library before guessing. Ask before buying anything.
 `;
 
+const LECTURE = `How much the quantity people buy moves when the price does. Builds on [[supply-and-demand]].
+
+## Formula
+$$
+\\varepsilon_d = \\frac{\\%\\,\\Delta Q_d}{\\%\\,\\Delta P}
+$$
+
+- Above 1 is **elastic**: a small rise in price loses a lot of buyers
+- Below 1 is **inelastic**: ==people keep buying anyway==
+
+> [!tip] For the exam
+> Draw both curves and shade the change in revenue.
+
+## Reading
+- [x] Chapter 5
+- [ ] Problem set 3, due Friday
+- [ ] Compare with [[consumer-surplus]]
+`;
+
 let library: ReturnType<typeof tempLibrary>;
 let server: ServerHandle;
 let framer: Browser;
+let lecture: string;
 
 test.use({ viewport: VIEW, deviceScaleFactor: 2 });
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -59,6 +79,8 @@ for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     await page.addInitScript((t) => {
       localStorage.setItem('cabinet:theme', t);
+      localStorage.setItem('cabinet.notes.open', JSON.stringify(['Econ 101', 'Econ 101/Week 3']));
+      localStorage.setItem('cabinet.notes.side', '1');
       localStorage.setItem('cabinet.canvas.camera.main', JSON.stringify({ x: 40, y: 70, scale: 0.9 }));
       localStorage.setItem('cabinet.canvas.camera.#index', JSON.stringify(['main']));
     }, theme);
@@ -86,6 +108,13 @@ for (const theme of THEMES) {
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     await settle(page);
     await capture(page, 'canvas', theme, { keepStatus: true });
+
+    await page.goto(`${server.url}/notes/${lecture}`);
+    await expect(page.locator('.cm-content .katex-display')).toBeVisible();
+    await expect(page.locator('.cm-l-callout-title')).toHaveText('For the exam');
+    await expect(page.getByTestId('backlinks')).toContainText('Exam plan');
+    await settle(page);
+    await save('notes');
 
     await page.goto(server.url + '/profile');
     await expect(page.getByTestId('profile-title')).toHaveText('How Sam works');
@@ -118,6 +147,11 @@ async function seed(token: string) {
     },
     body: 'A tour of a small listening bar.\n\n## Related\n- [[japanese-listening-rooms]]: you saved the article in June\n- [[listening-bar-counter]]: the same counter\n',
   });
+  await send('POST', '/api/notes', { title: 'Supply and demand', folder: 'Econ 101/Week 2', body: 'Where the two curves meet.' });
+  await send('POST', '/api/notes', { title: 'Consumer surplus', folder: 'Econ 101/Week 3', body: 'What buyers would have paid, minus what they did pay.' });
+  const note = await send('POST', '/api/notes', { title: 'Price elasticity', folder: 'Econ 101/Week 3', tags: ['econ'], body: LECTURE });
+  lecture = note.item.id;
+  await send('POST', '/api/notes', { title: 'Exam plan', folder: 'Econ 101', body: 'Start with [[price-elasticity]], then everything in [[Econ 101/Week 2/]].' });
   const current = await (await fetch(server.url + '/api/profile')).json();
   await send('PUT', '/api/profile', { text: PROFILE, baseHash: current.hash || undefined });
   await mcp(token, 'suggest_profile_edit', {

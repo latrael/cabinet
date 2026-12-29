@@ -42,6 +42,14 @@ struct CabinetCommands: Commands {
             Button("New Capture") { model.send(.capture) }
                 .keyboardShortcut("n")
                 .disabled(!model.isConnected)
+            Button("New Note") { model.send(.newNote) }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!model.isConnected)
+        }
+
+        CommandGroup(replacing: .saveItem) {
+            Button("Close") { model.closeTabOrWindow() }
+                .keyboardShortcut("w")
         }
 
         CommandGroup(replacing: .textEditing) {
