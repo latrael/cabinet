@@ -1,6 +1,7 @@
 export * from './types.ts';
 export * from './format.ts';
 export * from './links.ts';
+export * from './notes.ts';
 export * from './project.ts';
 export * from './ids.ts';
 export * from './config.ts';

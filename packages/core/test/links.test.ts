@@ -23,9 +23,9 @@ describe('wikilinks', () => {
   });
 
   test('rewrite keeps alias and heading', () => {
-    const r = rewriteLinks('[[old]] [[Old Title|x]] [[old#h]] [[other]] ![[old]]', ['old', 'Old Title'], 'new');
-    expect(r.text).toBe('[[new]] [[new|x]] [[new#h]] [[other]] ![[old]]');
-    expect(r.count).toBe(3);
+    const r = rewriteLinks('[[old]] [[Old Title|x]] [[old#h]] [[other]] ![[old]] ![[old.png]]', ['old', 'Old Title', 'old.png'], 'new');
+    expect(r.text).toBe('[[new]] [[new|x]] [[new#h]] [[other]] ![[new]] ![[old.png]]');
+    expect(r.count).toBe(4);
   });
 
   test('open link query for autocomplete', () => {

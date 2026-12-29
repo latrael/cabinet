@@ -161,8 +161,11 @@ export interface SearchHit {
 export type Author = string; // 'you' | `agent:${string}` | 'telegram' | 'inbox-agent' | 'cli'
 
 export interface LibraryEvent {
-  /** `canvas`: a canvas file changed; `data` is a `CanvasEventData` and `path` the canvas file. */
-  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'canvas' | 'profile';
+  /**
+   * `canvas`: a canvas file changed; `data` is a `CanvasEventData` and `path` the canvas file.
+   * `folders`: a note folder was added, renamed or removed.
+   */
+  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'canvas' | 'profile' | 'folders';
   id?: string;
   path?: string;
   oldPath?: string;

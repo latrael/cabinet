@@ -20,7 +20,8 @@ import { AutoCommitter } from './git.ts';
 import { newId, nowIso, safeFileName, sha1, slugify } from './ids.ts';
 import { LibraryIndex } from './index-db.ts';
 import { buildRecord, itemFromText } from './item.ts';
-import { linkKey, rewriteLinks } from './links.ts';
+import { linkKey, rewriteFolderLinks, rewriteLinks } from './links.ts';
+import { cleanFolderPath, compareNames, folderKey, folderName, folderOfPath, isInFolder, NOTES_ROOT, parentFolder, type NotesTree } from './notes.ts';
 import { addEntry, parseMaterial, writeMaterial } from './project.ts';
 import { StateStore } from './state.ts';
 import { folderForType, type Author, type Frontmatter, type Item, type ItemType, type LibraryEvent, type Status } from './types.ts';
@@ -58,6 +59,8 @@ export interface CreateInput {
   collections?: string[];
   status?: Status;
   slug?: string;
+  /** For notes: the folder under `notes/` (created if missing). */
+  folder?: string;
   frontmatter?: Partial<Frontmatter>;
   captured_via?: string;
   id?: string;
@@ -363,8 +366,8 @@ export class Library extends EventEmitter {
     const now = nowIso();
     const title = (input.title ?? '').trim() || 'Untitled';
     const slug = input.slug ? this.uniqueSlug(input.slug) : this.uniqueSlug(title);
-    const folder = folderForType(input.type);
-    const rel = `${folder}/${slug}.md`;
+    const sub = input.type === 'note' ? this.existingFolder(cleanFolderPath(input.folder)) : '';
+    const rel = [folderForType(input.type), sub, `${slug}.md`].filter(Boolean).join('/');
     const fm: Record<string, unknown> = {
       id: input.id ?? newId(),
       type: input.type,
@@ -475,6 +478,189 @@ export class Library extends EventEmitter {
     this.git?.track(path, author, `delete “${item.title}”`);
     this.emitEvent({ kind: 'deleted', id, path, origin: 'app', author });
     this.canvases.itemRemoved(path, author);
+  }
+
+  // ------------------------------------------------------------------ note folders
+
+  /** Every folder under `notes/`, relative to it, empty ones included. */
+  noteFolders(): string[] {
+    const out: string[] = [];
+    const walk = (rel: string) => {
+      let entries;
+      try {
+        entries = readdirSync(join(this.root, NOTES_ROOT, rel), { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name.startsWith('.') || ['attachments', 'node_modules'].includes(e.name)) continue;
+        const path = rel ? `${rel}/${e.name}` : e.name;
+        out.push(path);
+        walk(path);
+      }
+    };
+    walk('');
+    return out.sort(compareNames);
+  }
+
+  notesTree(): NotesTree {
+    const { items } = this.index.list({ type: 'note', status: ['inbox', 'library'], limit: 100_000, sort: 'title' });
+    return {
+      folders: this.noteFolders(),
+      notes: items.map((i) => ({ id: i.id, slug: i.slug, title: i.title, folder: folderOfPath(i.path), updated: i.updated, created: i.created })),
+    };
+  }
+
+  /** The folder as it is spelled on disk (`econ` finds `Econ`), so one folder never becomes two. */
+  private existingFolder(path: string): string {
+    if (!path) return '';
+    const all = this.noteFolders();
+    let out = '';
+    for (const part of path.split('/')) {
+      const next = out ? `${out}/${part}` : part;
+      out = all.find((f) => f === next) ?? all.find((f) => f.toLowerCase() === next.toLowerCase()) ?? next;
+    }
+    return out;
+  }
+
+  private requireFolder(path: string): string {
+    const clean = this.existingFolder(cleanFolderPath(path));
+    if (!clean || !existsSync(join(this.root, NOTES_ROOT, clean))) throw new NotFoundError(`folder “${path}”`);
+    return clean;
+  }
+
+  /** Every file in a note folder, relative to the library root. */
+  private folderFiles(folder: string): string[] {
+    const base = join(this.root, NOTES_ROOT, folder);
+    return readdirSync(base, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => toPosix(relative(this.root, join(e.parentPath, e.name))));
+  }
+
+  private itemsIn(folder: string): Array<{ id: string; path: string }> {
+    const prefix = `${NOTES_ROOT}/${folder}/`;
+    return [...this.index.fileState()].filter(([path]) => path.startsWith(prefix)).map(([path, v]) => ({ id: v.id, path }));
+  }
+
+  /** A file without an `id` gets one derived from its path: write it down before the path changes. */
+  private pinId(path: string) {
+    const text = readFileSync(this.abs(path), 'utf8');
+    const { frontmatter, body } = parseMarkdown(text);
+    if (frontmatter.id) return;
+    const item = itemFromText(path, text, statSync(this.abs(path)).mtimeMs);
+    this.writeAtomic(path, serializeMarkdown({ ...frontmatter, id: item.id, type: item.type, title: item.title, created: item.created, updated: item.updated }, body));
+  }
+
+  createFolder(path: string, author: Author = 'you'): string {
+    const clean = this.existingFolder(cleanFolderPath(path));
+    if (!clean) throw new Error('Give the folder a name');
+    const abs = join(this.root, NOTES_ROOT, clean);
+    if (existsSync(abs)) throw new Error(`There is already a folder called “${folderName(clean)}” here`);
+    mkdirSync(abs, { recursive: true });
+    // Git does not keep empty folders: this file makes the folder survive a clone or a backup.
+    const keep = `${NOTES_ROOT}/${clean}/.gitkeep`;
+    writeFileSync(this.abs(keep), '');
+    this.git?.track(keep, author, `add folder “${clean}”`);
+    this.emitEvent({ kind: 'folders', path: clean, origin: 'app', author });
+    return clean;
+  }
+
+  /** Rename or move a folder with everything in it. Links to its notes keep working; `[[folder/]]` links are rewritten. */
+  renameFolder(from: string, to: string, author: Author = 'you'): string {
+    const old = this.requireFolder(from);
+    const cleaned = cleanFolderPath(to);
+    if (!cleaned) throw new Error('Give the folder a name');
+    const parent = this.existingFolder(parentFolder(cleaned));
+    const next = parent ? `${parent}/${folderName(cleaned)}` : folderName(cleaned);
+    if (next === old) return old;
+    if (next.toLowerCase() !== old.toLowerCase()) {
+      if (isInFolder(next, old)) throw new Error('A folder can’t be moved into itself');
+      if (this.noteFolders().some((f) => f.toLowerCase() === next.toLowerCase())) throw new Error(`There is already a folder called “${folderName(next)}” there`);
+    }
+    const items = this.itemsIn(old);
+    for (const i of items) this.pinId(i.path);
+    const files = this.folderFiles(old);
+    const moved = (p: string) => `${NOTES_ROOT}/${next}/${p.slice(`${NOTES_ROOT}/${old}/`.length)}`;
+    mkdirSync(dirname(join(this.root, NOTES_ROOT, next)), { recursive: true });
+    renameSync(join(this.root, NOTES_ROOT, old), join(this.root, NOTES_ROOT, next));
+    this.index.transaction(() => {
+      for (const i of items) this.index.remove(i.id);
+      for (const i of items) this.indexFile(moved(i.path));
+    });
+    for (const f of files) {
+      this.git?.track(f, author);
+      this.git?.track(moved(f), author, `rename folder “${old}” → “${next}”`);
+    }
+    for (const i of items) {
+      this.emitEvent({ kind: 'renamed', id: i.id, path: moved(i.path), oldPath: i.path, origin: 'app', author });
+      this.canvases.rewriteFilePaths(i.path, moved(i.path), author);
+    }
+    for (const id of this.index.sourcesLinkingUnder(folderKey(old))) {
+      const path = this.index.pathForId(id);
+      if (!path) continue;
+      const { frontmatter, body } = parseMarkdown(readFileSync(this.abs(path), 'utf8'));
+      const b = rewriteFolderLinks(body, old, next);
+      const w = typeof frontmatter.why === 'string' ? rewriteFolderLinks(frontmatter.why, old, next) : null;
+      if (!b.count && !w?.count) continue;
+      this.writeAtomic(path, serializeMarkdown(w ? { ...frontmatter, why: w.text } : frontmatter, b.text));
+      this.indexFile(path);
+      this.git?.track(path, author, `update links to “${next}”`);
+      this.emitEvent({ kind: 'updated', id, path, origin: 'app', author });
+    }
+    this.emitEvent({ kind: 'folders', path: next, oldPath: old, origin: 'app', author });
+    return next;
+  }
+
+  /**
+   * Delete a folder and every note in it. The files are committed first, so git history has them
+   * exactly as they were; without git the folder goes to `.cabinet/trash` instead.
+   */
+  async deleteFolder(path: string, author: Author = 'you'): Promise<{ deleted: number }> {
+    const folder = this.requireFolder(path);
+    const visible = () => this.folderFiles(folder).filter((f) => !folderName(f).startsWith('.'));
+    const before = visible();
+    if (this.git && before.length && !(await this.git.snapshot(before, `keep “${folder}” before deleting it`))) {
+      throw new Error('Cabinet couldn’t save these notes to its history first, so nothing was deleted');
+    }
+    // Something may have been written while git ran: that is not in the snapshot.
+    if (this.git && visible().some((f) => !before.includes(f))) throw new Error('A note was added to this folder just now. Try again.');
+    const items = this.itemsIn(folder);
+    const files = this.folderFiles(folder);
+    const abs = join(this.root, NOTES_ROOT, folder);
+    if (this.git) rmSync(abs, { recursive: true });
+    else {
+      const trash = join(this.root, '.cabinet', 'trash');
+      mkdirSync(trash, { recursive: true });
+      renameSync(abs, join(trash, `${Date.now()}-${folderName(folder)}`));
+    }
+    for (const f of files) this.git?.track(f, author, `delete folder “${folder}”`);
+    for (const i of items) {
+      this.index.remove(i.id);
+      this.emitEvent({ kind: 'deleted', id: i.id, path: i.path, origin: 'app', author });
+      this.canvases.itemRemoved(i.path, author);
+    }
+    this.emitEvent({ kind: 'folders', path: folder, origin: 'app', author });
+    return { deleted: items.length };
+  }
+
+  /** Move a note to another folder (`''` is the top level). Its name, id and the links to it stay the same. */
+  moveNote(id: string, folder: string, author: Author = 'you'): Item {
+    const item = this.read(id);
+    if (item.type !== 'note') throw new Error('Only notes live in folders');
+    const dest = this.existingFolder(cleanFolderPath(folder));
+    const to = [NOTES_ROOT, dest, `${item.slug}.md`].filter(Boolean).join('/');
+    if (to === item.path) return item;
+    if (existsSync(this.abs(to))) throw new Error(`There is already a file called ${item.slug}.md in that folder`);
+    this.pinId(item.path);
+    mkdirSync(dirname(this.abs(to)), { recursive: true });
+    renameSync(this.abs(item.path), this.abs(to));
+    this.index.remove(id);
+    const moved = this.indexFile(to)!;
+    this.git?.track(item.path, author);
+    this.git?.track(to, author, `move “${item.title}” to ${dest ? `“${dest}”` : 'the top level'}`);
+    this.emitEvent({ kind: 'renamed', id: moved.id, path: to, oldPath: item.path, origin: 'app', author });
+    this.canvases.rewriteFilePaths(item.path, to, author);
+    return moved;
   }
 
   /** Store a file under attachments/YYYY/MM/<id>-<name>. Returns the library-relative path. */

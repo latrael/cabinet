@@ -9,6 +9,7 @@
     "./types": "./src/types.ts",
     "./project": "./src/project.ts",
     "./links": "./src/links.ts",
+    "./notes": "./src/notes.ts",
     "./format": "./src/format.ts",
     "./canvas": "./src/canvas.ts",
     "./canvas-place": "./src/canvas-place.ts",

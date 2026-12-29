@@ -21,6 +21,7 @@ import { SESSION_COOKIE, deviceAllowed } from './auth.ts';
 import { previewUrl } from './capture/web.ts';
 import type { ServerContext, Vars } from './context.ts';
 import { canvasRoutes } from './canvases.ts';
+import { notesRoutes } from './notes.ts';
 import { profileRoutes } from './profile.ts';
 import { itemStatusRoutes, todayRoutes } from './today.ts';
 import { settingsRoutes } from './settings.ts';
@@ -42,6 +43,9 @@ const MIME: Record<string, string> = {
   '.wav': 'audio/wav',
   '.webm': 'audio/webm',
   '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.heic': 'image/heic',
   '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -628,6 +632,7 @@ export function createApp(ctx: ServerContext) {
   app.route('/api/today', todayRoutes(ctx));
   app.route('/api/items', itemStatusRoutes(ctx));
   app.route('/api/canvases', canvasRoutes(ctx));
+  app.route('/api/notes', notesRoutes(ctx));
   app.route('/api/settings', settingsRoutes(ctx));
 
   // ------------------------------------------------------------ AI routes (filled when AI is enabled)

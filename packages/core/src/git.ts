@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import type { Author } from './types.ts';
@@ -102,7 +102,7 @@ export class AutoCommitter {
       // A file created and then moved or deleted before the batch is committed (a voice note
       // renamed after transcription) is neither on disk nor known to git: naming it fails the
       // whole `git add`, so leave it out.
-      const files = await this.known([...p.paths]);
+      const files = await this.known(await this.recase([...p.paths], author));
       if (!files.length) continue;
       await this.retry(() => this.git.raw(['add', '-A', '--', ...files]));
       const staged = (await this.git.raw(['diff', '--cached', '--name-only'])).trim();
@@ -147,6 +147,27 @@ export class AutoCommitter {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * `Econ/x.md` renamed to `econ/x.md` is one file under two names on a case-insensitive disk
+   * (a Mac), and git refuses a commit that names both. Rename those in git first, on their own.
+   */
+  private async recase(paths: string[], author: Author): Promise<string[]> {
+    const last = new Map<string, string>();
+    for (const p of paths) last.set(p.toLowerCase(), p);
+    if (last.size === paths.length) return paths;
+    const inode = (p: string) => (existsSync(join(this.root, p)) ? statSync(join(this.root, p)).ino : null);
+    const twins = paths.filter((p) => last.get(p.toLowerCase()) !== p && inode(p) !== null && inode(p) === inode(last.get(p.toLowerCase())!));
+    if (!twins.length) return paths;
+    const tracked = new Set((await this.git.raw(['ls-files', '-z', '--', ...twins])).split('\0').filter(Boolean));
+    const renamed = twins.filter((p) => tracked.has(p));
+    for (const p of renamed) await this.retry(() => this.git.raw(['mv', '-f', p, last.get(p.toLowerCase())!]));
+    if (renamed.length) {
+      const id = authorIdentity(author);
+      await this.retry(() => this.git.raw(['commit', '-q', '-m', `${author}: rename ${renamed.length} file(s)`, `--author=${id.name} <${id.email}>`]));
+    }
+    return paths.filter((p) => !twins.includes(p));
   }
 
   /** The paths that are on disk or tracked by git (so a deletion can still be staged). */
