@@ -1,5 +1,5 @@
-import { existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, realpathSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { simpleGit, type SimpleGit } from 'simple-git';
 import type { Author } from './types.ts';
 
@@ -22,6 +22,9 @@ export interface GitOptions {
   onCommit?: (info: { author: Author; message: string; files: string[] }) => void;
 }
 
+/** Changes are committed after at most this many debounce periods (5 minutes by default). */
+const MAX_WAIT = 10;
+
 /**
  * Debounced auto-commit. Changes are grouped per author so every commit is attributable:
  * `you`, `agent:<name>`, `telegram`, `inbox-agent`.
@@ -31,6 +34,9 @@ export class AutoCommitter {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<void> = Promise.resolve();
   private git: SimpleGit;
+  /** When the oldest change that is not committed yet was made. */
+  private since: number | null = null;
+  private ignoreCase: boolean | undefined;
 
   private root: string;
   private opts: GitOptions;
@@ -65,7 +71,10 @@ export class AutoCommitter {
     p.paths.add(path);
     if (note) p.notes.add(note);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.flush(), this.opts.debounceMs);
+    // Wait for a pause, but not forever: someone who types for an hour gets commits along the way.
+    this.since ??= Date.now();
+    const left = this.since + this.opts.debounceMs * MAX_WAIT - Date.now();
+    this.timer = setTimeout(() => void this.flush(), Math.max(0, Math.min(this.opts.debounceMs, left)));
   }
 
   get hasPending(): boolean {
@@ -80,6 +89,7 @@ export class AutoCommitter {
     }
     const batch = this.pending;
     this.pending = new Map();
+    this.since = null;
     this.running = this.running.then(() => this.commitBatch(batch)).catch((e) => this.opts.onError?.(e));
     return this.running;
   }
@@ -150,24 +160,45 @@ export class AutoCommitter {
   }
 
   /**
-   * `Econ/x.md` renamed to `econ/x.md` is one file under two names on a case-insensitive disk
-   * (a Mac), and git refuses a commit that names both. Rename those in git first, on their own.
+   * On a disk that ignores case (a Mac), `Econ/x.md` renamed to `econ/x.md` is one file under two
+   * names, and git refuses a commit that names both, or skips edits under the name it doesn't
+   * know. Give git the name that is on disk, in a commit of its own.
    */
   private async recase(paths: string[], author: Author): Promise<string[]> {
-    const last = new Map<string, string>();
-    for (const p of paths) last.set(p.toLowerCase(), p);
-    if (last.size === paths.length) return paths;
-    const inode = (p: string) => (existsSync(join(this.root, p)) ? statSync(join(this.root, p)).ino : null);
-    const twins = paths.filter((p) => last.get(p.toLowerCase()) !== p && inode(p) !== null && inode(p) === inode(last.get(p.toLowerCase())!));
-    if (!twins.length) return paths;
-    const tracked = new Set((await this.git.raw(['ls-files', '-z', '--', ...twins])).split('\0').filter(Boolean));
-    const renamed = twins.filter((p) => tracked.has(p));
-    for (const p of renamed) await this.retry(() => this.git.raw(['mv', '-f', p, last.get(p.toLowerCase())!]));
+    this.ignoreCase ??= (await this.git.raw(['config', '--get', 'core.ignorecase']).catch(() => '')).trim() === 'true';
+    if (!this.ignoreCase) return paths;
+    const spelled = new Map(paths.map((p) => [p, this.onDisk(p)]));
+    const present = [...new Set(spelled.values())].filter((p): p is string => p !== null);
+    if (!present.length) return paths;
+    const byName = new Map(present.map((p) => [p.toLowerCase(), p]));
+    const tracked = (await this.git.raw(['ls-files', '-z', '--', ...present.map((p) => `:(icase)${p.replace(/[*?[\\]/g, '?')}`)])).split('\0');
+    const renamed = tracked.filter((t) => t && byName.has(t.toLowerCase()) && byName.get(t.toLowerCase()) !== t);
+    for (const t of renamed) await this.retry(() => this.git.raw(['mv', '-f', t, byName.get(t.toLowerCase())!]));
     if (renamed.length) {
       const id = authorIdentity(author);
       await this.retry(() => this.git.raw(['commit', '-q', '-m', `${author}: rename ${renamed.length} file(s)`, `--author=${id.name} <${id.email}>`]));
     }
-    return paths.filter((p) => !twins.includes(p));
+    return [...new Set(paths.map((p) => spelled.get(p) ?? p))];
+  }
+
+  /** A path the way the disk spells it, or null when nothing is there. */
+  private onDisk(path: string): string | null {
+    try {
+      const real = relative(realpathSync.native(this.root), realpathSync.native(join(this.root, path))).split(sep).join('/');
+      return real.toLowerCase() === path.toLowerCase() ? real : path;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Markdown files that differ from the last commit: edited, added or deleted while Cabinet was closed. */
+  async changedMarkdown(): Promise<string[]> {
+    try {
+      const out = (await this.git.raw(['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', '--', ':(glob)**/*.md'])).split('\0');
+      return out.filter(Boolean).map((l) => l.slice(3));
+    } catch {
+      return [];
+    }
   }
 
   /** The paths that are on disk or tracked by git (so a deletion can still be staged). */

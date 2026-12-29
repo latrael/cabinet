@@ -45,13 +45,13 @@ export function notesRoutes(ctx: ServerContext) {
   app.get('/folder', (c) => {
     const path = folderFromTarget(c.req.query('path') ?? '');
     const all = ctx.lib.noteFolders();
-    const found = path ? all.find((f) => f.toLowerCase() === path.toLowerCase()) : '';
+    const found = path ? (all.find((f) => f === path) ?? all.find((f) => folderKey(f) === folderKey(path))) : '';
     if (found === undefined) return c.json({ error: 'not_found', message: `There is no folder called “${path}”` }, 404);
     const notes = ctx.lib.index
       .list({ type: 'note', status: ['inbox', 'library'], limit: 100_000, sort: 'updated' })
       .items.filter((i) => folderOfPath(i.path) === found);
     const backlinks = found ? ctx.lib.index.getSummaries(ctx.lib.index.sourcesLinking(folderKey(found))) : [];
-    return c.json({ path: found, folders: all.filter((f) => parentFolder(f) === found), notes, backlinks });
+    return c.json({ path: found, folders: all.filter((f) => parentFolder(f) === found), notes, backlinks, contents: found ? ctx.lib.folderContents(found) : null });
   });
 
   app.post('/folders', async (c) => {

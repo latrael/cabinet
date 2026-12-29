@@ -11,6 +11,7 @@ import {
   NotFoundError,
   currentInterests,
   exportLibrary,
+  folderOfPath,
   ITEM_TYPES,
   revisit,
   validateExport,
@@ -277,9 +278,9 @@ export function createApp(ctx: ServerContext) {
     }
   });
 
-  app.delete('/api/items/:id', (c) => {
+  app.delete('/api/items/:id', async (c) => {
     try {
-      ctx.lib.delete(c.req.param('id'), c.get('author'));
+      await ctx.lib.remove(c.req.param('id'), c.get('author'));
       return c.json({ ok: true });
     } catch (e) {
       return errorResponse(c, e);
@@ -306,6 +307,7 @@ export function createApp(ctx: ServerContext) {
         {
           type: orig.type,
           title: `${fm.title ?? orig.title} (my copy)`,
+          folder: orig.type === 'note' ? folderOfPath(orig.path) : undefined,
           body: body ?? orig.body,
           why: fm.why,
           tags: fm.tags,

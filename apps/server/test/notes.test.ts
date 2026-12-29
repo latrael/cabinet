@@ -46,7 +46,7 @@ test('folders and notes: create, list, move, rename, delete', async () => {
   expect((await api('/folders?path=Economics', 'DELETE')).data).toEqual({ deleted: 1 });
   expect(existsSync(join(dir, 'notes/Economics'))).toBe(false);
   expect((await api('/folders?path=', 'DELETE')).status).toBe(404);
-  expect((await api('/folders?path=../sources', 'DELETE')).status).toBe(400);
+  expect((await api('/folders?path=../sources', 'DELETE')).status).toBe(404);
   expect(existsSync(join(dir, 'sources'))).toBe(true);
 });
 
