@@ -63,6 +63,16 @@ Not verified, or not supported:
 - **Real Obsidian.** Round trips are checked at the file level; no vault was opened in Obsidian.
 - Overlapping arrow labels are not moved apart. Two canvases edited within the same second can swap places in the list, because file times have one-second resolution.
 
+## Notes
+
+The Notes page (`e2e/notes.spec.ts`, `packages/core/test/notes.test.ts`, `apps/server/test/notes.test.ts`) is tested for folders, moves and renames that keep links, tabs, templates, embeds, live formatting, offline edits, edits made elsewhere at the same time, deletions elsewhere, and a phone-sized screen. Not supported, or worth knowing:
+
+- **No live merging.** If a note changes somewhere else while you have unsaved edits, you choose a version or keep both.
+- **Offline covers notes that are already open.** Edits wait in the browser and are sent later; opening another note needs the server.
+- **Obsidian plugins and their syntax** (Dataview, Tasks queries, block references `^id`) show as plain text.
+- **One name, one note.** Slugs are unique across folders, so a second "Reading" becomes `reading-2.md`. Its title stays "Reading".
+- **Embeds of web pages** are limited to pictures and videos; other links stay links.
+
 ## Data and recovery
 
 Markdown and attachments are durable library content. The search index and embedding cache are rebuildable; chat history, unaccepted suggestions/digests, opens and Telegram deduplication state in `.cabinet/state.sqlite` are not reconstructable exactly from Markdown. Saving a chat answer as a note makes that answer normal library content.

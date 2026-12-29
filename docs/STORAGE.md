@@ -11,6 +11,7 @@ Cabinet/
   AGENTS.md
   profile.md
   notes/<slug>.md
+  notes/<folder>/<slug>.md
   sources/<slug>.md
   canvases/<slug>.canvas
   attachments/YYYY/MM/<id>-<filename>.<ext>
@@ -26,6 +27,8 @@ Cabinet/
   .gitignore
   .git/
 ```
+
+Note folders are ordinary directories under `notes/`, nested as deep as you like. Making, renaming or deleting one in Finder or another editor does the same as doing it in Cabinet. Folder names differ by more than case, slugs are unique across the whole library, and a note's folder is only its place on disk: it is not in the frontmatter. Notes in `notes/Templates/` are offered when you start a new note; `{{title}}`, `{{date}}` and `{{time}}` are filled in.
 
 Notes and sources contain indexed Markdown items (`projects/` and `collections/` from older libraries are still read). `profile.md` is the owner's "how I work" page served to agents by `get_profile`; it is not an item. `canvases/` holds [JSON Canvas](#canvases) files, which are not indexed as items. Other non-hidden Markdown files can also be indexed; `AGENTS.md` is agent guidance rather than a library item. Attachment paths use forward slashes relative to the library root. Binary files are kept as files rather than embedded into Markdown.
 
@@ -82,9 +85,20 @@ Unknown frontmatter keys are retained. Saving through the app canonicalizes YAML
 
 A source's own notes precede its `## Content` section. Extracted PDF text and voice transcripts also use `## Content`. Images/audio embed their original attachment using `![[attachments/...]]`; a failed extraction keeps the saved item and attachment. Manually supplied content uses `extraction: manual`.
 
-Links support `[[slug]]`, `[[slug|label]]` and `![[attachment]]`. Markdown code is excluded from wikilink parsing. The resolver considers filenames, titles and aliases, and the index records backlinks and unresolved links. Prefer unique slugs; ambiguous duplicate titles are not a namespace system.
+| Written as | Shows |
+| --- | --- |
+| `[[slug]]`, `[[slug\|label]]`, `[[slug#Heading]]` | A link to an item, by filename, title or alias |
+| `[[Econ 101/Week 1/]]` | A link to a note folder (it ends in `/`) |
+| `![[attachments/2026/12/graph.png\|300]]` | A picture, 300 pixels wide. PDFs, audio and video files embed the same way |
+| `![[slug]]`, `![[slug#Heading]]` | Another note, or one section of it, in place |
+| `![](https://youtu.be/…)` | A video or picture from the web |
+| `$x^2$`, `$$…$$` | LaTeX maths |
+| `> [!note] Title` | A callout (`note`, `tip`, `warning`, `question`, `example` and others) |
+| `==text==` | Highlighted text |
 
-App renames preserve IDs and rewrite references to old names. Renaming files in another editor does not run the app's reference-rewrite operation. External file edits are watched, reindexed and sent to the browser over SSE.
+Markdown code is excluded from wikilink parsing. The resolver considers filenames, titles and aliases, and the index records backlinks and unresolved links. Prefer unique slugs; ambiguous duplicate titles are not a namespace system.
+
+App renames preserve IDs and rewrite references to old names, folder links included. Renaming files in another editor does not run the app's reference-rewrite operation. External file edits are watched, reindexed and sent to the browser over SSE.
 
 Videos can include:
 
@@ -173,7 +187,11 @@ Losing the index does not lose content. Losing `state.sqlite` does lose unsaved 
 
 The library has its own Git repository, independent of the app repo. Changes are debounced (30 seconds by default) into commits authored as `you`, `telegram`, `agent:<name>` or the relevant background agent. Push is disabled by default. A remote is optional and must be configured separately.
 
-Web/API saves carry a base hash of the file bytes. A changed file returns HTTP 409 with the current version; the UI offers keep mine, take disk or save a copy. Writers with plain file access should read before writing and preserve IDs. Atomic file replacement and conflict checks are not a multi-user transaction system; run one web server per library.
+Web/API saves carry a base hash of the file bytes. A changed file returns HTTP 409 with the current version; the UI offers keep mine, take disk or save a copy. Writers with plain file access should read before writing and preserve IDs. The Notes page saves as you type. Until the server has an edit, the browser keeps it (`localStorage`, `cabinet.draft.*`) and sends it when the server answers again.
+
+Cabinet commits the current version of a note or folder before it deletes it. With git history off, deleted notes go to `.cabinet/trash/`. Files changed while Cabinet was closed are committed when it starts.
+
+Atomic file replacement and conflict checks are not a multi-user transaction system; run one web server per library.
 
 ## Export and restore
 

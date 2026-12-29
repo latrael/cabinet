@@ -69,6 +69,16 @@ Drag saved items onto a canvas, group them and draw labelled arrows. Tidy up lay
 Keep a short profile of how you work. Agents suggest edits, and you accept or dismiss them.
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/notes-dark.png">
+  <img alt="The notes page: folders on the left, a lecture note with an equation, a callout and links in the middle, its outline and backlinks on the right" src="docs/readme/notes-light.png">
+</picture>
+<h3>Take notes</h3>
+Folders of Markdown notes, formatted as you type. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>[[</code> to link another note, a folder or anything you saved. Notes open in tabs, start from templates, and save as you type, offline too.
+</td>
+</tr>
 </table>
 
 ## How it works
