@@ -18,7 +18,8 @@ import { snap, unionBoxes, type Point } from '../geometry.ts';
 import { freeSpot } from '../library-place.ts';
 import type { CanvasStore } from '../store.ts';
 import { useCanvas } from '../useCanvas.ts';
-import { SidePanel, type PanelSize } from './SidePanel.tsx';
+import type { PanelSize } from '../../lib/panel.ts';
+import { SidePanel } from './SidePanel.tsx';
 
 export const ASK_SIZE: PanelSize = { key: 'cabinet.canvas.askWidth', initial: 400, min: 320, max: 720 };
 

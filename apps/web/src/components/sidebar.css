@@ -2,7 +2,6 @@
    Kept out of styles.css so the design tokens can change there independently. */
 
 .app-shell {
-  --sb-width: 220px;
   --sb-bg: var(--color-sidebar);
   --sb-line: var(--color-rule);
   --sb-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
@@ -39,7 +38,7 @@
   flex-direction: column;
   gap: 4px;
   box-sizing: border-box;
-  width: var(--sb-width);
+  max-width: 30vw; /* its width is remembered: in a narrow window the page still gets most of it */
   height: 100vh;
   height: 100dvh;
   padding: 22px 12px 14px;
@@ -64,9 +63,26 @@ html.cabinet-mac .sidebar {
   color: var(--color-ink);
   border-radius: 4px;
 }
-.sidebar > .sb-wordmark {
-  align-self: flex-start;
-  padding: 0 8px 18px;
+.sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 12px;
+  padding-left: 8px;
+}
+.sb-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--sb-radius);
+  color: var(--color-faded);
+}
+.sb-fold:hover {
+  background: var(--sb-hover);
+  color: var(--color-ink);
 }
 
 .sb-search {
@@ -124,6 +140,7 @@ html.cabinet-mac .sidebar {
 .sb-link:focus-visible,
 .sb-wordmark:focus-visible,
 .sb-search:focus-visible,
+.sb-fold:focus-visible,
 .sb-iconbtn:focus-visible {
   outline: 2px solid var(--color-lamp);
   outline-offset: -2px;
@@ -194,6 +211,49 @@ html.cabinet-mac .sidebar {
 .sb-iconbtn:hover {
   background: var(--sb-hover);
   color: var(--color-ink);
+}
+
+/* ------------------------------------------------------------ folded to its icons */
+.sidebar[data-folded] {
+  padding-inline: 8px;
+}
+.sidebar[data-folded] .sb-head {
+  justify-content: center;
+  padding-left: 0;
+}
+.sidebar[data-folded] :is(.sb-wordmark, .sb-kbd) {
+  display: none;
+}
+.sidebar[data-folded] :is(.sb-search, .sb-link) {
+  position: relative;
+  justify-content: center;
+  padding: 0;
+}
+/* Out of sight, still read out. */
+.sidebar[data-folded] :is(.sb-label, .sb-status-text) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sidebar[data-folded] .sb-count {
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 3px);
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+}
+.sidebar[data-folded] .sb-status {
+  position: relative;
+  padding: 12px 0 4px;
+  text-align: center;
+}
+.sidebar[data-folded] .sb-dot {
+  margin: 0;
 }
 
 /* ------------------------------------------------------------ phone: header + tab bar */

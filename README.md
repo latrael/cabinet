@@ -76,7 +76,7 @@ Keep a short profile of how you work. Agents suggest edits, and you accept or di
   <img alt="The notes page: folders on the left, a lecture note with an equation, a callout and links in the middle, its outline and backlinks on the right" src="docs/readme/notes-light.png">
 </picture>
 <h3>Take notes</h3>
-Folders of Markdown notes, formatted as you type. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>[[</code> to link another note, a folder or anything you saved. Notes open in tabs, start from templates, and save as you type, offline too.
+Folders of Markdown notes, formatted as you type. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>[[</code> to link another note, a folder or anything you saved. Notes open in tabs, start from templates, and save as you type, offline too. Fold the sidebar and the list of notes away to just write.
 </td>
 </tr>
 </table>

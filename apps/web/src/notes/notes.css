@@ -10,7 +10,8 @@
   font-size: 13.5px;
 }
 .nt[data-tree] {
-  grid-template-columns: 252px minmax(0, 1fr);
+  /* In a narrow window the note keeps at least half. */
+  grid-template-columns: min(var(--nt-tree), 50%) minmax(0, 1fr);
 }
 .nt:not([data-tree]) .nt-tree {
   display: none;
@@ -250,10 +251,17 @@
 
 /* ------------------------------------------------------------ tabs */
 .nt-main {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+/* The list's edge sits on the note's side, so it stays under the pointer when a drag folds the list away. */
+.nt-main > .resize-edge[data-side] {
+  right: auto;
+  left: -5px;
+  z-index: 6;
 }
 .nt-tabs {
   display: flex;
@@ -755,7 +763,9 @@ html.cabinet-mac .nt-main {
     width: 38px;
     height: 38px;
   }
-  .nt-tabs {
+  .nt-tabs,
+  .nt-tree .nt-fold,
+  .nt-main > .resize-edge {
     display: none;
   }
   .nt-bar {

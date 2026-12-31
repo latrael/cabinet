@@ -8,7 +8,8 @@ import { api, type ItemDetail } from '../../lib/api.ts';
 import { onLibraryEvent } from '../../lib/events.ts';
 import { TYPE_ICON } from '../../lib/meta.ts';
 import { ItemReader } from '../../components/ItemContent.tsx';
-import { SidePanel, type PanelSize } from './SidePanel.tsx';
+import type { PanelSize } from '../../lib/panel.ts';
+import { SidePanel } from './SidePanel.tsx';
 
 export const READER_SIZE: PanelSize = { key: 'cabinet.canvas.readerWidth', initial: 440, min: 300, max: 860 };
 

@@ -100,6 +100,68 @@ test('keyboard: entries are real links with a visible focus ring', async ({ page
   await expect(page).toHaveURL(srv.url + '/library');
 });
 
+const widthOf = async (page: Page) => Math.round((await page.getByTestId('sidebar').boundingBox())!.width);
+const drag = async (page: Page, to: number) => {
+  const h = (await page.getByTestId('sidebar-resize').boundingBox())!;
+  await page.mouse.move(h.x + h.width / 2, 500);
+  await page.mouse.down();
+  await page.mouse.move(to, 500, { steps: 8 });
+  await page.mouse.up();
+};
+
+test('the sidebar folds to its icons and comes back, and stays that way after a reload', async ({ page }) => {
+  await page.goto(srv.url + '/');
+  const sidebar = page.getByTestId('sidebar');
+  await sidebar.getByRole('button', { name: 'Fold sidebar' }).click();
+  await expect.poll(() => widthOf(page)).toBe(56);
+  await expect(sidebar.getByText('Cabinet', { exact: true })).toBeHidden();
+  await shot(page, 'sidebar-folded.png');
+
+  // Still the same links by name, with a tooltip each.
+  const library = sidebar.getByRole('link', { name: 'Library' });
+  await expect(library).toHaveAttribute('title', 'Library');
+  await library.click();
+  await expect(page).toHaveURL(srv.url + '/library');
+  await page.reload();
+  await expect.poll(() => widthOf(page)).toBe(56);
+  expect(await scrollsSideways(page)).toBe(false);
+
+  await sidebar.getByRole('button', { name: 'Open sidebar' }).click();
+  await expect.poll(() => widthOf(page)).toBe(220);
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect.poll(() => widthOf(page)).toBe(56);
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect.poll(() => widthOf(page)).toBe(220);
+});
+
+test('dragging the sidebar’s edge resizes it, folds it, and opens it again', async ({ page }) => {
+  await page.goto(srv.url + '/');
+  await drag(page, 300);
+  await expect.poll(() => widthOf(page)).toBeGreaterThan(295);
+  const wide = await widthOf(page);
+  await drag(page, 20);
+  await expect.poll(() => widthOf(page)).toBe(56);
+  // The button brings back the width from before the drag.
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await expect.poll(() => widthOf(page)).toBe(wide);
+  await page.reload();
+  await expect.poll(() => widthOf(page)).toBe(wide);
+  await drag(page, 20);
+  await drag(page, 250);
+  await expect.poll(() => widthOf(page)).toBeGreaterThan(245);
+
+  const edge = page.getByTestId('sidebar-resize');
+  await edge.dblclick();
+  await expect.poll(() => widthOf(page)).toBe(220);
+  await edge.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => widthOf(page)).toBe(236);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => widthOf(page)).toBe(56);
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => widthOf(page)).toBe(236);
+});
+
 test.describe('narrow screens', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
