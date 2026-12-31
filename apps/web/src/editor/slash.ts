@@ -15,6 +15,8 @@ interface Command {
   /** Text to insert; `CURSOR` marks where the cursor goes. `line` items start on their own line. */
   text?: string | (() => string);
   line?: boolean;
+  /** After a blank line: other apps take `---` right under text for a heading. */
+  apart?: boolean;
   run?: (view: EditorView) => void;
 }
 
@@ -37,14 +39,15 @@ const COMMANDS: Command[] = [
   { label: 'Callout', hint: '> [!note]', also: 'note tip warning box definition', text: '> [!note] Title\n> ‸', line: true },
   { label: 'Quote', hint: '>', also: 'blockquote', text: '> ‸', line: true },
   { label: 'Code block', hint: '```', also: 'snippet pre', text: '```\n‸\n```\n', line: true },
-  { label: 'Divider', hint: '---', also: 'rule line hr separator', text: '---\n‸', line: true },
+  { label: 'Divider', hint: '---', also: 'rule line hr separator', text: '---\n‸', line: true, apart: true },
   { label: 'Today’s date', hint: 'date', also: 'now day', text: () => isoDate() },
 ];
 
 /** Replace `/query` with text and leave the cursor where the text marks it. */
-function insert(view: EditorView, from: number, to: number, text: string, ownLine: boolean) {
-  const before = view.state.sliceDoc(view.state.doc.lineAt(from).from, from);
-  const lead = ownLine && before.trim() ? '\n' : '';
+function insert(view: EditorView, from: number, to: number, text: string, ownLine: boolean, apart: boolean) {
+  const line = view.state.doc.lineAt(from);
+  const under = line.number > 1 && !!view.state.doc.line(line.number - 1).text.trim();
+  const lead = ownLine && view.state.sliceDoc(line.from, from).trim() ? (apart ? '\n\n' : '\n') : apart && under ? '\n' : '';
   const at = text.indexOf(CURSOR);
   const clean = text.replace(CURSOR, '');
   view.dispatch({ changes: { from, to, insert: lead + clean }, selection: { anchor: from + lead.length + (at >= 0 ? at : clean.length) }, userEvent: 'input.complete' });
@@ -65,7 +68,7 @@ export function slashCompletion(opts: { title: () => string; templates?: boolean
       label: c.label,
       detail: c.hint,
       apply(view: EditorView, _c: Completion, f: number, t: number) {
-        insert(view, f, t, typeof c.text === 'function' ? c.text() : (c.text ?? ''), !!c.line);
+        insert(view, f, t, typeof c.text === 'function' ? c.text() : (c.text ?? ''), !!c.line, !!c.apart);
         c.run?.(view);
       },
     }));

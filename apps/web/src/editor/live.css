@@ -94,6 +94,8 @@
   color: var(--color-faded);
 }
 .cm-l-number {
+  width: auto;
+  min-width: 1.7em;
   padding-right: 0.5em;
   color: var(--color-faded);
   font-variant-numeric: tabular-nums;

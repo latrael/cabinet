@@ -1,4 +1,4 @@
-import { Marked, type Tokens } from 'marked';
+import { Marked, Tokenizer, type TokenizerObject, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
 import { isAttachmentTarget } from '@cabinet/core/links';
 import { folderFromTarget, isFolderTarget } from '@cabinet/core/notes';
@@ -112,6 +112,51 @@ export function calloutTitle(type: string, title: string): string {
   return title.trim() || type.charAt(0).toUpperCase() + type.slice(1).toLowerCase();
 }
 
+/** Columns of space at the start of a line. */
+const indentOf = (line: string) => [.../^[ \t]*/.exec(line)![0]].reduce((n, c) => n + (c === '\t' ? 4 - (n % 4) : 1), 0);
+
+/** The part of `src` that is a list: up to the first line that is neither an item nor indented under one. */
+function listOnly(src: string): string {
+  let inner = 0;
+  let at = 0;
+  for (const line of src.split('\n')) {
+    const indent = indentOf(line);
+    if (line.trim() && indent >= inner && at > 0) {
+      // Belongs to the item above.
+    } else if (line.trim()) {
+      const m = /^[ \t]*([-*+]|\d{1,9}[.)])(?:([ \t]+)(?=\S)|[ \t]*$)/.exec(line);
+      if (!m) return at ? src.slice(0, at) : src;
+      const gap = m[2]?.length ?? 1;
+      inner = indent + m[1].length + (gap > 4 ? 1 : gap);
+    }
+    at += line.length + 1;
+  }
+  return src;
+}
+
+/** Notes are read the way the editor shows them (see `plainTyping`): a line never changes the one above it. */
+const plainBlocks: TokenizerObject = {
+  lheading: () => undefined,
+  code: () => undefined,
+  heading: (src) => (/^ {0,3}#+(?:\n|$)/.test(src) ? undefined : false),
+  list(src) {
+    const text = listOnly(src);
+    const extra = /^ {4,}(?=(?:[-*+]|\d{1,9}[.)])(?:[ \t]|\n|$))/.exec(text)?.[0].length;
+    if (!extra) return Tokenizer.prototype.list.call(this, text);
+    // A list with spaces in front of all of it is still a list.
+    const token = Tokenizer.prototype.list.call(this, text.replace(new RegExp(`^ {1,${extra}}`, 'gm'), ''));
+    if (token) token.raw = text.split('\n').slice(0, token.raw.split('\n').length).join('\n');
+    return token;
+  },
+  paragraph(src) {
+    const item = /\n(?= {0,3}(?:[-*+]|\d{1,9}[.)])[ \t])/.exec(src);
+    return Tokenizer.prototype.paragraph.call(this, item ? src.slice(0, item.index + 1) : src);
+  },
+  blockquote(src) {
+    return Tokenizer.prototype.blockquote.call(this, /^(?: {0,3}>[^\n]*(?:\n|$))+/.exec(src)?.[0] ?? src);
+  },
+};
+
 /** Render Cabinet Markdown (wikilinks, embeds, task lists; in notes also maths and callouts) to safe HTML. */
 export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOptions = {}): string {
   // Players, equations and embeds are built here from escaped parts. They wait in slots while the
@@ -119,6 +164,7 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
   const slots: string[] = [];
   const slot = (html: string) => `<span data-slot="${slots.push(html) - 1}"></span>`;
   const marked = new Marked({ gfm: true, breaks: !!opts.note });
+  if (opts.note) marked.use({ tokenizer: plainBlocks });
   marked.use({
     extensions: [
       {
