@@ -24,8 +24,9 @@ import { TYPE_LABEL } from '../lib/meta.ts';
 import { formatKeys } from './format-keys.ts';
 import { livePreview, type OpenLink } from './live.ts';
 import { linkResolver } from './resolver.ts';
+import { listKeys, liveListKeys } from './lists.ts';
 import { slashCompletion } from './slash.ts';
-import { cabinetMarkdown } from './syntax.ts';
+import { cabinetMarkdown, plainTyping } from './syntax.ts';
 import { fileDrops } from './upload.ts';
 
 const highlight = HighlightStyle.define([
@@ -165,11 +166,12 @@ export function Editor(props: EditorProps) {
       extensions: [
         keys,
         props.live ? Prec.high(formatKeys) : [],
+        Prec.high(props.live ? [listKeys, liveListKeys] : listKeys),
         history(),
         keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
         props.live
           ? [
-              markdown({ base: markdownLanguage, extensions: cabinetMarkdown, codeLanguages: languages }),
+              markdown({ base: markdownLanguage, extensions: [plainTyping, cabinetMarkdown], codeLanguages: languages, addKeymap: false }),
               markdownLanguage.data.of({ closeBrackets: { brackets: ['(', '['] } }),
               closeBrackets(),
               keymap.of(closeBracketsKeymap),
@@ -179,7 +181,7 @@ export function Editor(props: EditorProps) {
               search({ top: true }),
               keymap.of(searchKeymap),
             ]
-          : [markdown({ base: markdownLanguage }), wikiLinks],
+          : [markdown({ base: markdownLanguage, extensions: plainTyping, addKeymap: false }), wikiLinks],
         syntaxHighlighting(highlight),
         EditorView.lineWrapping,
         autocompletion({

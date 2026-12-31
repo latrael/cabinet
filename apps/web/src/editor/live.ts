@@ -2,7 +2,7 @@
 // The document is always the plain Markdown; everything here is decoration.
 
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { Facet, StateEffect, StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
+import { EditorSelection, EditorState, Facet, StateEffect, StateField, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { isAttachmentTarget } from '@cabinet/core/links';
@@ -10,6 +10,7 @@ import { folderFromTarget, isFolderTarget } from '@cabinet/core/notes';
 import { fillEmbeds } from '../lib/embeds.ts';
 import { CALLOUT, calloutTitle, calloutTone, embedHtml, fileLabel, imageHtml, linkParts, mediaUrl, renderMarkdown, type LinkParts, type Resolver } from '../lib/markdown.ts';
 import { mathHtml } from '../lib/math.ts';
+import { textStart } from './lists.ts';
 import { linkResolver } from './resolver.ts';
 import './live.css';
 
@@ -243,13 +244,20 @@ function linkWidget(parts: LinkParts): WikiLinkWidget {
   return new WikiLinkWidget(parts, arg ?? name + (heading ? ` › ${heading}` : ''), r === undefined ? 'loading' : r ? 'found' : 'missing');
 }
 
-function decorate(view: EditorView): DecorationSet {
+interface Drawn {
+  decorations: DecorationSet;
+  /** Starts of lines (indent, bullet, quote mark) that the cursor steps over. */
+  starts: DecorationSet;
+}
+
+function decorate(view: EditorView): Drawn {
   const { state } = view;
   const { doc } = state;
   const out: Array<Range<Decoration>> = [];
+  const starts: Array<Range<Decoration>> = [];
   const seen = new Set<string>();
   const lines = new Map<number, { cls: string[]; attrs: Record<string, string> }>();
-  const items = new Map<number, { depth: number; node: SyntaxNode | null }>();
+  const items = new Map<number, { depth: number; inner: number; node: SyntaxNode | null }>();
 
   const line = (from: number) => {
     let l = lines.get(from);
@@ -260,6 +268,10 @@ function decorate(view: EditorView): DecorationSet {
   const oneLine = (from: number, to: number) => doc.lineAt(from).to >= to;
   const hide = (from: number, to: number) => {
     if (to > from && oneLine(from, to)) out.push(HIDE.range(from, to));
+  };
+  // The start of a line looks the same with the cursor on it, so text never moves sideways.
+  const start = (from: number, to: number) => {
+    if (to > from) starts.push(HIDE.range(from, to));
   };
   const put = (from: number, to: number, widget: WidgetType) => out.push(Decoration.replace({ widget }).range(from, to));
   const cls = (from: number, to: number, className: string, attributes?: Record<string, string>) => {
@@ -393,13 +405,14 @@ function decorate(view: EditorView): DecorationSet {
             if (l.from === first.from) o.cls.push('cm-l-callout-title');
           } else o.cls.push('cm-l-quote');
           const mark = /^\s*>\s?/.exec(l.text);
-          if (!mark || touched(state, l.from, l.to)) return;
-          const start = l.from + mark[0].length;
-          hide(l.from, start);
-          if (callout && l.from === first.from) {
+          if (!mark) return;
+          const text = l.from + mark[0].length;
+          hide(l.from, text);
+          start(l.from, text);
+          if (callout && l.from === first.from && !touched(state, l.from, l.to)) {
             const tag = /^\[![\w-]+\][+-]?\s*/.exec(l.text.slice(mark[0].length))![0].length;
-            if (callout[2].trim()) hide(start, start + tag);
-            else put(start, start + tag, new Html(callout[1], calloutTitle(callout[1], ''), ''));
+            if (callout[2].trim()) hide(text, text + tag);
+            else put(text, text + tag, new Html(callout[1], calloutTitle(callout[1], ''), ''));
           }
         });
         return;
@@ -408,7 +421,9 @@ function decorate(view: EditorView): DecorationSet {
         let depth = 0;
         for (let p = node.parent; p; p = p.parent) if (p.name === 'BulletList' || p.name === 'OrderedList') depth++;
         const first = doc.lineAt(from).from;
-        eachLine(Math.max(from, vFrom), Math.min(to, vTo), (l) => items.set(l.from, { depth, node: l.from === first ? node : null }));
+        const mark = node.getChild('ListMark');
+        const inner = (mark?.to ?? from) - first + 1;
+        eachLine(Math.max(from, vFrom), Math.min(to, vTo), (l) => items.set(l.from, { depth, inner, node: l.from === first ? node : null }));
         return;
       }
       case 'Table':
@@ -420,27 +435,39 @@ function decorate(view: EditorView): DecorationSet {
 
   for (const { from, to } of view.visibleRanges) syntaxTree(state).iterate({ from, to, enter: (n) => enter(n.node, from, to) });
 
-  for (const [at, { depth, node }] of items) {
+  // A line made with Shift-Enter is part of the item once it has text. It lines up before that too.
+  for (const r of state.selection.ranges) {
+    const l = doc.lineAt(r.head);
+    const above = l.length && !l.text.trim() && l.number > 1 ? items.get(doc.line(l.number - 1).from) : undefined;
+    if (above && l.length >= above.inner && !items.has(l.from)) items.set(l.from, { ...above, node: null });
+  }
+
+  for (const [at, { depth, inner, node }] of items) {
     const l = doc.lineAt(at);
     const gap = /^\s*/.exec(l.text)![0].length;
     const mark = node?.getChild('ListMark');
     const o = line(at);
     if (mark) {
+      if (mark.to === l.to || mark.from !== l.from + gap) continue; // a dash that is no bullet yet, or inside a quote
       const task = node!.getChild('Task')?.getChild('TaskMarker');
       const ordered = /\d/.test(doc.sliceString(mark.from, mark.to));
+      const done = !!task && /x/i.test(doc.sliceString(task.from, task.to));
       const end = Math.min(l.to, (task && !ordered ? task.to : mark.to) + 1);
-      if (task && /x/i.test(doc.sliceString(task.from, task.to))) o.cls.push('cm-l-done');
-      if (touched(state, l.from, (task ?? mark).to) || mark.from !== l.from + gap) continue; // being edited, or inside a quote
+      if (done) o.cls.push('cm-l-done');
       hide(l.from, mark.from);
       if (ordered) {
         cls(mark.from, mark.to, 'cm-l-marker cm-l-number');
         hide(mark.to, end);
-        if (task) put(task.from, Math.min(l.to, task.to + 1), new CheckboxWidget(/x/i.test(doc.sliceString(task.from, task.to))));
-      } else put(mark.from, end, task ? new CheckboxWidget(/x/i.test(doc.sliceString(task.from, task.to))) : BULLET);
+        if (task) put(task.from, Math.min(l.to, task.to + 1), new CheckboxWidget(done));
+      } else put(mark.from, end, task ? new CheckboxWidget(done) : BULLET);
+      start(l.from, task ? Math.min(l.to, task.to + 1) : end);
       o.attrs.style = `padding-left:${depth * INDENT}em;text-indent:-${INDENT}em`;
     } else {
-      if (!l.text.trim() || touched(state, l.from, l.from + gap)) continue;
-      hide(l.from, l.from + gap);
+      if (!gap) continue;
+      // Code keeps the spaces that are its own.
+      const lead = l.from + (o.cls.includes('cm-l-codeblock') ? Math.min(gap, inner) : gap);
+      hide(l.from, lead);
+      start(l.from, lead);
       o.attrs.style = `padding-left:${depth * INDENT}em`;
     }
   }
@@ -448,32 +475,48 @@ function decorate(view: EditorView): DecorationSet {
   for (const [at, { cls: names, attrs }] of lines) {
     if (names.length || attrs.style) out.push(Decoration.line({ class: names.join(' '), attributes: attrs }).range(at));
   }
-  return Decoration.set(out, true);
+  return { decorations: Decoration.set(out, true), starts: Decoration.set(starts, true) };
 }
 
 const treeChanged = (a: EditorState, b: EditorState) => syntaxTree(a) !== syntaxTree(b);
 
 const inline = ViewPlugin.fromClass(
   class {
-    decorations: DecorationSet;
+    drawn: Drawn;
     private unsubscribe: () => void;
     constructor(view: EditorView) {
-      this.decorations = decorate(view);
+      this.drawn = decorate(view);
       this.unsubscribe = linkResolver.subscribe(() => view.dispatch({ effects: linksChanged.of(null) }));
     }
     update(u: ViewUpdate) {
       // Redrawing the text an accent or an input method is still composing would cancel it.
-      if (u.view.composing && u.docChanged) this.decorations = this.decorations.map(u.changes);
+      if (u.view.composing && u.docChanged) this.drawn = { decorations: this.drawn.decorations.map(u.changes), starts: this.drawn.starts.map(u.changes) };
       else if (u.docChanged || u.viewportChanged || u.selectionSet || u.transactions.some((t) => t.effects.some((e) => e.is(linksChanged) || e.is(setFocused))) || treeChanged(u.startState, u.state)) {
-        this.decorations = decorate(u.view);
+        this.drawn = decorate(u.view);
       }
     }
     destroy() {
       this.unsubscribe();
     }
   },
-  { decorations: (v) => v.decorations },
+  {
+    decorations: (v) => v.drawn.decorations,
+    provide: (plugin) => EditorView.atomicRanges.of((view) => view.plugin(plugin)?.drawn.starts ?? Decoration.none),
+  },
 );
+
+/** A click or an arrow key that lands before a bullet goes to its text; left from there is the line above. */
+const beforeBullets = EditorState.transactionFilter.of((tr) => {
+  if (!tr.selection || tr.docChanged || !tr.isUserEvent('select')) return tr;
+  const { main, ranges } = tr.newSelection;
+  if (ranges.length > 1 || !main.empty) return tr;
+  const line = tr.newDoc.lineAt(main.head);
+  const start = textStart(tr.startState, line);
+  if (main.head >= start) return tr;
+  const was = tr.startState.selection.main;
+  const left = was.empty && was.head === start && !tr.isUserEvent('select.pointer') && line.from > 0;
+  return [tr, { selection: EditorSelection.single(left ? line.from - 1 : start), sequential: true }];
+});
 
 // ------------------------------------------------------------------ tables and equations over several lines
 
@@ -522,6 +565,7 @@ export function livePreview(open: OpenLink): Extension {
     focused,
     EditorView.focusChangeEffect.of((_, on) => setFocused.of(on)),
     inline,
+    beforeBullets,
     blocks,
     EditorView.editorAttributes.of({ class: 'cm-live' }),
     EditorView.domEventHandlers({
