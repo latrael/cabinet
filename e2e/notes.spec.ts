@@ -503,6 +503,65 @@ test('find notes by name and by what they say', async ({ page }) => {
   await expect(title(page)).toHaveValue('Price elasticity');
 });
 
+test('fold the list away to just write, without losing the cursor, and bring it back', async ({ page }) => {
+  await notes(page);
+  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await nameNote(page, 'Just writing');
+  await page.keyboard.type('One');
+  await page.getByRole('button', { name: 'Fold notes list' }).click();
+  await expect(tree(page)).toBeHidden();
+  await page.keyboard.type(' two');
+  // ⇧⌘\ from inside the text, next to a bracket the editor would otherwise jump to.
+  await page.keyboard.type(' (three)');
+  await page.keyboard.press('ControlOrMeta+Shift+\\');
+  await expect(tree(page)).toBeVisible();
+  await page.keyboard.type(' four');
+  await expect(editor(page)).toContainText('One two (three) four');
+  await saved(page);
+
+  await page.keyboard.press('ControlOrMeta+Shift+\\');
+  await page.keyboard.press('ControlOrMeta+\\');
+  await expect(tree(page)).toBeHidden();
+  await expect(page.getByTestId('sidebar')).toHaveAttribute('data-folded');
+  await shot(page, 'just-writing.png');
+  await page.reload();
+  await expect(editor(page)).toContainText('One two (three) four');
+  await expect(tree(page)).toBeHidden();
+  await expect(page.getByTestId('notes-list-resize')).toBeHidden();
+
+  // From the keyboard, the focus goes from one button to the other.
+  await page.getByRole('button', { name: 'Show notes list' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(tree(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fold notes list' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Show notes list' })).toBeFocused();
+  await page.keyboard.press('Enter');
+});
+
+test('the list’s edge drags to resize it and to fold it, all in one go', async ({ page }) => {
+  await notes(page);
+  const list = page.getByRole('region', { name: 'Folders and notes' });
+  const width = async () => Math.round((await list.boundingBox())?.width ?? 0);
+  const edge = page.getByTestId('notes-list-resize');
+  expect(await width()).toBe(252);
+  const h = (await edge.boundingBox())!;
+  const x = h.x + h.width / 2;
+  await page.mouse.move(x, 400);
+  await page.mouse.down();
+  await page.mouse.move(x + 100, 400, { steps: 5 });
+  await expect.poll(width).toBe(352);
+  await page.mouse.move(x - 240, 400, { steps: 5 });
+  await expect(list).toBeHidden();
+  await page.mouse.move(x + 60, 400, { steps: 5 });
+  await expect.poll(width).toBe(312);
+  await page.mouse.up();
+  await page.reload();
+  await expect.poll(width).toBe(312);
+  await edge.dblclick();
+  await expect.poll(width).toBe(252);
+});
+
 test('on a phone: the list, then the note, and back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(srv.url + '/notes');

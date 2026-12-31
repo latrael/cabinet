@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Folder, FolderPlus, PanelLeft, Plus, SquarePen, X } from 'lucide-react';
+import { FileText, Folder, FolderPlus, ListTree, Plus, SquarePen, X } from 'lucide-react';
 import { folderName, type NotesTree } from '@cabinet/core/notes';
+import { ResizeEdge } from '../components/ResizeEdge.tsx';
 import type { ItemDetail } from '../lib/api.ts';
 import { onLibraryEvent } from '../lib/events.ts';
-import { relTime } from '../lib/meta.ts';
+import { MOD, relTime } from '../lib/meta.ts';
+import { useFoldable, useFoldKey, useRemembered } from '../lib/panel.ts';
 import { useNoteActions, type NoteActions } from './actions.ts';
 import { notesQuery } from './api.ts';
 import { readDrafts } from './drafts.ts';
@@ -33,28 +36,7 @@ function useMedia(query: string): boolean {
   );
 }
 
-/** A choice remembered in this browser. */
-function useRemembered(key: string, initial: () => boolean): [boolean, (v: boolean) => void] {
-  const [v, setV] = useState(() => {
-    try {
-      const s = localStorage.getItem(key);
-      return s === null ? initial() : s === '1';
-    } catch {
-      return initial();
-    }
-  });
-  return [
-    v,
-    (next) => {
-      setV(next);
-      try {
-        localStorage.setItem(key, next ? '1' : '0');
-      } catch {
-        /* fine for this visit */
-      }
-    },
-  ];
-}
+const LIST = { key: 'cabinet.notes.treeWidth', openKey: 'cabinet.notes.tree', initial: 252, min: 200, max: 460, folded: 0 };
 
 export function NotesPage() {
   const navigate = useNavigate();
@@ -70,7 +52,15 @@ export function NotesPage() {
   });
   const { tabs, active } = useTabs();
   const phone = useMedia('(max-width: 760px)');
-  const [treeOpen, setTreeOpen] = useRemembered('cabinet.notes.tree', () => true);
+  const list = useFoldable(LIST);
+  const listEl = useRef<HTMLElement>(null);
+  const foldList = () => {
+    const pressed = document.activeElement?.matches('.nt-fold');
+    flushSync(() => list.setOpen(!list.open));
+    // From the keyboard: the button that folded it is gone, so go on to the one that brings it back.
+    if (pressed) document.querySelector<HTMLElement>(list.open ? '.nt-tabs .nt-fold' : '.nt-tree .nt-fold')?.focus();
+  };
+  useFoldKey(true, foldList);
   const [side, setSide] = useRemembered('cabinet.notes.side', () => matchMedia('(min-width: 1360px)').matches);
   const [moving, setMoving] = useState<Moving | null>(null);
   const tree = useQuery(notesQuery).data;
@@ -182,15 +172,30 @@ export function NotesPage() {
   }, [actions, fresh, navigate]);
 
   return (
-    <div className="nt" data-view={current ? 'page' : 'tree'} data-tree={treeOpen || undefined}>
-      <section className="nt-tree" aria-label="Folders and notes">
-        <Tree tree={tree} active={current} folder={here} actions={actions} onMove={setMoving} />
+    <div className="nt" data-view={current ? 'page' : 'tree'} data-tree={list.open || undefined} style={{ '--nt-tree': `${list.width}px` } as React.CSSProperties}>
+      <section ref={listEl} className="nt-tree" aria-label="Folders and notes">
+        <Tree tree={tree} active={current} folder={here} actions={actions} onMove={setMoving} onFold={foldList} />
       </section>
       <section className="nt-main">
+        <ResizeEdge
+          panel={listEl}
+          side="left"
+          label="Resize notes list"
+          width={list.width}
+          min={LIST.folded}
+          max={LIST.max}
+          onResize={list.resize}
+          onReset={list.reset}
+          onFold={foldList}
+          hidden={!list.open}
+          testId="notes-list-resize"
+        />
         <div className="nt-tabs">
-          <button type="button" className="nt-iconbtn" aria-pressed={treeOpen} onClick={() => setTreeOpen(!treeOpen)} aria-label={treeOpen ? 'Hide folders' : 'Show folders'} title={treeOpen ? 'Hide folders' : 'Show folders'}>
-            <PanelLeft size={16} strokeWidth={1.8} aria-hidden />
-          </button>
+          {!list.open && (
+            <button type="button" className="nt-iconbtn nt-fold" onMouseDown={(e) => e.preventDefault()} onClick={foldList} aria-label="Show notes list" title={`Show the notes list (⇧ ${MOD} \\)`}>
+              <ListTree size={16} strokeWidth={1.8} aria-hidden />
+            </button>
+          )}
           <div className="nt-tabstrip" role="tablist" aria-label="Open notes">
             {tabs.map((key) => (
               <Tab key={key} tabKey={key} active={key === active} tree={tree} onShow={() => show(key)} onClose={() => close(key)} />

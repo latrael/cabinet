@@ -11,12 +11,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
+import { usePanelWidth } from '../../lib/panel.ts';
 import type { PanelsProps } from '../CanvasEditor.tsx';
 import { inCanvasScope } from '../useCanvasKeys.ts';
 import { openTarget } from '../nodes/index.tsx';
 import { AskPanel, ASK_SIZE } from './AskPanel.tsx';
 import { READER_SIZE, ReaderPanel } from './ReaderPanel.tsx';
-import { usePanelWidth } from './SidePanel.tsx';
 import './panels.css';
 
 const PHONE_QUERY = '(max-width: 899px)';

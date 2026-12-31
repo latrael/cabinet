@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Copy, FilePlus2, FolderInput, FolderPlus, LayoutTemplate, MoreHorizontal, PencilLine, SquareArrowOutUpRight, SquarePen, Trash2, X } from 'lucide-react';
+import { ChevronRight, Copy, FilePlus2, FolderInput, FolderPlus, LayoutTemplate, MoreHorizontal, PanelLeftClose, PencilLine, SquareArrowOutUpRight, SquarePen, Trash2, X } from 'lucide-react';
 import { folderName, isInFolder, parentFolder, TEMPLATES_FOLDER, type NoteEntry, type NotesTree } from '@cabinet/core/notes';
 import { api, type SearchHit } from '../lib/api.ts';
+import { MOD } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
 import type { NoteActions } from './actions.ts';
 import { MenuButton, RightClick, type MenuEntry } from './menus.tsx';
@@ -34,10 +35,11 @@ export interface TreeProps {
   folder: string;
   actions: NoteActions;
   onMove: (moving: Moving) => void;
+  onFold: () => void;
 }
 
 /** The folders and notes on the left. */
-export function Tree({ tree, active, folder, actions, onMove }: TreeProps) {
+export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProps) {
   const [open, setOpen] = useState(loadOpen);
   /** The row being renamed (a tab key), or `new:<parent>` for a folder that is being named. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -308,6 +310,9 @@ export function Tree({ tree, active, folder, actions, onMove }: TreeProps) {
         <MenuButton label="New note from a template" entries={fromTemplate(folder.split('/')[0] === TEMPLATES_FOLDER ? '' : folder)}>
           <LayoutTemplate size={16} strokeWidth={1.8} aria-hidden />
         </MenuButton>
+        <button type="button" className="nt-iconbtn nt-fold" onMouseDown={(e) => e.preventDefault()} onClick={onFold} aria-label="Fold notes list" title={`Fold this list (⇧ ${MOD} \\)`}>
+          <PanelLeftClose size={16} strokeWidth={1.8} aria-hidden />
+        </button>
       </header>
       <div className="nt-filter">
         <input
