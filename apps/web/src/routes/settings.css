@@ -1,0 +1,513 @@
+/* Settings, and the ways to save from elsewhere. */
+.set {
+  max-width: 860px;
+  margin: 0 auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.set b,
+.set strong {
+  font-weight: 600;
+}
+.set code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--color-paper-deep);
+  font-size: 0.93em;
+  overflow-wrap: anywhere;
+}
+
+/* To the other settings page. */
+.set-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 26px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.set-link:hover {
+  border-color: var(--color-rule-strong);
+}
+.set-link > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.set-link b {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.3;
+}
+.set-link small {
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.set-link > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-faded);
+}
+.set-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  margin: 0 0 6px -8px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.set-back:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.set-back svg {
+  width: 13px;
+  height: 13px;
+}
+.set-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 0 0 18px -10px;
+}
+
+/* One part: what it is, and its settings. */
+.set-block {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 16px 36px;
+  padding: 26px 0;
+  border-top: 1px solid var(--color-rule);
+  scroll-margin-top: 8px;
+}
+.set-about > h2 {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.set-about > p {
+  margin-top: 4px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.set-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+/* Fields. */
+.set-field {
+  min-width: 0;
+}
+.set-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-ink-soft);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.set-hint {
+  margin-top: 5px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.set .field {
+  height: 32px;
+  padding: 0 10px;
+  border-color: var(--color-rule-strong);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.set select.field {
+  width: auto;
+  max-width: 100%;
+  padding-right: 6px;
+}
+.set .field.font-mono {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+/* A field and what can be done with it. */
+.set-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.set-line > .field {
+  flex: 1;
+  min-width: 0;
+}
+.set-line > .ui-button {
+  height: 32px;
+}
+form.set-line > .field {
+  max-width: 260px;
+}
+.set-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-acts > label {
+  cursor: pointer;
+}
+.set-acts > label:focus-within {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 2px;
+}
+.set-toggle {
+  display: inline-flex;
+  align-items: flex-start;
+  align-self: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.set-toggle > input {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid color-mix(in srgb, var(--color-ink) 42%, transparent);
+  border-radius: 4.5px;
+  background: var(--color-card);
+  appearance: none;
+  cursor: pointer;
+}
+.set-toggle > input:checked {
+  border-color: var(--dark);
+  background: var(--dark);
+}
+.set-toggle > input:checked::before {
+  content: '';
+  width: 5px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid var(--on-dark);
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(45deg);
+}
+.set-every {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.set-every > .set-toggle {
+  align-self: center;
+}
+.set-every > .field {
+  width: 72px;
+}
+.set-drop {
+  flex: none;
+  height: 27px;
+  margin-left: auto;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--color-alert);
+  font-size: 12.5px;
+}
+.set-drop:hover {
+  background: var(--color-alert-wash);
+}
+
+/* What something is doing now. */
+.set-status {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.set-status > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.set-status p {
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+/* Something to act on: a new token, one that is missing. */
+.set-note {
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--h) 34%, var(--color-paper));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--h) 10%, var(--color-paper));
+}
+.set-note > .set-snippet {
+  margin-top: 8px;
+}
+.set-more {
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.set-more > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+.set-more > summary:hover {
+  color: var(--color-ink);
+}
+.set-more > :nth-child(n + 2) {
+  margin-top: 8px;
+}
+
+/* Tokens, devices, chats. */
+.set-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.set-list > li > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-faded);
+}
+.set-list small {
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+/* The last changes in the library. */
+.set-log {
+  max-height: 250px;
+  overflow-y: auto;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  font-size: 12.5px;
+}
+.set-log > li {
+  display: flex;
+  gap: 12px;
+  padding: 6px 12px;
+}
+.set-log > li + li {
+  border-top: 1px solid var(--color-rule);
+}
+.set-log b {
+  flex: none;
+  width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-ink-soft);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.set-log span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set-log time {
+  flex: none;
+  color: var(--color-faded);
+}
+
+/* Text to copy. */
+.set-snippet {
+  position: relative;
+}
+.set-snippet > pre {
+  overflow-x: auto;
+  padding: 11px 44px 11px 13px;
+  border-radius: 9px;
+  background: var(--color-paper-deep);
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.set-snippet > .ui-icon {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--color-paper-deep);
+}
+.set-snippet > .ui-icon:hover {
+  background: color-mix(in srgb, var(--color-ink) 9%, var(--color-paper-deep));
+}
+.set-value {
+  display: inline-flex;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--color-paper-deep);
+  vertical-align: middle;
+}
+.set .set-value > code {
+  min-width: 0;
+  overflow: hidden;
+  background: none;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.set .set-value[data-secret] > code {
+  color: var(--color-lamp);
+}
+.set-value > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  border-radius: 0 6px 6px 0;
+  color: var(--color-faded);
+}
+.set-value > button:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.set-value svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Steps to follow in another app. */
+.set-recipe {
+  padding: 13px 15px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.set-recipe + .set-recipe {
+  margin-top: 10px;
+}
+.set-recipe > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.set-recipe > summary::-webkit-details-marker {
+  display: none;
+}
+.set-recipe > summary > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.set-recipe h3 {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.set-recipe small {
+  display: block;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.set-recipe > summary > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 3px;
+  color: var(--color-faded);
+  transition: rotate var(--motion-fast);
+}
+.set-recipe[open] > summary > svg {
+  rotate: 90deg;
+}
+.set-recipe > ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 14px 0 4px;
+  padding-left: 19px;
+  color: var(--color-ink-soft);
+  line-height: 1.65;
+  list-style: decimal;
+}
+.set-recipe > ol > li::marker {
+  color: var(--color-faded);
+}
+.set-recipe strong {
+  color: var(--color-ink);
+}
+/* The address of this page, for the camera of a phone. */
+.set-address {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+.set-address > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.set-qr {
+  flex: none;
+  width: 148px;
+  color: var(--color-faded);
+  font-size: 12px;
+  text-align: center;
+}
+.set-qr > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 6px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+}
+.set-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--color-brass);
+}
+.set-warn > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+}
+
+@container sheet (max-width: 720px) {
+  .set-block {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px 0;
+  }
+  .set-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .set-qr {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .set {
+    font-size: 14px;
+  }
+  .set .field {
+    height: 38px;
+    font-size: 16px; /* smaller, and a phone zooms in when it gets the focus */
+  }
+  .set .field.font-mono {
+    font-size: 16px;
+  }
+  .set-line > .ui-button {
+    height: 38px;
+  }
+}

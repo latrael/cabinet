@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Download, Inbox, KeyRound, Loader2, RefreshCw, Upload } from 'lucide-react';
+import { ChevronRight, Download, KeyRound, Loader2, RefreshCw, Upload } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
 import { setTheme, useTheme, type Theme } from '../lib/theme.ts';
 import { toast } from '../lib/store.ts';
-import { Block, Field, SecretField, Snippet, Toggle, type SettingsData } from './settings-ui.tsx';
+import { Button, Tile } from '../ui/ui.tsx';
+import { Block, Field, SaveButton, SecretField, Snippet, Status, Toggle, type SettingsData } from './settings-ui.tsx';
+
+const PROVIDERS: Record<string, string> = { ollama: 'Ollama (local)', anthropic: 'Claude (Anthropic API)', openai: 'OpenAI', none: 'Off' };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function SettingsPage() {
   const qc = useQueryClient();
@@ -50,28 +54,24 @@ export function SettingsPage() {
   const mcpHttp = JSON.stringify({ mcpServers: { cabinet: { type: 'http', url: `${host}/mcp`, headers: { Authorization: 'Bearer <token>' } } } }, null, 2);
 
   return (
-    <div className="max-w-4xl">
-      <h1 className="font-serif text-[30px] leading-tight">Settings</h1>
-      <p className="mb-4 text-[14px] text-faded">Cabinet {d.version}. Settings are stored in your library’s .cabinet/config.json; secrets in .cabinet/secrets.json.</p>
+    <div className="set">
+      <h1 className="page-title">Settings</h1>
+      <p className="page-lede">Cabinet {d.version}. Settings are in your library’s .cabinet/config.json, and secrets in .cabinet/secrets.json.</p>
 
-      <Link
-        to="/settings/capture"
-        className="card mb-6 flex items-center gap-3.5 p-4 transition-colors hover:border-rule-strong"
-        data-testid="capture-settings-link"
-      >
-        <Inbox size={22} className="shrink-0 text-lamp" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-serif text-[18px] leading-snug">Capture</span>
-          <span className="block text-[13px] text-faded">
-            iPhone Shortcuts, device tokens, email, Telegram and the bookmarklet{d.devices?.length ? ` · ${d.devices.length} ${d.devices.length === 1 ? 'device' : 'devices'}` : ''}
-          </span>
+      <Link to="/settings/capture" className="set-link" data-testid="capture-settings-link">
+        <Tile icon="inbox" color="blue" size="lg" />
+        <span>
+          <b>Capture</b>
+          <small>
+            iPhone Shortcuts, device tokens, email, Telegram and the bookmarklet.{d.devices?.length ? ` ${d.devices.length} ${d.devices.length === 1 ? 'device' : 'devices'} can save.` : ''}
+          </small>
         </span>
-        <ChevronRight size={18} className="shrink-0 text-faded" />
+        <ChevronRight aria-hidden />
       </Link>
 
       <Block title="Appearance" desc="Applies to this browser or Mac app window.">
         <Field label="Theme">
-          <select className="field !w-auto" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+          <select className="field" value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
             <option value="system">System</option>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
@@ -82,10 +82,9 @@ export function SettingsPage() {
 
       <Block title="Library" desc="Your Markdown files are the source of truth. The index is disposable and can be rebuilt any time.">
         <Field label="Library folder" hint="Changing it takes effect the next time Cabinet starts.">
-          <div className="flex gap-2">
-            <input className="field font-mono text-[13px]" value={libPath} onChange={(e) => setLibPath(e.target.value)} />
-            <button
-              className="btn"
+          <div className="set-line">
+            <input className="field font-mono" value={libPath} onChange={(e) => setLibPath(e.target.value)} />
+            <Button
               disabled={libPath === d.libraryPath}
               onClick={async () => {
                 try {
@@ -97,12 +96,11 @@ export function SettingsPage() {
               }}
             >
               Use this folder
-            </button>
+            </Button>
           </div>
         </Field>
-        <div className="flex flex-wrap gap-2">
-          <button
-            className="btn"
+        <div className="set-acts">
+          <Button
             disabled={busy === 'rebuild'}
             data-testid="rebuild"
             onClick={async () => {
@@ -116,20 +114,20 @@ export function SettingsPage() {
               }
             }}
           >
-            {busy === 'rebuild' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Rebuild index
-          </button>
-          <a className="btn" href="/api/export" download data-testid="export">
-            <Download size={14} /> Export as zip
+            {busy === 'rebuild' ? <Loader2 className="animate-spin" /> : <RefreshCw strokeWidth={1.8} />} Rebuild index
+          </Button>
+          <a className="ui-button" href="/api/export" download data-testid="export">
+            <Download strokeWidth={1.8} /> Export as zip
           </a>
-          <a className="btn btn-quiet" href="/api/export?git=1" download>
+          <a className="ui-button" href="/api/export?git=1" download>
             Export with git history
           </a>
-          <label className="btn cursor-pointer" data-testid="restore">
-            <Upload size={14} /> Restore from zip
+          <label className="ui-button" data-testid="restore">
+            <Upload strokeWidth={1.8} /> Restore from zip
             <input
               type="file"
               accept=".zip,application/zip"
-              className="hidden"
+              className="sr-only"
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
@@ -155,9 +153,9 @@ export function SettingsPage() {
           </label>
         </div>
         {d.jobs.failures.length > 0 && (
-          <details className="text-[13px] text-faded">
-            <summary className="cursor-pointer">Recent background errors ({d.jobs.failures.length})</summary>
-            <ul className="mt-2">
+          <details className="set-more">
+            <summary>Recent background errors ({d.jobs.failures.length})</summary>
+            <ul>
               {d.jobs.failures.map((f, i) => (
                 <li key={i}>
                   {relTime(f.at)}: {f.key}: {f.error}
@@ -169,25 +167,26 @@ export function SettingsPage() {
       </Block>
 
       <Block title="AI" desc="Runs locally with Ollama by default. Nothing leaves this computer unless you choose Claude or OpenAI.">
-        <div className=" bg-card px-3 py-2 text-[13.5px] shadow-[var(--shadow-card)]" data-testid="ai-status">
+        <Status ok={!!ai.data?.chat} data-testid="ai-status">
           {ai.data ? (
             <>
-              <strong className="font-semibold">{ai.data.provider}</strong>: chat {ai.data.chat ? `ready (${ai.data.chatModel})` : 'unavailable'}, meaning search {ai.data.embeddings ? `ready (${ai.data.embedModel}, ${ai.data.indexed ?? 0} passages)` : 'unavailable'}
-              {ai.data.reason && <div className="text-[12.5px] text-faded">{ai.data.reason}</div>}
+              {PROVIDERS[ai.data.provider] ?? ai.data.provider}: chat {ai.data.chat ? `ready (${ai.data.chatModel})` : 'unavailable'}, meaning search{' '}
+              {ai.data.embeddings ? `ready (${ai.data.embedModel}, ${ai.data.indexed ?? 0} passages)` : 'unavailable'}.{ai.data.reason && <p>{ai.data.reason}</p>}
             </>
           ) : (
             'Checking…'
           )}
-        </div>
+        </Status>
         <Field label="Provider">
           <select className="field" value={cfg.ai.provider} onChange={(e) => setCfg({ ...cfg, ai: { ...cfg.ai, provider: e.target.value } })}>
-            <option value="ollama">Ollama (local)</option>
-            <option value="anthropic">Claude (Anthropic API)</option>
-            <option value="openai">OpenAI</option>
-            <option value="none">Off</option>
+            {Object.entries(PROVIDERS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
           </select>
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="set-pair">
           <Field label="Ollama address">
             <input className="field" value={cfg.ai.ollamaUrl} onChange={(e) => setCfg({ ...cfg, ai: { ...cfg.ai, ollamaUrl: e.target.value } })} />
           </Field>
@@ -219,39 +218,41 @@ export function SettingsPage() {
             label="Link each new capture to its most related items"
           />
         )}
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="set-every">
           <Toggle checked={cfg.ai.inboxAgent.enabled} onChange={(v) => setCfg({ ...cfg, ai: { ...cfg.ai, inboxAgent: { ...cfg.ai.inboxAgent, enabled: v } } })} label="Run the inbox agent every" />
           <input
             type="number"
             min={15}
-            className="field !w-24"
+            className="field"
             value={cfg.ai.inboxAgent.intervalMinutes}
             onChange={(e) => setCfg({ ...cfg, ai: { ...cfg.ai, inboxAgent: { ...cfg.ai.inboxAgent, intervalMinutes: Number(e.target.value) } } })}
             aria-label="Inbox agent interval in minutes"
           />
-          <span className="text-[14px]">minutes</span>
+          minutes
         </div>
-        <div>
-          <button className="btn btn-primary" onClick={() => saveConfig({ ai: cfg.ai })}>
-            Save AI settings
-          </button>
-        </div>
+        <SaveButton changed={!same(cfg.ai, d.config.ai)} onSave={() => void saveConfig({ ai: cfg.ai })}>
+          Save AI settings
+        </SaveButton>
         <SecretField label="Anthropic API key" isSet={d.secrets.anthropicKey} onSave={saveSecret('anthropicKey')} placeholder="sk-ant-…" />
         <SecretField label="OpenAI API key" isSet={d.secrets.openaiKey} onSave={saveSecret('openaiKey')} placeholder="sk-…" />
       </Block>
 
       <Block title="Agents" desc="Give each agent its own token. Its changes are committed under its name, so you can review or revert them.">
         <div>
-          <span className="label mb-1 block">Access tokens</span>
-          {d.tokens.length === 0 && <p className="text-[13.5px] text-faded">No tokens yet.</p>}
-          <ul className="flex flex-col">
+          <span className="set-label">Access tokens</span>
+          {d.tokens.length === 0 && <p className="set-hint">No tokens yet.</p>}
+          <ul className="set-list">
             {d.tokens.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 border-b border-rule py-2 text-[14px]">
-                <KeyRound size={14} className="text-faded" />
-                <span className="font-semibold">agent:{t.name}</span>
-                <span className="text-[12.5px] text-faded">created {relTime(t.created)}{t.lastUsed ? `, last used ${relTime(t.lastUsed)}` : ', never used'}</span>
+              <li key={t.id}>
+                <KeyRound aria-hidden />
+                <b>{t.name}</b>
+                <small>
+                  created {relTime(t.created)}
+                  {t.lastUsed ? `, last used ${relTime(t.lastUsed)}` : ', never used'}
+                </small>
                 <button
-                  className="btn btn-sm btn-quiet btn-danger ml-auto"
+                  type="button"
+                  className="set-drop"
                   onClick={async () => {
                     if (!confirm(`Revoke the token for ${t.name}?`)) return;
                     qc.setQueryData(['settings'], await api(`/api/settings/tokens/${t.id}`, { method: 'DELETE' }));
@@ -263,7 +264,7 @@ export function SettingsPage() {
             ))}
           </ul>
           <form
-            className="mt-3 flex flex-wrap items-center gap-3"
+            className="set-line mt-3"
             onSubmit={async (e) => {
               e.preventDefault();
               const t = await api<{ name: string; token: string }>('/api/settings/tokens', {
@@ -275,32 +276,32 @@ export function SettingsPage() {
               qc.invalidateQueries({ queryKey: ['settings'] });
             }}
           >
-            <input className="field !w-60" placeholder="Agent name, e.g. claude-desktop" value={tokenName} onChange={(e) => setTokenName(e.target.value)} />
-            <button className="btn">Create token</button>
+            <input className="field" placeholder="Agent name, e.g. claude-desktop" aria-label="Agent name" value={tokenName} onChange={(e) => setTokenName(e.target.value)} />
+            <Button type="submit">Create token</Button>
           </form>
           {newToken && (
-            <div className="mt-3 border border-brass/50 bg-highlight/30 p-3 text-[13.5px]">
+            <div className="set-note c-gold mt-3">
               Token for <strong>{newToken.name}</strong>. Copy it now; it won’t be shown again.
               <Snippet text={newToken.token} />
             </div>
           )}
         </div>
         <div>
-          <span className="label mb-1 block">MCP for local agents (Claude Code, Claude Desktop)</span>
-          <p className="mb-1.5 text-[13px] text-faded">
-            Runs over stdio, no token needed. For Claude Code: <code className="rounded bg-paper-deep px-1">claude mcp add cabinet -- node &lt;path&gt;/apps/cli/src/main.ts mcp</code>
+          <span className="set-label">MCP for agents on this computer (Claude Code, Claude Desktop)</span>
+          <p className="set-hint mb-1.5">
+            Runs over stdio, no token needed. For Claude Code: <code>claude mcp add cabinet -- node &lt;path&gt;/apps/cli/src/main.ts mcp</code>
           </p>
           <Snippet text={mcpStdio} />
         </div>
         <div>
-          <span className="label mb-1 block">MCP for remote agents (HTTP)</span>
+          <span className="set-label">MCP for agents elsewhere (HTTP)</span>
           <Snippet text={mcpHttp} />
         </div>
       </Block>
 
       <Block title="History" desc="Every change is committed to git in your library folder, labelled with who made it.">
         <Toggle checked={cfg.git.autoCommit} onChange={(v) => setCfg({ ...cfg, git: { ...cfg.git, autoCommit: v } })} label="Commit changes automatically" />
-        <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
+        <div className="set-pair">
           <Field label="Private remote (optional)" hint="For example git@github.com:you/cabinet-library.git">
             <input className="field" value={cfg.git.remote ?? ''} onChange={(e) => setCfg({ ...cfg, git: { ...cfg.git, remote: e.target.value || undefined } })} />
           </Field>
@@ -313,29 +314,28 @@ export function SettingsPage() {
           </Field>
         </div>
         <Toggle checked={cfg.git.push} onChange={(v) => setCfg({ ...cfg, git: { ...cfg.git, push: v } })} label="Push after each commit" />
-        <div>
-          <button className="btn btn-primary" onClick={() => saveConfig({ git: cfg.git })}>
-            Save history settings
-          </button>
-        </div>
-        <ul className="max-h-64 overflow-y-auto text-[13px]">
-          {commits.data?.commits.map((c) => (
-            <li key={c.hash} className="flex gap-3 border-b border-rule py-1.5">
-              <span className="w-24 shrink-0 font-semibold text-ink-soft">{c.author}</span>
-              <span className="flex-1 truncate">{c.message}</span>
-              <span className="shrink-0 text-faded">{relTime(c.date)}</span>
-            </li>
-          ))}
-        </ul>
+        <SaveButton changed={!same(cfg.git, d.config.git)} onSave={() => void saveConfig({ git: cfg.git })}>
+          Save history settings
+        </SaveButton>
+        {!!commits.data?.commits.length && (
+          <ul className="set-log" aria-label="Recent changes" tabIndex={0}>
+            {commits.data.commits.map((c) => (
+              <li key={c.hash}>
+                <b>{c.author}</b>
+                <span>{c.message}</span>
+                <time>{relTime(c.date)}</time>
+              </li>
+            ))}
+          </ul>
+        )}
       </Block>
 
       <Block title="Access" desc="Cabinet only listens on this computer unless you allow your network. Other devices then need the passphrase.">
         <Toggle checked={cfg.server.allowRemote} onChange={(v) => saveConfig({ server: { allowRemote: v } })} label="Allow devices on my network or Tailscale (takes effect on restart)" />
         <Field label={d.secrets.passphrase ? 'Change passphrase' : 'Set a passphrase'} hint="At least 8 characters. Changing it signs out other devices.">
-          <div className="flex gap-2">
+          <div className="set-line">
             <input type="password" className="field" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" />
-            <button
-              className="btn"
+            <Button
               disabled={pass.length < 8}
               onClick={async () => {
                 try {
@@ -348,10 +348,11 @@ export function SettingsPage() {
               }}
             >
               Save
-            </button>
+            </Button>
             {d.secrets.passphrase && (
               <button
-                className="btn btn-quiet btn-danger"
+                type="button"
+                className="set-drop"
                 onClick={async () => {
                   qc.setQueryData(['settings'], await api('/api/settings/passphrase', { method: 'POST', json: { passphrase: null } }));
                   toast('Passphrase removed');

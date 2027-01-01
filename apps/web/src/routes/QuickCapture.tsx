@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, TriangleAlert } from 'lucide-react';
 import { api, type ItemDetail } from '../lib/api.ts';
+import { Button } from '../ui/ui.tsx';
+import './quick-capture.css';
 
 /** A random v4 UUID; `crypto.randomUUID` only exists on HTTPS and localhost. */
 function uuid(): string {
@@ -38,38 +40,19 @@ export function QuickCapturePage() {
       .catch((e: Error) => setState({ kind: 'error', message: e.message }));
   }, [url, title]);
 
+  const Icon = state.kind === 'saving' ? Loader2 : state.kind === 'saved' ? Check : TriangleAlert;
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-paper p-6" data-testid="quick-capture">
-      <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-        {state.kind === 'saving' && (
-          <>
-            <Loader2 size={28} className="animate-spin text-faded" />
-            <p className="font-serif text-[18px]">Saving to Cabinet…</p>
-          </>
-        )}
-        {state.kind === 'saved' && (
-          <>
-            <Check size={30} className="text-lamp" strokeWidth={2.4} />
-            <p className="font-serif text-[20px]" role="status">
-              {state.duplicate ? 'Already saved' : 'Saved'}
-            </p>
-            <p className="line-clamp-2 text-[13.5px] text-faded">{state.title}</p>
-            <p className="text-[12px] text-faded">This window closes by itself.</p>
-          </>
-        )}
-        {state.kind === 'error' && (
-          <>
-            <TriangleAlert size={28} className="text-alert" />
-            <p className="font-serif text-[18px]">Not saved</p>
-            <p className="text-[13.5px] text-alert" role="alert">
-              {state.message}
-            </p>
-            <button type="button" className="btn" onClick={() => window.close()}>
-              Close
-            </button>
-          </>
-        )}
+    <div className="quick" data-testid="quick-capture">
+      <div role={state.kind === 'error' ? 'alert' : 'status'}>
+        <span className={`quick-sign c-${state.kind === 'saved' ? 'green' : state.kind === 'error' ? 'red' : 'gray'}`}>
+          <Icon className={state.kind === 'saving' ? 'animate-spin' : undefined} aria-hidden />
+        </span>
+        <h1>{state.kind === 'saving' ? 'Saving to Cabinet…' : state.kind === 'error' ? 'Not saved' : state.duplicate ? 'Already saved' : 'Saved'}</h1>
+        {state.kind === 'saved' && <p className="quick-title">{state.title}</p>}
+        {state.kind === 'saved' && <p>This window closes by itself.</p>}
+        {state.kind === 'error' && <p>{state.message}</p>}
       </div>
+      {state.kind === 'error' && <Button onClick={() => window.close()}>Close</Button>}
     </div>
   );
 }

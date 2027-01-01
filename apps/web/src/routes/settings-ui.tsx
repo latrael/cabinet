@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Check, Copy, Trash2 } from 'lucide-react';
 import { toast } from '../lib/store.ts';
+import { Button, IconButton } from '../ui/ui.tsx';
+import './settings.css';
 
 /** The `/api/settings` view. Fields the server may not send yet are optional. */
 export interface SettingsData {
@@ -30,55 +32,73 @@ export interface SettingsData {
   version: string;
 }
 
+/** One part of the settings: what it is on the left, the settings on the right. */
 export function Block({ title, children, desc, id }: { title: string; desc?: React.ReactNode; children: React.ReactNode; id?: string }) {
   return (
-    <section className="grid gap-4 border-t border-rule py-7 md:grid-cols-[220px_1fr]" id={id}>
-      <div>
-        <h2 className="font-serif text-[19px]">{title}</h2>
-        {desc && <p className="mt-1 text-[13px] text-faded">{desc}</p>}
+    <section className="set-block" id={id}>
+      <div className="set-about">
+        <h2>{title}</h2>
+        {desc && <p>{desc}</p>}
       </div>
-      <div className="flex min-w-0 flex-col gap-4">{children}</div>
+      <div className="set-body">{children}</div>
     </section>
   );
 }
 
 export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <label className="block">
-        <span className="label mb-1 block">{label}</span>
+    <div className="set-field">
+      <label>
+        <span className="set-label">{label}</span>
         {children}
       </label>
-      {hint && <span className="mt-1 block text-[12px] text-faded">{hint}</span>}
+      {hint && <p className="set-hint">{hint}</p>}
     </div>
   );
 }
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 text-[14px]">
-      <input type="checkbox" className="h-4 w-4 accent-lamp" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className="set-toggle">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
+  );
+}
+
+/** Saves what was changed in a form; nothing to press while nothing was. */
+export function SaveButton({ changed, onSave, children }: { changed: boolean; onSave: () => void; children: React.ReactNode }) {
+  return (
+    <div>
+      <Button tone={changed ? 'dark' : undefined} disabled={!changed} onClick={onSave}>
+        {children}
+      </Button>
+    </div>
   );
 }
 
 export function SecretField({ label, isSet, onSave, placeholder }: { label: string; isSet: boolean; onSave: (v: string | null) => Promise<void>; placeholder?: string }) {
   const [v, setV] = useState('');
   return (
-    <Field label={label} hint={isSet ? 'Saved in .cabinet/secrets.json (never committed).' : undefined}>
-      <div className="flex gap-2">
+    <Field label={label} hint={isSet ? 'Saved in .cabinet/secrets.json, which is never committed.' : undefined}>
+      <div className="set-line">
         <input type="password" className="field" placeholder={isSet ? '••••••••  (saved)' : placeholder} value={v} onChange={(e) => setV(e.target.value)} autoComplete="off" />
-        <button type="button" className="btn" disabled={!v} onClick={() => onSave(v).then(() => setV(''))}>
+        <Button disabled={!v} onClick={() => void onSave(v).then(() => setV(''))}>
           Save
-        </button>
-        {isSet && (
-          <button type="button" className="btn btn-quiet btn-danger" onClick={() => onSave(null)} aria-label={`Clear ${label}`}>
-            <Trash2 size={14} />
-          </button>
-        )}
+        </Button>
+        {isSet && <IconButton icon={Trash2} label={`Clear ${label}`} onClick={() => void onSave(null)} />}
       </div>
     </Field>
+  );
+}
+
+/** What something is doing now, with a dot: green when it works. */
+export function Status({ ok, children, ...rest }: { ok?: boolean; children: React.ReactNode; 'data-testid'?: string }) {
+  return (
+    <div {...rest} className={`set-status c-${ok ? 'green' : 'gray'}`}>
+      <i aria-hidden />
+      <div>{children}</div>
+    </div>
   );
 }
 
@@ -91,11 +111,9 @@ export function copy(text: string) {
 
 export function Snippet({ text }: { text: string }) {
   return (
-    <div className="relative">
-      <pre className="overflow-x-auto bg-paper-deep px-3 py-2.5 pr-11 text-[12px] leading-relaxed text-ink-soft">{text}</pre>
-      <button type="button" className="btn btn-sm absolute top-1.5 right-1.5" onClick={() => copy(text)} aria-label="Copy">
-        <Copy size={12} />
-      </button>
+    <div className="set-snippet">
+      <pre>{text}</pre>
+      <IconButton icon={Copy} label="Copy" onClick={() => void copy(text)} />
     </div>
   );
 }
@@ -104,22 +122,19 @@ export function Snippet({ text }: { text: string }) {
 export function CopyValue({ value, label, secret }: { value: string; label?: string; secret?: boolean }) {
   const [done, setDone] = useState(false);
   return (
-    <span className="inline-flex max-w-full items-stretch align-middle">
-      <code className={`min-w-0 truncate rounded-l-[var(--radius-sm)] bg-paper-deep px-1.5 py-0.5 text-[12.5px] ${secret ? 'text-lamp' : 'text-ink'}`} title={value}>
-        {value}
-      </code>
+    <span className="set-value" data-secret={secret || undefined}>
+      <code title={value}>{value}</code>
       <button
         type="button"
-        className="shrink-0 rounded-r-[var(--radius-sm)] border-l border-rule bg-paper-deep px-1.5 text-faded hover:text-ink"
         aria-label={`Copy ${label ?? value}`}
         onClick={() =>
-          copy(value).then(() => {
+          void copy(value).then(() => {
             setDone(true);
             setTimeout(() => setDone(false), 1200);
           })
         }
       >
-        {done ? <Check size={12} /> : <Copy size={12} />}
+        {done ? <Check aria-hidden /> : <Copy aria-hidden />}
       </button>
     </span>
   );
