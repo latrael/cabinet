@@ -19,7 +19,7 @@ import { ItemMenu } from '../routes/ItemPage.tsx';
 import type { NoteActions } from './actions.ts';
 import { readDrafts } from './drafts.ts';
 import type { Moving } from './MoveDialog.tsx';
-import { closeTabs, getTabs, noteKey, replaceTab, setTabs, takeNew } from './tabs.ts';
+import { closeTabs, getTabs, noteKey, replaceTab, setTabs, takeNew } from '../shell/tabs.ts';
 import { ancestors } from './rows.ts';
 import { useNoteText, type SaveState } from './useNoteText.ts';
 
@@ -204,18 +204,18 @@ function NoteEditor({ it, active, heading, side, onSide, phone, actions, onMove 
           <PanelRight size={16} strokeWidth={1.8} aria-hidden />
         </button>
         <ItemMenu item={item} onDelete={() => void actions.removeNote(item.id, item.title)}>
-          <DropdownMenu.Item className="nt-menu-item" onSelect={() => onMove({ kind: 'note', id: item.id, title: item.title, folder })}>
+          <DropdownMenu.Item className="ui-menu-item" onSelect={() => onMove({ kind: 'note', id: item.id, title: item.title, folder })}>
             <FolderInput size={14} /> Move to…
           </DropdownMenu.Item>
           {folder.split('/')[0] !== TEMPLATES_FOLDER && (
-            <DropdownMenu.Item className="nt-menu-item" onSelect={() => void actions.saveAsTemplate(item.title, note.text)}>
+            <DropdownMenu.Item className="ui-menu-item" onSelect={() => void actions.saveAsTemplate(item.title, note.text)}>
               <LayoutTemplate size={14} /> Save as template
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.Item className="nt-menu-item" onSelect={() => setStatus(item.status === 'archived' ? 'library' : 'archived')}>
+          <DropdownMenu.Item className="ui-menu-item" onSelect={() => setStatus(item.status === 'archived' ? 'library' : 'archived')}>
             {item.status === 'archived' ? <ArchiveRestore size={14} /> : <Archive size={14} />} {item.status === 'archived' ? 'Unarchive' : 'Archive'}
           </DropdownMenu.Item>
-          <DropdownMenu.Separator className="nt-menu-line" />
+          <DropdownMenu.Separator className="ui-menu-line" />
         </ItemMenu>
       </div>
 

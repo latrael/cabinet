@@ -4,6 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect, RouterProvider } from '@tanstack/react-router';
 import './styles.css';
 import { AppShell } from './components/AppShell.tsx';
+import { HomePage } from './home/HomePage.tsx';
+import { DayPage } from './days/DayPage.tsx';
+import { TasksPage } from './tasks/TasksPage.tsx';
+import { KindPage } from './kinds/KindPage.tsx';
+import { FindPage } from './find/FindPage.tsx';
 import { TodayPage } from './routes/Today.tsx';
 import { LibraryPage } from './routes/LibraryPage.tsx';
 import { ItemPage } from './routes/ItemPage.tsx';
@@ -21,7 +26,12 @@ import { installPlatform } from './lib/platform.ts';
 
 const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: () => <p className="font-serif text-[18px]">Nothing in this drawer.</p> });
 const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+/** Search values that look like numbers or JSON arrive parsed; the search box wants what was typed. */
+const text = (v: unknown) => (typeof v === 'string' ? v : v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 const parent = () => rootRoute;
+type KindSearch = { view?: string; sort?: string; where?: string; q?: string; tag?: string };
+/** `view`: the day, its week or its month. */
+const daySearch = (s: Record<string, unknown>): { view?: 'week' | 'month' } => (s.view === 'week' || s.view === 'month' ? { view: s.view } : {});
 type LibrarySearch = { type?: string; tag?: string; view?: string; sort?: string; q?: string; inbox?: string };
 /** Old addresses (bookmarks, the Mac app menu) land on the page that replaced them. */
 const moved = (path: string, to: '/' | '/library', search?: (s: Record<string, unknown>) => Record<string, string | undefined>) =>
@@ -47,7 +57,27 @@ const notesRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  createRoute({ getParentRoute: parent, path: '/', component: TodayPage }),
+  createRoute({ getParentRoute: parent, path: '/', component: HomePage, staticData: { bare: true } }),
+  createRoute({ getParentRoute: parent, path: '/today', component: DayPage, staticData: { fullBleed: true }, validateSearch: daySearch }),
+  createRoute({ getParentRoute: parent, path: '/day/$date', component: DayPage, staticData: { fullBleed: true }, validateSearch: daySearch }),
+  createRoute({
+    getParentRoute: parent,
+    path: '/tasks',
+    component: TasksPage,
+    staticData: { fullBleed: true },
+    // `new`: the cursor starts in the field for a new task.
+    validateSearch: (s: Record<string, unknown>): { new?: 1; view?: string; q?: string } => ({ ...(s.new ? { new: 1 as const } : {}), ...(str(s.view) && { view: str(s.view) }), ...(str(s.q) && { q: str(s.q) }) }),
+  }),
+  // A kind's own list. What it is filtered and sorted by is in the address, so a tab remembers it and a link can say it.
+  createRoute({
+    getParentRoute: parent,
+    path: '/k/$kind',
+    component: KindPage,
+    staticData: { fullBleed: true },
+    validateSearch: (s: Record<string, unknown>): KindSearch => Object.fromEntries((['view', 'sort', 'where', 'q', 'tag'] as const).flatMap((k) => (str(s[k]) ? [[k, str(s[k])]] : []))),
+  }),
+  createRoute({ getParentRoute: parent, path: '/find', component: FindPage, staticData: { fullBleed: true }, validateSearch: (s: Record<string, unknown>): { q: string } => ({ q: text(s.q) }) }),
+  createRoute({ getParentRoute: parent, path: '/inbox', component: TodayPage }),
   createRoute({
     getParentRoute: parent,
     path: '/library',
@@ -77,14 +107,13 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: parent, path: '/settings/capture', component: SettingsCapturePage }),
   // The bookmarklet's popup (Settings → Capture).
   createRoute({ getParentRoute: parent, path: '/capture', component: QuickCapturePage, staticData: { fullBleed: true } }),
-  moved('/inbox', '/'),
   moved('/search', '/library', (s) => ({ q: str(s.q) })),
   moved('/projects', '/library'),
   moved('/collections', '/library'),
   moved('/collections/$name', '/library'),
 ]);
 
-const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true });
+const router = createRouter({ routeTree, defaultPreload: 'intent', scrollRestoration: true, scrollToTopSelectors: ['.sh-scroll'] });
 
 declare module '@tanstack/react-router' {
   interface Register {

@@ -1,29 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileText, Folder, FolderPlus, ListTree, Plus, SquarePen, X } from 'lucide-react';
-import { folderName, type NotesTree } from '@cabinet/core/notes';
+import { useQuery } from '@tanstack/react-query';
+import { FolderPlus, ListTree, SquarePen } from 'lucide-react';
+import type { Ref } from '@cabinet/core/layout';
+import type { NotesTree } from '@cabinet/core/notes';
 import { ResizeEdge } from '../components/ResizeEdge.tsx';
-import type { ItemDetail } from '../lib/api.ts';
-import { onLibraryEvent } from '../lib/events.ts';
 import { MOD, relTime } from '../lib/meta.ts';
 import { useFoldable, useFoldKey, useRemembered } from '../lib/panel.ts';
+import { setUi } from '../lib/store.ts';
+import { besideItem, useBeside } from '../shell/beside.ts';
+import { folderTab, noteKey, useTabs } from '../shell/tabs.ts';
 import { useNoteActions, type NoteActions } from './actions.ts';
 import { notesQuery } from './api.ts';
-import { readDrafts } from './drafts.ts';
 import { FolderView } from './FolderView.tsx';
 import { MoveDialog, type Moving } from './MoveDialog.tsx';
 import { NoteView } from './NoteView.tsx';
-import { closeTabs, folderTab, getTabs, moveFolderTabs, noteKey, setTabs, showTab, tabFolder, tabNote, takeNewTab, useTabs, type TabKey } from './tabs.ts';
 import { Tree } from './Tree.tsx';
 import './notes.css';
 
 /** Notes kept ready in the background, so switching tabs keeps your place and your undo history. */
 const KEPT = 12;
-
-/** Text typed in a note that is gone stays open until you say what to do with it. */
-const hasDraft = (key: TabKey) => !!tabNote(key) && readDrafts(tabNote(key)!).length > 0;
 
 function useMedia(query: string): boolean {
   return useSyncExternalStore(
@@ -50,7 +47,9 @@ export function NotesPage() {
     },
     structuralSharing: true,
   });
-  const { tabs, active } = useTabs();
+  const { tabs } = useTabs();
+  /** Open beside: the note can only be edited in one place. */
+  const beside = besideItem(useBeside());
   const phone = useMedia('(max-width: 760px)');
   const list = useFoldable(LIST);
   const listEl = useRef<HTMLElement>(null);
@@ -58,7 +57,7 @@ export function NotesPage() {
     const pressed = document.activeElement?.matches('.nt-fold');
     flushSync(() => list.setOpen(!list.open));
     // From the keyboard: the button that folded it is gone, so go on to the one that brings it back.
-    if (pressed) document.querySelector<HTMLElement>(list.open ? '.nt-tabs .nt-fold' : '.nt-tree .nt-fold')?.focus();
+    if (pressed) document.querySelector<HTMLElement>(list.open ? '.nt-main .nt-fold' : '.nt-tree .nt-fold')?.focus();
   };
   useFoldKey(true, foldList);
   const [side, setSide] = useRemembered('cabinet.notes.side', () => matchMedia('(min-width: 1360px)').matches);
@@ -67,15 +66,11 @@ export function NotesPage() {
 
   // ---------------------------------------------------------------- the address decides what is on screen
 
-  const current: TabKey | null = id ? noteKey(id) : folder ? folderTab(folder) : null;
-  useEffect(() => {
-    if (current) setTabs(showTab(getTabs(), current, takeNewTab()));
-    else if (!phone && !fresh && getTabs().active) actions.goToActive();
-  }, [actions, current, fresh, phone]);
+  const current: Ref | null = id ? noteKey(id) : folder ? folderTab(folder) : null;
 
   const [visited, setVisited] = useState<string[]>([]);
   if (id && visited[0] !== id) setVisited([id, ...visited.filter((v) => v !== id)].slice(0, KEPT));
-  const kept = visited.filter((v) => v === id || tabs.includes(noteKey(v))).sort();
+  const kept = visited.filter((v) => v === id || (tabs.includes(noteKey(v)) && v !== beside)).sort();
 
   const heading = useMemo(() => {
     if (!hash) return null;
@@ -90,78 +85,11 @@ export function NotesPage() {
 
   const here = folder ?? tree?.notes.find((n) => n.id === id)?.folder ?? '';
 
-  // ---------------------------------------------------------------- tabs follow the library
-
-  const swept = useRef(false);
+  // New notes go in the folder on screen, from wherever they are made.
   useEffect(() => {
-    if (!tree || swept.current) return;
-    swept.current = true;
-    // Whatever was deleted or archived since the last visit, except what was asked for just now.
-    const notes = new Set(tree.notes.map((n) => noteKey(n.id)));
-    const folders = new Set(tree.folders.map(folderTab));
-    setTabs(closeTabs(getTabs(), (k) => k !== current && !notes.has(k) && !folders.has(k) && !hasDraft(k)));
-  }, [tree, current]);
-
-  useEffect(
-    () =>
-      onLibraryEvent((e) => {
-        const before = getTabs();
-        if (e.kind === 'deleted' && e.id) setTabs(closeTabs(before, (k) => k === noteKey(e.id) && !hasDraft(k)));
-        else if (e.kind === 'folders' && e.oldPath) setTabs(moveFolderTabs(before, e.oldPath, e.path));
-        if (getTabs().active !== before.active) actions.goToActive();
-      }),
-    [actions],
-  );
-
-  // ---------------------------------------------------------------- tabs
-
-  const close = useCallback(
-    (key: TabKey) => {
-      const before = getTabs();
-      setTabs(closeTabs(before, (k) => k === key));
-      if (getTabs().active !== before.active) actions.goToActive();
-    },
-    [actions],
-  );
-  const show = useCallback(
-    (key: TabKey) => {
-      const n = tabNote(key);
-      if (n) actions.openNote(n);
-      else actions.openFolder(tabFolder(key)!);
-    },
-    [actions],
-  );
-  const newHere = useCallback(() => void actions.newNote({ folder: here }), [actions, here]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !e.ctrlKey) return;
-      const s = getTabs();
-      if (s.tabs.length < 2 || !s.active) return;
-      e.preventDefault();
-      const at = s.tabs.indexOf(s.active) + (e.shiftKey ? -1 : 1);
-      show(s.tabs[(at + s.tabs.length) % s.tabs.length]);
-    };
-    // From the Mac app's menu. Saying "handled" stops the fallback (closing the window, opening this page).
-    const onNew = (e: Event) => {
-      e.preventDefault();
-      newHere();
-    };
-    const onClose = (e: Event) => {
-      const a = getTabs().active;
-      if (!a || !current) return;
-      e.preventDefault();
-      close(a);
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('cabinet:new-note', onNew);
-    window.addEventListener('cabinet:close-tab', onClose);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('cabinet:new-note', onNew);
-      window.removeEventListener('cabinet:close-tab', onClose);
-    };
-  }, [close, current, newHere, show]);
+    setUi({ folder: here });
+    return () => setUi({ folder: '' });
+  }, [here]);
 
   const started = useRef(false);
   useEffect(() => {
@@ -190,21 +118,11 @@ export function NotesPage() {
           hidden={!list.open}
           testId="notes-list-resize"
         />
-        <div className="nt-tabs">
-          {!list.open && (
-            <button type="button" className="nt-iconbtn nt-fold" onMouseDown={(e) => e.preventDefault()} onClick={foldList} aria-label="Show notes list" title={`Show the notes list (⇧ ${MOD} \\)`}>
-              <ListTree size={16} strokeWidth={1.8} aria-hidden />
-            </button>
-          )}
-          <div className="nt-tabstrip" role="tablist" aria-label="Open notes">
-            {tabs.map((key) => (
-              <Tab key={key} tabKey={key} active={key === active} tree={tree} onShow={() => show(key)} onClose={() => close(key)} />
-            ))}
-          </div>
-          <button type="button" className="nt-iconbtn" onClick={newHere} aria-label="New note in a new tab" title={here ? `New note in ${folderName(here)}` : 'New note'}>
-            <Plus size={16} strokeWidth={1.8} aria-hidden />
+        {!list.open && (
+          <button type="button" className="nt-iconbtn nt-fold" onMouseDown={(e) => e.preventDefault()} onClick={foldList} aria-label="Show notes list" title={`Show the notes list (⇧ ${MOD} \\)`}>
+            <ListTree size={16} strokeWidth={1.8} aria-hidden />
           </button>
-        </div>
+        )}
         <div className="nt-panes">
           {kept.map((v) => (
             <div key={v} className="nt-pane" hidden={v !== id} data-note={v}>
@@ -220,28 +138,6 @@ export function NotesPage() {
         </div>
       </section>
       {moving && <MoveDialog moving={moving} actions={actions} onClose={() => setMoving(null)} />}
-    </div>
-  );
-}
-
-function Tab({ tabKey, active, tree, onShow, onClose }: { tabKey: TabKey; active: boolean; tree: NotesTree | undefined; onShow: () => void; onClose: () => void }) {
-  const note = tabNote(tabKey);
-  const Icon = note ? FileText : Folder;
-  const qc = useQueryClient();
-  const label = note ? (tree?.notes.find((n) => n.id === note)?.title ?? qc.getQueryData<ItemDetail>(['item-edit', note])?.item.title ?? (tree ? 'Note' : '')) : folderName(tabFolder(tabKey)!);
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (active) el.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [active]);
-  return (
-    <div ref={el} className="nt-tab" data-active={active || undefined} onAuxClick={(e) => e.button === 1 && onClose()} onMouseDown={(e) => e.button === 1 && e.preventDefault()}>
-      <button type="button" role="tab" aria-selected={active} onClick={onShow} title={label}>
-        <Icon size={13} strokeWidth={1.8} aria-hidden />
-        <span className="nt-name">{label}</span>
-      </button>
-      <button type="button" className="nt-tab-close" aria-label={`Close ${label}`} onClick={onClose}>
-        <X size={13} aria-hidden />
-      </button>
     </div>
   );
 }

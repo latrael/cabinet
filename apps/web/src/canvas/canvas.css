@@ -4,10 +4,9 @@
 
 .cv-root {
   position: relative;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
-  background: var(--color-paper);
+  background: var(--color-sidebar);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-user-select: none;
@@ -919,13 +918,6 @@
   text-align: center;
   -webkit-user-select: text;
   user-select: text;
-}
-
-/* Native Mac app: keep the top controls clear of the window's title bar area. */
-html.cabinet-mac .cv-top-left,
-html.cabinet-mac .cv-toolbar,
-html.cabinet-mac .cv-library-btn {
-  top: 30px;
 }
 
 /* ------------------------------------------------------------ phone (sidebar is a drawer) */

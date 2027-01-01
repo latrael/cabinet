@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { NotesTree } from '@cabinet/core/notes';
 import { fileLabel, headings, INLINE_MATH, linkParts, renderMarkdown, sectionUnder } from '../src/lib/markdown.ts';
 import { ancestors, notesIn, treeRows } from '../src/notes/rows.ts';
-import { closeTabs, folderTab, moveFolderTabs, noteKey, replaceTab, showTab, type TabState } from '../src/notes/tabs.ts';
+import { closeTabs, folderTab, moveFolderTabs, noteKey, replaceTab, showTab, type TabState } from '../src/shell/tabs.ts';
 import { fillTemplate, isoDate } from '../src/notes/templates.ts';
 import { folderAndContents } from '../src/notes/actions.ts';
 import { dropDrafts, forgetDrafts, readDrafts, sameText, writeDraft } from '../src/notes/drafts.ts';
@@ -38,8 +38,8 @@ describe('tabs', () => {
   });
 
   test('another spelling of something open joins its tab', () => {
-    expect(replaceTab(state([a, 'n:slug'], 'n:slug'), 'n:slug', a)).toEqual(state([a], a));
-    expect(replaceTab(state(['n:slug'], 'n:slug'), 'n:slug', a)).toEqual(state([a], a));
+    expect(replaceTab(state([a, 'item:slug'], 'item:slug'), 'item:slug', a)).toEqual(state([a], a));
+    expect(replaceTab(state(['item:slug'], 'item:slug'), 'item:slug', a)).toEqual(state([a], a));
   });
 });
 

@@ -3,8 +3,7 @@
 
 .cv-shell {
   display: flex;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   overflow: hidden;
   background: var(--color-paper);
 }
@@ -87,9 +86,6 @@
 .cv-ask-send:focus-visible {
   outline: 2px solid var(--color-lamp);
   outline-offset: 1px;
-}
-html.cabinet-mac .cv-panel-head {
-  padding-top: 30px;
 }
 
 .cv-panel-body {

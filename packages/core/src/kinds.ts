@@ -196,6 +196,9 @@ export function groupField(kind: Kind | undefined): KindField | undefined {
   return kind?.groupBy ? kind.fields.find((f) => f.id === kind.groupBy && f.type === 'select') : undefined;
 }
 
+/** Stages where nothing is going on: those items sit quietly at the end of a list. */
+export const isResting = (stage: FieldValue | undefined): boolean => typeof stage === 'string' && /^(parked|paused|on hold|done|finished|shipped|filed|archived|dropped|read)$/i.test(stage.trim());
+
 /** A field's values as a list of text, whatever it holds. */
 export function fieldList(v: FieldValue | undefined): string[] {
   if (v === undefined) return [];

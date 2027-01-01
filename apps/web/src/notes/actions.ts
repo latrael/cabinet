@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { isAttachmentTarget } from '@cabinet/core/links';
 import { folderFromTarget, folderName, isFolderTarget, parentFolder, TEMPLATES_FOLDER } from '@cabinet/core/notes';
 import { api, fileUrl, type ItemDetail, type ItemSummary } from '../lib/api.ts';
+import { activeHref } from '../lib/go.tsx';
 import { toast } from '../lib/store.ts';
 import { createFolder, createNote, deleteFolder, folderQuery, type FolderDetail, moveNote, notesKeys, renameFolder } from './api.ts';
 import { forgetDrafts, readDrafts, sameText } from './drafts.ts';
-import { closeTabs, getTabs, markNew, moveFolderTabs, noteKey, openInNewTab, replaceTab, setTabs, tabFolder, tabNote } from './tabs.ts';
+import { closeTabs, getTabs, markNew, moveFolderTabs, noteKey, openInNewTab, replaceTab, setTabs, tabFolder } from '../shell/tabs.ts';
 import { fillTemplate, STARTERS } from './templates.ts';
 
 const problem = (e: unknown) => toast((e as Error).message, { tone: 'error', ms: 6000 });
@@ -24,6 +25,7 @@ export function folderAndContents(name: string, contents: FolderDetail['contents
 /** Everything the tree, the tabs, the menus and the links in a note can do. */
 export function useNoteActions() {
   const navigate = useNavigate();
+  const router = useRouter();
   const qc = useQueryClient();
   return useMemo(() => {
     const refresh = () => qc.invalidateQueries({ queryKey: notesKeys.tree });
@@ -38,11 +40,7 @@ export function useNoteActions() {
     };
     /** Go to whatever tab is current now, after tabs were closed or renamed. */
     const goToActive = () => {
-      const { active } = getTabs();
-      const id = active && tabNote(active);
-      const folder = active && tabFolder(active);
-      if (id) void navigate({ to: '/notes/$id', params: { id }, replace: true });
-      else void navigate({ to: '/notes', search: folder ? { folder } : {}, replace: true });
+      void router.navigate({ href: activeHref(), replace: true });
     };
     const openItem = (item: Pick<ItemSummary, 'id' | 'type'>, opts: { newTab?: boolean; heading?: string } = {}) => {
       if (item.type === 'note') openNote(item.id, opts);
@@ -201,7 +199,7 @@ export function useNoteActions() {
         }
       },
     };
-  }, [navigate, qc]);
+  }, [navigate, qc, router]);
 }
 
 export type NoteActions = ReturnType<typeof useNoteActions>;

@@ -1,19 +1,20 @@
+// The tabs along the top. A tab is a ref (see core's layout.ts): `item:<id>`, `folder:Econ 101`, `home`…
 import { useSyncExternalStore } from 'react';
+import type { Ref } from '@cabinet/core/layout';
 
-/** `n:<note id>` or `f:<folder path>`. */
-export type TabKey = string;
+export type TabKey = Ref;
 
 export interface TabState {
   tabs: TabKey[];
   active: TabKey | null;
 }
 
-const STORE = 'cabinet.notes.tabs';
+const STORE = 'cabinet.tabs';
 
-export const noteKey = (id: string): TabKey => `n:${id}`;
-export const folderTab = (path: string): TabKey => `f:${path}`;
-export const tabNote = (key: TabKey): string | null => (key.startsWith('n:') ? key.slice(2) : null);
-export const tabFolder = (key: TabKey): string | null => (key.startsWith('f:') ? key.slice(2) : null);
+export const noteKey = (id: string): TabKey => `item:${id}`;
+export const folderTab = (path: string): TabKey => `folder:${path}`;
+export const tabNote = (key: TabKey): string | null => (key.startsWith('item:') ? key.slice('item:'.length) : null);
+export const tabFolder = (key: TabKey): string | null => (key.startsWith('folder:') ? key.slice('folder:'.length) : null);
 
 /** Showing something: switch to its tab, or put it in the current tab, or in a new one next to it. */
 export function showTab(s: TabState, key: TabKey, newTab: boolean): TabState {
@@ -39,6 +40,15 @@ export function closeTabs(s: TabState, gone: (key: TabKey) => boolean): TabState
   return { tabs, active: right ?? left ?? null };
 }
 
+/** Put a tab right before another one, or at the end. */
+export function moveTab(s: TabState, key: TabKey, before: TabKey | null): TabState {
+  if (key === before || !s.tabs.includes(key)) return s;
+  const tabs = s.tabs.filter((t) => t !== key);
+  const at = before ? tabs.indexOf(before) : -1;
+  tabs.splice(at < 0 ? tabs.length : at, 0, key);
+  return { ...s, tabs };
+}
+
 /** A renamed or moved folder keeps its tab, and so do the folders inside it. */
 export function moveFolderTabs(s: TabState, from: string, to: string): TabState {
   const move = (k: TabKey) => {
@@ -58,7 +68,7 @@ export function replaceTab(s: TabState, from: TabKey, to: TabKey): TabState {
 function load(): TabState {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) ?? '') as TabState;
-    const tabs = Array.isArray(s.tabs) ? [...new Set(s.tabs.filter((t) => typeof t === 'string' && /^[nf]:/.test(t)))] : [];
+    const tabs = Array.isArray(s.tabs) ? [...new Set(s.tabs.filter((t) => typeof t === 'string' && !!t))] : [];
     return { tabs, active: s.active && tabs.includes(s.active) ? s.active : (tabs[0] ?? null) };
   } catch {
     return { tabs: [], active: null };
@@ -90,8 +100,13 @@ export function useTabs(): TabState {
   }, getTabs);
 }
 
+/** Where each tab was last: the filters of a list, the month of a calendar. */
+const places = new Map<TabKey, string>();
+export const rememberPlace = (key: TabKey, href: string) => void places.set(key, href);
+export const placeOf = (key: TabKey): string | undefined => places.get(key);
+
 let wantNewTab = false;
-/** The next note or folder that opens gets its own tab. */
+/** Whatever opens next gets its own tab. */
 export function openInNewTab() {
   wantNewTab = true;
 }

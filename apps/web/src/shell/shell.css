@@ -1,0 +1,731 @@
+/* The window: sidebar, tabs, the sheet the page is on, something beside it, and the tools down the right edge.
+   Only the sheets have a border; everything around them sits on the window's own colour. */
+
+.sh {
+  --sh-top: 42px;
+  --sh-gap: 9px;
+  display: grid;
+  grid-template:
+    'side top rail' var(--sh-top)
+    'side stage rail' minmax(0, 1fr)
+    / var(--sh-gap) minmax(0, 1fr) var(--sh-gap);
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-sidebar);
+  color: var(--color-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sh[data-side] {
+  /* Its width is remembered: in a narrow window the page still gets most of it. */
+  grid-template-columns: min(var(--sh-side), 34vw) minmax(0, 1fr) var(--sh-gap);
+}
+.sh[data-rail] {
+  grid-template-columns: var(--sh-gap) minmax(0, 1fr) 40px;
+}
+.sh[data-side][data-rail] {
+  grid-template-columns: min(var(--sh-side), 34vw) minmax(0, 1fr) 40px;
+}
+.sh:not([data-side]) > .sh-side,
+.sh:not([data-rail]) > .sh-rail {
+  display: none;
+}
+
+/* ------------------------------------------------------------ the sidebar */
+.sh-side {
+  position: relative;
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0 8px 0 9px;
+}
+.sh-side > .resize-edge {
+  top: var(--sh-top);
+  right: -4px;
+}
+.sh-side-top {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  height: var(--sh-top);
+  padding-left: 7px;
+}
+.sh-space {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sh-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--color-sidebar);
+  border-radius: 50%;
+  background: #8c5fe0;
+  box-sizing: content-box;
+}
+.sh-found {
+  width: 322px;
+  padding: 3px 14px 6px;
+}
+.sh-new {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 3px 0 8px;
+}
+.sh-new-button {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.sh-new-button[data-square] {
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  padding: 0;
+}
+.sh-new-button:hover,
+.sh-new-button[data-state='open'] {
+  border-color: var(--color-rule-strong);
+}
+.sh-new-button svg {
+  width: 15px;
+  height: 15px;
+}
+.sh-side-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px 16px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+
+.sh-row {
+  position: relative;
+}
+.sh-row > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 27px;
+  padding: 0 6px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.sh-row > a > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0 1.5px;
+  color: var(--color-ink-soft);
+}
+.sh-row:hover > a,
+.sh-row:has([data-state='open']) > a,
+.sh-row[data-state='open'] > a {
+  background: var(--hover);
+}
+.sh-row > a[aria-current] {
+  background: var(--press);
+  font-weight: 500;
+}
+.sh-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-row[data-kid] > a {
+  height: 25px;
+  padding-left: 25px;
+  color: var(--color-ink-soft);
+}
+.sh-row[data-dim] .sh-name {
+  color: var(--color-faded);
+}
+.sh-count {
+  padding-right: 2px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sh-acts {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.sh-acts > button,
+.sh-sec > button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  color: var(--color-faded);
+}
+.sh-acts > button:hover,
+.sh-sec > button:hover {
+  background: var(--press);
+  color: var(--color-ink);
+}
+.sh-acts svg,
+.sh-sec svg {
+  width: 13px;
+  height: 13px;
+}
+.sh-row:is(:hover, :has(:focus-visible), :has([data-state='open'])) > .sh-acts {
+  opacity: 1;
+  pointer-events: auto;
+}
+.sh-row:has(> .sh-acts):is(:hover, :has(:focus-visible), :has([data-state='open'])) > a {
+  padding-right: 48px;
+}
+.sh-row:has(> .sh-acts):is(:hover, :has(:focus-visible), :has([data-state='open'])) .sh-count {
+  display: none;
+}
+.sh-twist {
+  position: absolute;
+  top: 4px;
+  left: -7px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 20px;
+  color: var(--color-faded);
+  opacity: 0;
+}
+.sh-twist svg {
+  width: 11px;
+  height: 11px;
+  transition: transform 120ms;
+}
+.sh-twist[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.sh-row:is(:hover, :has(:focus-visible)) > .sh-twist {
+  opacity: 1;
+}
+.sh-sec {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 25px;
+  margin: 12px 0 0;
+  padding: 0 4px 0 6px;
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sh-sec > button {
+  opacity: 0;
+}
+section:is(:hover, :focus-within) > .sh-sec > button {
+  opacity: 1;
+}
+.sh-hint {
+  padding: 4px 6px;
+  color: var(--color-faded);
+}
+.sh-more {
+  height: 24px;
+  width: 100%;
+  padding-left: 48px;
+  color: var(--color-faded);
+  font-size: 12px;
+  text-align: left;
+}
+.sh-more:hover {
+  color: var(--color-ink);
+}
+.sh-pins [data-before] {
+  box-shadow: 0 -2px var(--color-lamp);
+}
+.sh-pins[data-over] {
+  border-radius: 8px;
+  box-shadow: 0 2px var(--color-lamp);
+}
+
+.sh-foot {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  height: 38px;
+}
+.sh-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+  padding-right: 5px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sh-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sh-status > i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-rule-strong);
+}
+.sh-status[data-state='online'] > i {
+  background: var(--color-canvas-4);
+}
+/* Quiet while everything is well. */
+.sh-status[data-state='online'] > span {
+  display: none;
+}
+.sh-status[data-state='offline'] > i {
+  background: var(--color-alert);
+}
+
+/* ------------------------------------------------------------ tabs */
+.sh-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 2px;
+}
+.sh-top-side {
+  display: flex;
+  gap: 2px;
+}
+.sh-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sh-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 64px;
+  max-width: 180px;
+  height: 29px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--color-faded);
+}
+.sh-tab[data-active] {
+  flex-shrink: 0;
+  border-color: var(--color-rule);
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
+}
+.sh-tab:not([data-active]):hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.sh-tab > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 8px;
+}
+.sh-tab > button:first-child > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sh-tab-close {
+  position: absolute;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  background: inherit;
+  opacity: 0;
+}
+.sh-tab-close svg {
+  width: 11px;
+  height: 11px;
+}
+.sh-tab:is(:hover, :focus-within) > .sh-tab-close {
+  opacity: 1;
+}
+.sh-tab:is(:hover, :focus-within) > button:first-child:not(:last-child) > span:last-child {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent calc(100% - 12px));
+}
+.sh-tab-close:hover {
+  color: var(--color-ink);
+  background: var(--press);
+}
+.sh-tab[data-before]::before,
+.sh-tabs[data-over]::after {
+  content: '';
+  flex: none;
+  width: 2px;
+  height: 20px;
+  border-radius: 2px;
+  background: var(--color-lamp);
+}
+.sh-tab[data-before]::before {
+  position: absolute;
+  left: -2px;
+}
+.sh-top-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding-left: 8px;
+}
+#top-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#top-actions .ui-button {
+  height: 28px;
+}
+.sh-phone-name,
+.sh-phone-only,
+.sh-phone,
+.sh-veil {
+  display: none;
+}
+
+/* ------------------------------------------------------------ the tools */
+.sh-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding-top: 8px;
+}
+.sh-rail > .ui-icon:first-child {
+  margin-bottom: 10px;
+}
+/* What each is, next to it. */
+.sh-rail > .ui-icon::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: 50%;
+  right: 32px;
+  z-index: 20;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--dark);
+  color: var(--on-dark);
+  font-size: 11.5px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.sh-rail > .ui-icon:is(:hover, :focus-visible)::after {
+  opacity: 1;
+  transition: opacity 100ms 250ms;
+}
+
+/* ------------------------------------------------------------ the sheets */
+.sh-stage {
+  grid-area: stage;
+  position: relative;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: var(--sh-gap);
+}
+.sh-sheet,
+.sh-beside {
+  position: relative;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sheet);
+  background: var(--color-paper);
+}
+.sh-sheet {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  /* Pages fit themselves to the sheet, not the window: `@container sheet (max-width: …)`. */
+  container: sheet / inline-size;
+  font-size: 13.5px;
+}
+.sh-scroll {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+}
+.sh-page {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 30px 36px 80px;
+}
+@container sheet (max-width: 720px) {
+  .sh-page {
+    padding: 22px 20px 60px;
+  }
+}
+.sh-beside {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-width: 60%;
+  container: beside / inline-size;
+}
+.sh-beside > header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  height: 42px;
+  padding: 0 8px 0 14px;
+}
+.sh-beside > header > h2 {
+  flex: 1;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sh-beside-body {
+  flex: 1;
+  min-height: 0;
+  padding: 2px 14px 18px;
+  overflow-y: auto;
+}
+
+/* Narrow windows: what is beside lies over the page. */
+@media (max-width: 1000px) {
+  .sh-beside {
+    position: absolute;
+    inset: 0 0 var(--sh-gap) auto;
+    z-index: 30;
+    box-shadow: var(--shadow-lift);
+  }
+  .sh-tab {
+    max-width: 132px;
+  }
+}
+
+/* The Mac app has no title bar of its own: the window's three buttons sit at the top left. */
+html.cabinet-mac .sh-side-top,
+html.cabinet-mac .sh:not([data-side]) .sh-top {
+  padding-left: 76px;
+}
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 760px) {
+  :root {
+    --tabbar-h: calc(54px + env(safe-area-inset-bottom));
+  }
+  .sh,
+  .sh[data-side],
+  .sh[data-rail],
+  .sh[data-side][data-rail] {
+    --sh-gap: 0px;
+    --sh-top: 48px;
+    grid-template:
+      'top' calc(var(--sh-top) + env(safe-area-inset-top))
+      'stage' minmax(0, 1fr)
+      'phone' var(--tabbar-h)
+      / minmax(0, 1fr);
+    background: var(--color-paper);
+  }
+  .sh[data-full-bleed]:has(.cv-root) {
+    grid-template-rows: 0 minmax(0, 1fr) var(--tabbar-h);
+  }
+  .sh[data-full-bleed]:has(.cv-root) > .sh-top {
+    display: none;
+  }
+  .sh-sheet,
+  .sh-beside {
+    border: 0;
+    border-radius: 0;
+  }
+  .sh-sheet {
+    font-size: 15px;
+  }
+  .sh-top {
+    padding: env(safe-area-inset-top) 8px 0 18px;
+  }
+  .sh-top > :is(.ui-icon, .sh-tabs, .sh-top-side),
+  .sh-rail-show,
+  .sh > .sh-rail {
+    display: none;
+  }
+  .sh-phone-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sh-phone-only {
+    display: grid;
+    width: 40px;
+    height: 40px;
+  }
+  .sh-phone-only svg {
+    width: 19px;
+    height: 19px;
+  }
+  .sh-beside {
+    inset: 0;
+    width: auto !important;
+    max-width: none;
+  }
+  .sh-beside > .resize-edge {
+    display: none;
+  }
+
+  .sh-phone {
+    grid-area: phone;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 5px max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
+    border-top: 1px solid var(--color-rule);
+    background: var(--color-sidebar);
+  }
+  .sh-phone > :is(a, button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--color-faded);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .sh-phone > :is([aria-current], [aria-expanded='true']) {
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+  .sh-phone svg {
+    width: 20px;
+    height: 20px;
+  }
+  .sh-phone > button > span {
+    position: relative;
+  }
+  .sh-phone .sh-dot {
+    top: -2px;
+    right: -3px;
+  }
+
+  /* The sidebar, over the page. */
+  .sh > .sh-side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 46;
+    display: flex;
+    width: min(310px, 84vw);
+    padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom) max(12px, env(safe-area-inset-left));
+    background: var(--color-sidebar);
+    box-shadow: var(--shadow-lift);
+    font-size: 15px;
+    visibility: hidden;
+    transform: translateX(-102%);
+    transition:
+      transform var(--motion-fast) var(--ease-move),
+      visibility 0s var(--motion-fast);
+  }
+  .sh[data-drawer] > .sh-side {
+    visibility: visible;
+    transform: none;
+    transition: transform var(--motion-move) var(--ease-move);
+  }
+  .sh[data-drawer] > .sh-veil {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    display: block;
+    background: rgb(20 16 8 / 30%);
+  }
+  .sh-side > .resize-edge {
+    display: none;
+  }
+  .sh-space {
+    font-size: 16px;
+  }
+  .sh-new-button {
+    height: 40px;
+  }
+  .sh-new-button[data-square] {
+    width: 42px;
+  }
+  .sh-row > a,
+  .sh-row[data-kid] > a {
+    height: 40px;
+  }
+  .sh-sec,
+  .sh-more,
+  .sh-count {
+    font-size: 13px;
+  }
+  .sh-twist {
+    top: 8px;
+    left: -10px;
+    width: 18px;
+    height: 24px;
+    opacity: 1;
+  }
+  .sh-acts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sh-acts > button {
+    width: 34px;
+    height: 34px;
+  }
+  .sh-acts > button:first-child:not(:last-child) {
+    display: none;
+  }
+  .sh-acts svg {
+    width: 16px;
+    height: 16px;
+  }
+  .sh-row:has(> .sh-acts) > a {
+    padding-right: 40px;
+  }
+  .sh-foot {
+    height: 48px;
+  }
+  .sh-foot .ui-icon {
+    width: 38px;
+    height: 38px;
+  }
+}

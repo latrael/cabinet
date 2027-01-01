@@ -110,6 +110,9 @@ export function homeRoutes(ctx: ServerContext) {
     }),
   );
 
+  /** A few items at once, for lists that only know their ids. */
+  app.get('/summaries', tryIt((c) => ({ items: lib().index.getSummaries((c.req.query('ids') ?? '').split(',').filter(Boolean).slice(0, 200)) })));
+
   // ------------------------------------------------------------ Home and the pins
 
   /** The items the refs name, by ref. A ref to something deleted is missing. */

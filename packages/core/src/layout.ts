@@ -4,16 +4,17 @@
 /**
  * Something in Cabinet, as one piece of text. Pins, lists of pages and tabs all use these:
  * `item:<id>`, `kind:project`, `canvas:main`, `day:2026-12-31`, `folder:Econ 101`, `search:status:parked`,
- * or a place on its own: `home`, `today`, `tasks`, `library`.
+ * or a place on its own, such as `home` or `tasks` (see PLACES).
  */
 export type Ref = string;
 
 export const REF_TYPES = ['item', 'kind', 'canvas', 'day', 'folder', 'search'] as const;
 export type RefType = (typeof REF_TYPES)[number];
-export const PLACES = ['home', 'today', 'tasks', 'library'] as const;
+export const PLACES = ['home', 'today', 'tasks', 'library', 'folders', 'inbox', 'canvases', 'graph', 'chat', 'profile', 'settings'] as const;
+export type Place = (typeof PLACES)[number];
 
-export function parseRef(ref: Ref): { type: RefType | 'place'; value: string } | null {
-  if ((PLACES as readonly string[]).includes(ref)) return { type: 'place', value: ref };
+export function parseRef(ref: Ref): { type: RefType; value: string } | { type: 'place'; value: Place } | null {
+  if ((PLACES as readonly string[]).includes(ref)) return { type: 'place', value: ref as Place };
   const at = ref.indexOf(':');
   const type = ref.slice(0, at) as RefType;
   const value = ref.slice(at + 1);

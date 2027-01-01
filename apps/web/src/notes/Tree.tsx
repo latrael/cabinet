@@ -6,10 +6,10 @@ import { api, type SearchHit } from '../lib/api.ts';
 import { MOD } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
 import type { NoteActions } from './actions.ts';
-import { MenuButton, RightClick, type MenuEntry } from './menus.tsx';
+import { MenuButton, RightClick, type MenuEntry } from '../ui/menus.tsx';
 import type { Moving } from './MoveDialog.tsx';
 import { ancestors, treeRows, type TreeRow } from './rows.ts';
-import { folderTab, noteKey, type TabKey } from './tabs.ts';
+import { folderTab, noteKey, type TabKey } from '../shell/tabs.ts';
 
 const OPEN = 'cabinet.notes.open';
 const NOTE = 'application/x-cabinet-note';

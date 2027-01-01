@@ -55,44 +55,6 @@
   line-height: 1.5;
 }
 
-.nt-menu {
-  z-index: 60;
-  min-width: 190px;
-  max-width: 320px;
-  padding: 4px;
-  border: 1px solid var(--color-rule-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-card);
-  box-shadow: var(--shadow-lift);
-  font-size: 13.5px;
-}
-.nt-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 4px;
-  outline: none;
-  cursor: pointer;
-}
-.nt-menu-item svg {
-  flex: none;
-}
-.nt-menu-item[data-highlighted] {
-  background: var(--color-paper-deep);
-}
-.nt-menu-item[data-danger] {
-  color: var(--color-alert);
-}
-.nt-menu-item[data-danger][data-highlighted] {
-  background: var(--color-alert-wash);
-}
-.nt-menu-line {
-  height: 1px;
-  margin: 4px 0;
-  background: var(--color-rule);
-}
-
 /* ------------------------------------------------------------ the tree */
 .nt-tree {
   display: flex;
@@ -263,80 +225,12 @@
   left: -5px;
   z-index: 6;
 }
-.nt-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  height: var(--nt-head);
-  padding: 0 10px 0 8px;
-  border-bottom: 1px solid var(--color-rule);
-  background: color-mix(in srgb, var(--color-sidebar) 45%, var(--color-paper));
-}
-.nt-tabstrip {
-  display: flex;
-  align-items: flex-end;
-  align-self: stretch;
-  gap: 2px;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.nt-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 0 1 190px;
-  min-width: 96px;
-  height: 34px;
-  padding-right: 5px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 7px 7px 0 0;
-  color: var(--color-faded);
-}
-.nt-tab:hover {
-  background: var(--nt-hover);
-  color: var(--color-ink);
-}
-.nt-tab[data-active] {
-  margin-bottom: -1px;
-  height: 35px;
-  border-color: var(--color-rule);
-  background: var(--color-paper);
-  color: var(--color-ink);
-}
-.nt-tab > [role='tab'] {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0 4px 0 10px;
-}
-.nt-tab > [role='tab'] > svg {
-  flex: none;
-}
-.nt-tab-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  color: var(--color-faded);
-  opacity: 0;
-}
-.nt-tab:hover > .nt-tab-close,
-.nt-tab[data-active] > .nt-tab-close,
-.nt-tab-close:focus-visible {
-  opacity: 1;
-}
-.nt-tab-close:hover {
-  background: var(--nt-hover);
-  color: var(--color-ink);
+/* Folded away: the button that brings it back. */
+.nt-main > .nt-fold {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
 }
 
 /* ------------------------------------------------------------ the open note */
@@ -710,18 +604,11 @@
   background: var(--color-lamp-wash);
 }
 
-/* The Mac app draws its title bar over the page: the top strip stays free to drag the window by. */
-html.cabinet-mac .nt-tree,
-html.cabinet-mac .nt-main {
-  padding-top: 28px;
-}
-
 /* ------------------------------------------------------------ phones: the tree, then the note */
 @media (max-width: 760px) {
   .nt,
   .nt[data-tree] {
     grid-template-columns: minmax(0, 1fr);
-    padding-top: env(safe-area-inset-top);
   }
   .nt[data-view='tree'] .nt-main,
   .nt[data-view='page'] .nt-tree {
@@ -763,8 +650,7 @@ html.cabinet-mac .nt-main {
     width: 38px;
     height: 38px;
   }
-  .nt-tabs,
-  .nt-tree .nt-fold,
+  .nt-fold,
   .nt-main > .resize-edge {
     display: none;
   }

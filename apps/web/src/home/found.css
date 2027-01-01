@@ -1,0 +1,39 @@
+/* What was found for you. */
+.fo-list > li {
+  padding: 9px 0 10px;
+  border-top: 1px solid color-mix(in srgb, var(--h, #8c5fe0) 17%, var(--color-paper));
+  font-size: 13px;
+  line-height: 1.45;
+}
+.fo-list > li:first-child {
+  border-top: 0;
+}
+.fo-list .ui-mention {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+}
+.fo-acts {
+  display: flex;
+  gap: 12px;
+  margin-top: 7px;
+  font-size: 12px;
+}
+.fo-acts button {
+  color: color-mix(in srgb, #8c5fe0 62%, var(--color-ink));
+  font-weight: 500;
+}
+.fo-acts button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fo-acts span {
+  margin-left: auto;
+  color: var(--color-faded);
+}
+.fo-none {
+  padding: 9px 0 10px;
+  color: var(--color-faded);
+  font-size: 13px;
+}

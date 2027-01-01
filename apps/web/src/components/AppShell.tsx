@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Outlet, useMatches } from '@tanstack/react-router';
 import { api, setUnauthorizedHandler } from '../lib/api.ts';
-import { useLibraryEvents } from '../lib/events.ts';
-import { capturePlacement, getUi, openCapture, setUi } from '../lib/store.ts';
-import { CanvasDialogs } from '../canvas/CanvasDialogs.tsx';
-import { CaptureSheet, isUrl } from './CaptureSheet.tsx';
-import { CommandPalette } from './CommandPalette.tsx';
-import { PhoneHeader, Sidebar, TabBar } from './Sidebar.tsx';
-import { Toasts } from './Toasts.tsx';
+import { REF_MIME } from '../lib/go.tsx';
+import { LIBRARY_ITEM_MIME } from '../lib/library-drag.ts';
+import { capturePlacement, getUi, openCapture, openPalette, setUi } from '../lib/store.ts';
+import { Shell } from '../shell/Shell.tsx';
+import { isUrl } from './CaptureSheet.tsx';
 import { Login } from './Login.tsx';
 
 function isEditable(el: EventTarget | null): boolean {
@@ -48,7 +45,8 @@ export function AppShell() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setUi((s) => ({ palette: !s.palette, paletteMode: 'search' }));
+        if (getUi().palette) setUi({ palette: false });
+        else openPalette();
       }
     };
     const onDragOver = (e: DragEvent) => {
@@ -57,6 +55,8 @@ export function AppShell() {
     const onDrop = (e: DragEvent) => {
       const dt = e.dataTransfer;
       if (!dt || (e.target as HTMLElement).closest?.('[data-dropzone]')) return;
+      // Something of Cabinet's own, let go where it has no place.
+      if (dt.types.includes(REF_MIME) || dt.types.includes(LIBRARY_ITEM_MIME)) return;
       const placement = capturePlacement({ x: e.clientX, y: e.clientY });
       const files = [...dt.files];
       if (files.length) {
@@ -85,37 +85,4 @@ export function AppShell() {
   if (authed === false) return <Login onDone={() => setAuthed(true)} />;
   if (authed === null) return null;
   return <Shell />;
-}
-
-declare module '@tanstack/react-router' {
-  interface StaticDataRouteOption {
-    /** The page fills the main area edge to edge with no page scroll (the canvas). */
-    fullBleed?: boolean;
-  }
-}
-
-/** Sidebar on the left (a tab bar at the bottom on phones), the page on the right. The SSE stream keeps both live. */
-function Shell() {
-  useLibraryEvents();
-  const fullBleed = useMatches({ select: (matches) => matches.some((m) => m.staticData?.fullBleed) });
-  return (
-    <div className="app-shell" data-full-bleed={fullBleed || undefined}>
-      <Sidebar />
-      <main className="app-main">
-        <PhoneHeader />
-        {fullBleed ? (
-          <Outlet />
-        ) : (
-          <div className="mx-auto w-full max-w-[1140px] px-4 pt-4 pb-24 md:px-10 md:pt-8">
-            <Outlet />
-          </div>
-        )}
-      </main>
-      <TabBar />
-      <CaptureSheet />
-      <CommandPalette />
-      <CanvasDialogs />
-      <Toasts />
-    </div>
-  );
 }

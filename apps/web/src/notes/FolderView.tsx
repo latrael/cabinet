@@ -7,11 +7,11 @@ import { ApiError } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
 import type { NoteActions } from './actions.ts';
 import { folderQuery } from './api.ts';
-import { MenuButton } from './menus.tsx';
+import { MenuButton } from '../ui/menus.tsx';
 import type { Moving } from './MoveDialog.tsx';
 import { Crumbs } from './NoteView.tsx';
 import { notesIn } from './rows.ts';
-import { closeTabs, folderTab, getTabs, replaceTab, setTabs } from './tabs.ts';
+import { closeTabs, folderTab, getTabs, replaceTab, setTabs } from '../shell/tabs.ts';
 
 /** A folder's own page: what is in it, and what links to it with `[[Folder/]]`. */
 export function FolderView({ path, tree, phone, actions, onMove }: { path: string; tree: NotesTree | undefined; phone: boolean; actions: NoteActions; onMove: (moving: Moving) => void }) {
