@@ -27,9 +27,12 @@
 .sh[data-side][data-rail] {
   grid-template-columns: min(var(--sh-side), 34vw) minmax(0, 1fr) 40px;
 }
-.sh:not([data-side]) > .sh-side,
-.sh:not([data-rail]) > .sh-rail {
-  display: none;
+/* On phones it is a drawer, folded or not. */
+@media (min-width: 761px) {
+  .sh:not([data-side]) > .sh-side,
+  .sh:not([data-rail]) > .sh-rail {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------ the sidebar */
@@ -250,11 +253,13 @@ section:is(:hover, :focus-within) > .sh-sec > button {
   color: var(--color-faded);
 }
 .sh-more {
+  display: block;
   height: 24px;
   width: 100%;
   padding-left: 48px;
   color: var(--color-faded);
   font-size: 12px;
+  line-height: 24px;
   text-align: left;
 }
 .sh-more:hover {
@@ -306,6 +311,30 @@ section:is(:hover, :focus-within) > .sh-sec > button {
 }
 .sh-status[data-state='offline'] > i {
   background: var(--color-alert);
+}
+
+/* The card catalogue: each kind is a drawer front, with how many cards it holds on its label. */
+[data-theme='catalogue'] [data-testid='kinds'] .sh-row:not([data-kid]) {
+  margin-bottom: 2px;
+}
+[data-theme='catalogue'] [data-testid='kinds'] .sh-row:not([data-kid]) > a {
+  background: color-mix(in srgb, var(--color-paper-deep) 50%, var(--color-sidebar));
+  box-shadow:
+    inset 0 0 0 1px var(--color-rule),
+    inset 0 -2px var(--color-sidebar);
+}
+[data-theme='catalogue'] [data-testid='kinds'] .sh-row:not([data-kid]):is(:hover, :has([data-state='open'])) > a,
+[data-theme='catalogue'] [data-testid='kinds'] .sh-row:not([data-kid]) > a[aria-current] {
+  background: var(--color-paper-deep);
+}
+[data-theme='catalogue'] [data-testid='kinds'] .sh-row:not([data-kid]) .sh-count {
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--color-label-brass) 45%, transparent);
+  border-radius: 3px;
+  background: var(--color-label-plate);
+  color: var(--color-brass);
+  font-size: 11px;
+  line-height: 15px;
 }
 
 /* ------------------------------------------------------------ tabs */
@@ -360,10 +389,13 @@ section:is(:hover, :focus-within) > .sh-sec > button {
   height: 100%;
   padding: 0 10px 0 8px;
 }
+/* A narrow tab shows as many letters as it can; the last of them fade. */
 .sh-tab > button:first-child > span:last-child {
   overflow: hidden;
-  text-overflow: ellipsis;
+  margin-right: -8px;
+  padding-right: 8px;
   white-space: nowrap;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
 }
 .sh-tab-close {
   position: absolute;

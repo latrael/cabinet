@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useCanGoBack, useRouter } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight, ListX, PanelLeft, PanelRight, Plus, Search, X } from 'lucide-react';
 import type { Ref } from '@cabinet/core/layout';
@@ -26,7 +26,7 @@ function useCanGoForward(): boolean {
   return can;
 }
 
-function Tab({ info, active, only, before, onShow, onClose, onOthers, onOver }: { info: RefInfo; active: boolean; only: boolean; before: boolean; onShow: () => void; onClose: () => void; onOthers: () => void; onOver: (e: DragEvent) => void }) {
+function Tab({ info, active, stop, only, before, onShow, onClose, onOthers, onOver }: { info: RefInfo; active: boolean; /** The one the Tab key stops at. */ stop: boolean; only: boolean; before: boolean; onShow: () => void; onClose: () => void; onOthers: () => void; onOver: (e: DragEvent) => void }) {
   const menu = useRefMenu();
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -48,12 +48,12 @@ function Tab({ info, active, only, before, onShow, onClose, onOthers, onOver }: 
         onAuxClick={(e) => e.button === 1 && onClose()}
         onMouseDown={(e) => e.button === 1 && e.preventDefault()}
       >
-        <button type="button" role="tab" aria-selected={active} onClick={onShow} title={info.title}>
+        <button type="button" role="tab" aria-selected={active} tabIndex={stop ? 0 : -1} onClick={onShow} title={info.title}>
           <Face info={info} size="xs" />
           <span>{info.title}</span>
         </button>
         {!(only && info.ref === 'home') && (
-          <button type="button" className="sh-tab-close" aria-label={`Close ${info.title}`} onClick={onClose}>
+          <button type="button" className="sh-tab-close" tabIndex={-1} aria-label={`Close ${info.title}`} onClick={onClose}>
             <X aria-hidden />
           </button>
         )}
@@ -80,6 +80,20 @@ export function TopBar({ side, onSide, rail, onRail, onShow, onClose }: TopBarPr
   const { tabs, active } = useTabs();
   const info = useRefs(tabs);
   const news = useNewMenu();
+  const row = useRef<HTMLDivElement>(null);
+  /** The Tab key stops here once: the arrows go along the tabs, Delete closes one. */
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const i = all.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    const to = { ArrowRight: (i + 1) % all.length, ArrowLeft: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (to !== undefined) all[to].focus();
+    else if (e.key === 'Delete' || e.key === 'Backspace') {
+      onClose((k) => k === tabs[i]);
+      requestAnimationFrame(() => row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
+    } else return;
+    e.preventDefault();
+  };
   const [at, setAt] = useState<Ref | 'end' | null>(null);
   const over = (e: DragEvent, ref: Ref | 'end') => {
     if (!e.dataTransfer.types.includes(REF_MIME)) return;
@@ -103,9 +117,13 @@ export function TopBar({ side, onSide, rail, onRail, onShow, onClose }: TopBarPr
       <IconButton className="sh-history" icon={ChevronLeft} label="Back" disabled={!back} onClick={() => router.history.back()} />
       <IconButton className="sh-history" icon={ChevronRight} label="Forward" disabled={!forward} onClick={() => router.history.forward()} />
       <div
+        ref={row}
         className="sh-tabs"
         role="tablist"
         aria-label="Open tabs"
+        onKeyDown={onKey}
+        // A mouse wheel only turns one way.
+        onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}
         data-testid="tabs"
         data-over={at === 'end' || undefined}
         onDragOver={(e) => over(e, 'end')}
@@ -125,6 +143,7 @@ export function TopBar({ side, onSide, rail, onRail, onShow, onClose }: TopBarPr
             key={key}
             info={info(key)}
             active={key === active}
+            stop={key === (active ?? tabs[0])}
             only={tabs.length === 1}
             before={at === key}
             onShow={() => onShow(key)}

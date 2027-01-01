@@ -156,20 +156,25 @@ function useOpenKinds() {
   };
 }
 
-/** How many show before "3 more". */
+/** How many show before "3 more", and at most after it: the rest is on the kind's own page. */
 const CAP = 8;
-function Capped({ rows }: { rows: ReactNode[] }) {
-  const [all, setAll] = useState(false);
+const MOST = 40;
+/** `all` is the page that has every one of them. */
+function Capped({ rows, all }: { rows: ReactNode[]; all: Ref }) {
+  const [more, setMore] = useState(false);
   // One more line would take the room of the button.
-  const cut = !all && rows.length > CAP + 1;
+  if (rows.length <= CAP + 1) return rows;
   return (
     <>
-      {cut ? rows.slice(0, CAP) : rows}
-      {cut && (
-        <button type="button" className="sh-more" onClick={() => setAll(true)}>
-          {rows.length - CAP} more
-        </button>
+      {rows.slice(0, more ? MOST : CAP)}
+      {more && rows.length > MOST && (
+        <RefLink to={all} className="sh-more" draggable={false}>
+          See all {rows.length}
+        </RefLink>
       )}
+      <button type="button" className="sh-more" aria-expanded={more} onClick={() => setMore(!more)}>
+        {more ? 'Show fewer' : `${rows.length - CAP} more`}
+      </button>
     </>
   );
 }
@@ -188,12 +193,12 @@ function KindItems({ kind }: { kind: Kind }) {
     return (resting(i) ? 100 : 0) + (at < 0 ? stages.length : at);
   };
   const list = [...(items ?? [])].sort((a, b) => rank(a) - rank(b));
-  return <Capped rows={list.map((i) => <Row key={i.id} kid dim={resting(i)} info={itemInfo(i, kinds)} />)} />;
+  return <Capped all={`kind:${kind.id}`} rows={list.map((i) => <Row key={i.id} kid dim={resting(i)} info={itemInfo(i, kinds)} />)} />;
 }
 
 function CanvasItems() {
   const canvases = byRecent(useQuery(canvasesQuery).data ?? []);
-  return <Capped rows={canvases.map((c) => <Row key={c.slug} kid info={{ ref: `canvas:${c.slug}`, title: c.name, icon: 'frame', color: 'teal' }} />)} />;
+  return <Capped all="canvases" rows={canvases.map((c) => <Row key={c.slug} kid info={{ ref: `canvas:${c.slug}`, title: c.name, icon: 'frame', color: 'teal' }} />)} />;
 }
 
 function Kinds() {

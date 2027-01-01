@@ -136,6 +136,20 @@ export function Shell() {
     setDrawer(false);
   }
 
+  // The drawer has the keyboard while it is open, and Escape closes it.
+  useEffect(() => {
+    if (!drawer) return;
+    const from = document.activeElement as HTMLElement | null;
+    const side = panel.current;
+    side?.querySelector<HTMLElement>('nav a')?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && setDrawer(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (side?.contains(document.activeElement)) from?.focus({ preventScroll: true });
+    };
+  }, [drawer]);
+
   useEffect(() => dragsWindow(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
