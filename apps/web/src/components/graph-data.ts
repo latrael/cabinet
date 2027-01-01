@@ -8,6 +8,14 @@ export interface GraphData {
   edges: Array<{ source: string; target: string; kind: string }>;
 }
 
+/** Where to start when no item was asked for: the one with the most connections, or the first. */
+export function busiest(data: GraphData): string | undefined {
+  const degree = new Map<string, number>();
+  for (const e of data.edges) for (const id of [e.source, e.target]) degree.set(id, (degree.get(id) ?? 0) + 1);
+  const count = (n: ItemSummary) => degree.get(n.id) ?? 0;
+  return data.nodes.reduce<ItemSummary | undefined>((best, n) => (best && count(best) >= count(n) ? best : n), undefined)?.id;
+}
+
 /** The kinds in a graph with how many there are, in the order of the kinds. */
 export function graphKinds(data: GraphData | undefined, kinds: Kind[]): Array<{ kind: Kind; count: number }> {
   const counts = new Map<string, number>();

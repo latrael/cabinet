@@ -262,6 +262,18 @@
   height: 11px;
   color: var(--color-faded);
 }
+.pg-url {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+.pg-url > a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pg-empty,
 .pg-grow:has(> textarea:placeholder-shown:not(:focus)) {
   border-color: transparent;
@@ -348,6 +360,7 @@
   opacity: 0;
 }
 .pg-date:hover > .pg-mini,
+.pg-url:hover > .pg-mini,
 .pg-values:hover > .pg-mini,
 .pg-progress .pg-val + .pg-mini,
 .pg-mini:focus-visible {

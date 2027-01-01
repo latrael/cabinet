@@ -46,6 +46,7 @@ export function GraphCanvas({
   onOpen,
   labels = true,
   selected,
+  framed = false,
 }: {
   data: GraphData | undefined;
   /** In pixels, or as tall as what it is in. */
@@ -54,6 +55,8 @@ export function GraphCanvas({
   onOpen?: (id: string) => void;
   labels?: boolean;
   selected?: string;
+  /** A heading and the picked dot lie over it, so the graph keeps clear of them while it fits itself. */
+  framed?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const positions = useRef(new Map<string, { x: number; y: number }>());
@@ -111,10 +114,12 @@ export function GraphCanvas({
       const xs = nodes.map((n) => n.x!);
       const ys = nodes.map((n) => n.y!);
       const pad = labels ? Math.min(72, width * 0.13) : 24;
+      // On a phone the picked dot's card is as wide as the graph.
+      const [above, below] = framed ? (width < 560 ? [60, 190] : [44, 24]) : [0, 0];
       const w = Math.max(1, Math.max(...xs) - Math.min(...xs));
       const h = Math.max(1, Math.max(...ys) - Math.min(...ys));
-      const k = Math.max(0.3, Math.min(1.6, Math.min((width - pad * 2) / w, (tall - pad * 2) / h)));
-      view.current = { k, x: -((Math.max(...xs) + Math.min(...xs)) / 2) * k, y: -((Math.max(...ys) + Math.min(...ys)) / 2) * k };
+      const k = Math.max(0.3, Math.min(1.6, Math.min((width - pad * 2) / w, (tall - above - below - pad * 2) / h)));
+      view.current = { k, x: -((Math.max(...xs) + Math.min(...xs)) / 2) * k, y: (above - below) / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * k };
     };
 
     let colors = readColors(el);
@@ -312,7 +317,7 @@ export function GraphCanvas({
       el.removeEventListener('dblclick', dbl);
       el.removeEventListener('wheel', wheel);
     };
-  }, [data, height, kinds, labels, selected]);
+  }, [data, height, kinds, labels, selected, framed]);
 
   return (
     <canvas

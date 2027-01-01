@@ -155,12 +155,12 @@ function UrlField({ field, value, save }: FieldProps) {
     );
   }
   return (
-    <>
+    <span className="pg-url">
       <a className="pg-val" href={url} target="_blank" rel="noreferrer" title={url}>
         {shortUrl(url)}
       </a>
       <IconButton className="pg-mini" icon={Pencil} label={`Change ${field.label}`} onClick={() => setEditing(true)} />
-    </>
+    </span>
   );
 }
 

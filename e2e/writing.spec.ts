@@ -279,7 +279,11 @@ test('a link to an item shows its name, and opens here, in a tab or beside', asy
   await open(page, 'Links', 'Talk to [[mina-okafor]] about it, and [[paper-lantern|the lamp]].\n\nEnd.');
   const here = page.url();
   for (const mode of ['writing', 'reading']) {
-    if (mode === 'reading') await page.keyboard.press('ControlOrMeta+e');
+    if (mode === 'reading') {
+      // The page beside has the keyboard since it opened.
+      await editor(page).getByText('End.').click();
+      await page.keyboard.press('ControlOrMeta+e');
+    }
     const at = mode === 'reading' ? reading(page) : editor(page);
     const person = at.locator('.ui-mention', { hasText: 'Mina Okafor' });
     await expect(person.locator('.ui-tile')).toBeVisible();

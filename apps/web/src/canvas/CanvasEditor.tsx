@@ -61,6 +61,9 @@ function takeReturn(slug: string): string[] {
   }
 }
 
+/** The canvas's name lies over its top and the tools over its bottom. */
+const OVER = { top: 36, bottom: 24 };
+
 /** Label of the undo step that places a library card (see `placeItem`); an image's fitted height is folded into it. */
 const PLACE_LABEL = 'Add card';
 
@@ -214,7 +217,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
   const boxes = useMemo(() => doc.nodes.map(nodeBox), [doc.nodes]);
   const itemFor = useCallback((n: CanvasNode) => (isKnownCanvasNode(n) && n.type === 'file' ? items[n.file] : undefined), [items]);
 
-  const { camera, setCamera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom, zoomTo } = useBoardCamera(slug, boxes, { storage: cameraStorage, step: 'quarter' });
+  const { camera, setCamera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom, zoomTo } = useBoardCamera(slug, boxes, { storage: cameraStorage, step: 'quarter', over: OVER });
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
 

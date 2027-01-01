@@ -266,8 +266,41 @@ export function excerpt(md: string, max = 220): string {
 
 /** A link with no label of its own, in text that is about to be shown. */
 const BARE_LINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?\]\]/g;
+
+/** Where a heading ends, and where anything else does, while the Markdown goes. */
+const HEAD_END = '\uE001';
+const PART_END = '\uE002';
+/** Mark where each heading, list item, table row and paragraph ends, so they don't run into each other on one line. */
+function markEnds(md: string): string {
+  const lines = md.split('\n');
+  const bare = (line: string | undefined) => (line ?? '').replace(/^[ \t>]+/, '').trimEnd();
+  let code = false;
+  return lines
+    .map((line, i) => {
+      const text = bare(line);
+      if (/^(```|~~~)/.test(text)) code = !code;
+      if (code || !text || /^(```|~~~|[\s:|-]+$)/.test(text)) return line;
+      if (/^(#{1,6}\s|\[![\w-]+[^\]]*\])/.test(text)) return line + HEAD_END;
+      if (text.startsWith('|')) return text.split(/(?<!\\)\|/).map((cell) => cell.trim()).filter(Boolean).join(', ') + PART_END;
+      return /^($|#{1,6}\s|[-*+]\s|\d+[.)]\s|\||\[!|```|~~~)/.test(bare(lines[i + 1])) ? line + PART_END : line;
+    })
+    .join('\n');
+}
+/** A full stop or a colon where a part ended without one, and nothing after the last. */
+function closeEnds(text: string): string {
+  return text
+    .replace(/([^\s\uE001\uE002]+)\s*([\uE001\uE002])\s*(?=(\S)?)/g, (_m, word: string, mark: string, next?: string) => {
+      if (!next) return word;
+      const closed = /[.!?:;,…]["'”’)]*$/.test(word) && !/\uE000\d+;$/.test(word);
+      return word + (closed ? ' ' : mark === HEAD_END ? ': ' : '. ');
+    })
+    .replace(/[\uE001\uE002]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
- * The opening of a note for a card: no Markdown and no task dates. Links without a label stay
+ * The opening of a note for a card: on one line, without Markdown and task dates. Links without a label stay
  * as `[[target]]`, because only the index knows what the other note is called (`nameLinks`).
  */
 export function opening(md: string, max = 220): string {
@@ -276,7 +309,7 @@ export function opening(md: string, max = 220): string {
   const kept = md
     .replace(/(^|[^!])\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?\]\]/g, (_m, before: string, target: string) => `${before}\uE000${links.push(target.trim()) - 1};`)
     .replace(/(^|\s)due:\d{4}-\d\d(?:-\d\d)?(?=$|[\s.,;)])/gm, '$1');
-  return shorten(toPlainText(kept), max).replace(/\uE000(\d+);/g, (_m, n: string) => `[[${links[Number(n)]}]]`);
+  return shorten(closeEnds(toPlainText(markEnds(kept))), max).replace(/\uE000(\d+);/g, (_m, n: string) => `[[${links[Number(n)]}]]`);
 }
 
 /** Put the other note's title where a bare link is. A link to nothing reads as words. */

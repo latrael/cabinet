@@ -87,7 +87,7 @@ export function Facts({ page, tasks, onTasks }: { page: PageModel; tasks: { done
       )}
       <Row icon={Clock} label="Changed">
         <span className="pg-val" title={longDate(item.updated)}>
-          {relTime(item.updated)}
+          {Date.now() - Date.parse(item.updated) < 7 * 86_400_000 ? relTime(item.updated) : longDate(item.updated)}
         </span>
       </Row>
       <Row icon={CalendarDays} label={summary.url || summary.attachment ? 'Saved' : 'Made'}>

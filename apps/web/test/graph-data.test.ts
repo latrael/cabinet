@@ -1,7 +1,7 @@
 // What the graph page shows: the kinds in it, and the graph without the ones that are off.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KINDS } from '@cabinet/core/kinds';
-import { graphKinds, shownGraph, type GraphData } from '../src/components/graph-data.ts';
+import { busiest, graphKinds, shownGraph, type GraphData } from '../src/components/graph-data.ts';
 import type { ItemSummary } from '../src/lib/api.ts';
 
 const item = (id: string, type: string, kind?: string) => ({ id, slug: id, title: id, type, tags: [], ...(kind ? { kind } : {}) }) as unknown as ItemSummary;
@@ -23,6 +23,15 @@ describe('graphKinds', () => {
   });
   it('is empty without a graph', () => {
     expect(graphKinds(undefined, DEFAULT_KINDS)).toEqual([]);
+  });
+});
+
+describe('busiest', () => {
+  it('is the item with the most connections, the first of them when there are more', () => {
+    expect(busiest(data)).toBe('bench');
+    expect(busiest({ ...data, edges: [edge('oak', 'glue'), edge('idea', 'glue')] })).toBe('glue');
+    expect(busiest({ ...data, edges: [] })).toBe('bench');
+    expect(busiest({ center: '', nodes: [], edges: [] })).toBeUndefined();
   });
 });
 

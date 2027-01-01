@@ -3,14 +3,19 @@ import { fieldList, groupField, isResting, parseProgress, type Kind } from '@cab
 import type { HomeBlock } from '@cabinet/core/layout';
 import type { ItemSummary } from '@cabinet/core/types';
 
-/** The items of a kind a block shows: those that are at the stage it asks for, what rests last. */
+/**
+ * The items of a kind a block shows: those that are at the stage it asks for, what rests last. In a library
+ * where nobody has said how things stand yet, those without a stage show instead of an empty block.
+ */
 export function pickItems(items: ItemSummary[], kind: Kind, where: HomeBlock['where'], limit: number): ItemSummary[] {
   const wanted = Object.entries(where ?? {});
   const passes = (i: ItemSummary) => wanted.every(([key, value]) => fieldList(i.fields?.[key]).some((v) => v.toLowerCase() === String(value).toLowerCase()));
   const group = groupField(kind);
   const rests = (i: ItemSummary) => (group && isResting(i.fields?.[group.id]) ? 1 : 0);
-  return items
-    .filter(passes)
+  const stage = group && where?.[group.id];
+  const unsaid = (i: ItemSummary) => !!stage && !isResting(String(stage)) && !fieldList(i.fields?.[group!.id]).length;
+  const found = items.filter(passes);
+  return (found.length ? found : items.filter(unsaid))
     .sort((a, b) => rests(a) - rests(b))
     .slice(0, limit);
 }

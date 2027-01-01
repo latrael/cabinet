@@ -144,6 +144,10 @@ describe('what the blocks show', () => {
     expect(names(pickItems(all, kind('project'), { stage: 'Active' }, 5))).toEqual(['Lamp', 'Shelf']);
     expect(names(pickItems(all, kind('project'), undefined, 2))).toEqual(['Lamp', 'Shelf']);
     expect(names(pickItems(all, kind('project'), undefined, 9)).at(-1)).toBe('Bench');
+    // nobody said how anything stands yet
+    const unsaid = [item('Lamp', {}), item('Shelf', { next: 'Sand it' }), item('Bench', { stage: 'Done' })];
+    expect(names(pickItems(unsaid, kind('project'), { stage: 'Active' }, 5))).toEqual(['Lamp', 'Shelf']);
+    expect(names(pickItems(unsaid.slice(0, 2), kind('project'), { stage: 'Done' }, 5))).toEqual([]);
   });
 
   it('says the next step, or how it starts', () => {

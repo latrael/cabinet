@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { api, type ItemSummary } from '../lib/api.ts';
+import { api } from '../lib/api.ts';
 import { useKinds } from '../lib/base.ts';
 import { useGo } from '../lib/go.tsx';
-import { graphKinds, shownGraph, type GraphData } from '../components/graph-data.ts';
+import { busiest, graphKinds, shownGraph, type GraphData } from '../components/graph-data.ts';
 import { GraphCanvas } from '../components/GraphCanvas.tsx';
 import { GraphItems, GraphPick } from '../components/GraphParts.tsx';
 import { Button, Empty } from '../ui/ui.tsx';
@@ -15,8 +15,10 @@ export function GraphPage() {
   const navigate = useNavigate();
   const go = useGo();
   const kinds = useKinds();
-  const recent = useQuery({ queryKey: ['items', 'graph-default'], queryFn: () => api<{ items: ItemSummary[] }>('/api/items?exclude=project,collection&sort=updated&limit=1'), enabled: !s.focus });
-  const focus = s.focus ?? recent.data?.items[0]?.id;
+  /** With nothing asked for, it starts at what has the most connections among what changed lately. */
+  const recent = useQuery({ queryKey: ['items', 'graph-start'], queryFn: () => api<GraphData>('/api/library/graph?exclude=project,collection&sort=updated&limit=100'), enabled: !s.focus });
+  const start = useMemo(() => recent.data && busiest(recent.data), [recent.data]);
+  const focus = s.focus ?? start;
   const [depth, setDepth] = useState(s.depth ?? 2);
   /** Kinds that are left out. */
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
@@ -63,7 +65,7 @@ export function GraphPage() {
   }
   return (
     <div className="gr">
-      <GraphCanvas data={shown} height="fill" selected={selected} onSelect={pick} onOpen={(id) => go(`item:${id}`)} />
+      <GraphCanvas data={shown} height="fill" framed selected={selected} onSelect={pick} onOpen={(id) => go(`item:${id}`)} />
       <div className="gr-over">
         <header className="gr-top">
           <div>

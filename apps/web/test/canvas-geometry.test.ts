@@ -48,6 +48,10 @@ describe('camera transform', () => {
     const [right] = worldToScreen(cam, [2000, 0]);
     expect(left).toBeCloseTo(48);
     expect(right).toBeCloseTo(952);
+    // what lies over the top and bottom stays clear of the content
+    const under = fitCamera([{ x: 0, y: 0, width: 1000, height: 2000 }], 1000, 800, 48, 1, { top: 40, bottom: 20 });
+    expect(worldToScreen(under, [0, 0])[1]).toBeCloseTo(88);
+    expect(worldToScreen(under, [0, 2000])[1]).toBeCloseTo(732);
     // small content is not blown up past 100%
     expect(fitCamera([{ x: 10, y: 10, width: 50, height: 50 }], 1000, 800).scale).toBe(1);
   });

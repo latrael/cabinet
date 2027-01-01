@@ -10,6 +10,7 @@ import {
   type Box,
   type Camera,
   type CameraStorage,
+  type Over,
   type Point,
   type ZoomStep,
 } from './camera.ts';
@@ -26,6 +27,8 @@ export interface CameraOptions {
   step?: ZoomStep;
   /** Padding around content when fitting. Default 48. */
   padding?: number;
+  /** What lies over the plane, kept clear when fitting. The same object each time. */
+  over?: Over;
   /** Elements that scroll themselves under the wheel instead of panning the camera. */
   scrollSelector?: string;
 }
@@ -41,6 +44,7 @@ export function useBoardCamera(id: string, boxes: readonly Box[], opts: CameraOp
   const storage = opts.storage ?? boardCameras;
   const step = opts.step ?? 'ratio';
   const padding = opts.padding ?? 48;
+  const { over } = opts;
   const scrollers = opts.scrollSelector ?? DEFAULT_SCROLLERS;
   const viewport = useRef<HTMLDivElement>(null);
   const [camera, setCamera] = useState<Camera>(() => storage.get(id) ?? DEFAULT_CAMERA);
@@ -49,8 +53,8 @@ export function useBoardCamera(id: string, boxes: readonly Box[], opts: CameraOp
   const fit = useCallback(() => {
     const el = viewport.current;
     if (!el) return;
-    setCamera(fitCamera(boxes, el.clientWidth, el.clientHeight, padding));
-  }, [boxes, padding]);
+    setCamera(fitCamera(boxes, el.clientWidth, el.clientHeight, padding, 1, over));
+  }, [boxes, padding, over]);
 
   useLayoutEffect(() => {
     if (!firstFit.current) return;

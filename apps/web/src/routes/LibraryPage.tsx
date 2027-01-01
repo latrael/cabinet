@@ -290,7 +290,7 @@ export function LibraryPage() {
           )}
           {list.isPending && <p role="status">Loading items…</p>}
           {list.isError && <p role="alert">The library could not be loaded.</p>}
-          {list.isSuccess && items.length === 0 && <Empty title="Nothing here">{inbox ? 'Nothing is waiting in your inbox.' : 'Try another filter.'}</Empty>}
+          {list.isSuccess && items.length === 0 && <Empty title={only || search.tag || inbox ? 'Nothing here' : 'Nothing saved yet'}>{inbox ? 'Nothing is waiting in your inbox.' : only || search.tag ? 'Try another filter.' : 'Links, pictures, files and notes you keep show up here.'}</Empty>}
           {list.hasNextPage && (
             <Button className="library-more" onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>
               Show more
