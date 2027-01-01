@@ -2,6 +2,7 @@
 // `lamp #making kind:idea status:parked made:dec-23 people:mina has:tasks "warm light" -vinyl`.
 // Pure module (no Node imports), shared with the web app.
 import { addDays, dayRange, dayTitle, isDay, weekday } from './days.ts';
+import { toPlainText } from './format.ts';
 import { fieldList, groupField, kindOf, linkTarget, toKey, type Kind, type KindField } from './kinds.ts';
 import { folderOfPath } from './notes.ts';
 import type { ItemSummary, ItemType } from './types.ts';
@@ -478,6 +479,17 @@ export function findMarks(text: string, words: readonly string[], inside = false
     }
   }
   return out;
+}
+
+/** A piece of a note as plain text: links by what they lead to, and without the marks of callouts, boxes and due dates. */
+export function plainLine(md: string, titleOf: (slug: string) => string | undefined = () => undefined): string {
+  return toPlainText(
+    md
+      .replace(/(?<!!)\[\[([^\]|#]+)(?:#[^\]|]*)?\]\]/g, (raw, slug: string) => titleOf(slug.trim()) ?? raw)
+      .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+      .replace(/^[ \t]*\[![^\]\n]*\][+-]?[ \t]*/gm, '')
+      .replace(/[ \t]+due:\d{4}-\d{2}(?:-\d{2})?(?![\d-])/g, ''),
+  );
 }
 
 /** One line of a text, around the place that has the most of the words, or its start when it has none. */

@@ -12,12 +12,12 @@ import {
   parentFolder,
   parseFind,
   parseRef,
+  plainLine,
   plainWords,
   recentLift,
   shortTitle,
   tellingWords,
   titleScore,
-  toPlainText,
   type FindQuery,
   type ItemSummary,
   type Library,
@@ -41,6 +41,7 @@ interface Shelf {
   key: string;
   entries: Entry[];
   byId: Map<string, Entry>;
+  bySlug: Map<string, Entry>;
   tags: Set<string>;
   folders: string[];
   tasks: Array<Task & { plain: string }>;
@@ -71,6 +72,7 @@ function shelfOf(lib: Library): Shelf {
     key,
     entries,
     byId: new Map(entries.map((e) => [e.item.id, e])),
+    bySlug: new Map(entries.map((e) => [e.item.slug, e])),
     tags: new Set(entries.flatMap((e) => e.item.tags.map((t) => t.toLowerCase()))),
     folders: [...folders],
     tasks: lib.index.tasks({ limit: 20_000 }).map((t) => ({ ...t, plain: plainWords(t.text) })),
@@ -178,18 +180,20 @@ export interface FindAnswer {
   opened?: number;
 }
 
-const textOf = (lib: Library, e: Entry, words: string[]): string => {
-  if (!words.length) return e.item.excerpt ?? '';
+const textOf = (lib: Library, shelf: Shelf, e: Entry, words: string[]): string => {
   const t = lib.index.textFor(e.item.id);
+  const plain = (md: string) => plainLine(md, (slug) => shelf.bySlug.get(slug)?.item.title);
+  const start = e.item.type === 'note' && t?.notes ? contextOf(plain(t.notes.slice(0, 600)), []) : (e.item.excerpt ?? '');
+  if (!words.length) return start;
   for (const raw of [t?.why, t?.notes, t?.content]) {
     if (!raw) continue;
     // Long saved texts: look near the first place it is in, not at all of it.
     const first = raw.length > 20_000 ? raw.toLowerCase().search(new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.flatMap((w) => w.split(' ')).join('|')})`, 'u')) : 0;
     if (first < 0) continue;
-    const line = contextOf(toPlainText(raw.slice(Math.max(0, first - 400), first + 20_000)), words);
+    const line = contextOf(plain(raw.slice(Math.max(0, first - 400), first + 20_000)), words);
     if (words.some((w) => w.split(' ').some((x) => plainWords(line).includes(x)))) return line;
   }
-  return e.item.excerpt ?? '';
+  return start;
 };
 
 function read(ctx: ServerContext, text: string, opts: FindOptions) {
@@ -250,7 +254,7 @@ export function find(ctx: ServerContext, text: string, opts: FindOptions = {}): 
   }
   answer.hits = found.slice(0, limit).map((e) => {
     const score = scores.get(e) ?? 0;
-    return { item: e.item, score, field: !words.length || score >= 50 ? 'title' : score >= 30 ? 'tag' : 'note', snippet: textOf(lib, e, answer.marks) };
+    return { item: e.item, score, field: !words.length || score >= 50 ? 'title' : score >= 30 ? 'tag' : 'note', snippet: textOf(lib, shelf, e, answer.marks) };
   });
 
   if (words.length || narrowed || opts.kind === 'task') {
@@ -264,11 +268,13 @@ export function find(ctx: ServerContext, text: string, opts: FindOptions = {}): 
         .filter((x) => x.score >= (words.length ? 70 : 1) && x.page && inPage(x.page.item) && !query.without.some((w) => ` ${x.t.plain}`.includes(` ${plainWords(w)}`)));
       answer.counts.task = tasks.filter((x) => !x.t.done).length;
       const all = opts.kind === 'task' || wanted.length > 0;
-      answer.tasks = tasks
-        .filter((x) => all || !x.t.done)
-        .sort((a, b) => Number(a.t.done) - Number(b.t.done) || b.score - a.score)
-        .slice(0, all ? limit : 4)
-        .map(({ t: { plain: _, ...t }, page }) => ({ ...t, item: page!.item }));
+      if (all || !opts.kind) {
+        answer.tasks = tasks
+          .filter((x) => all || !x.t.done)
+          .sort((a, b) => Number(a.t.done) - Number(b.t.done) || b.score - a.score)
+          .slice(0, all ? limit : 4)
+          .map(({ t: { plain: _, ...t }, page }) => ({ ...t, item: page!.item }));
+      }
     }
   }
   if (words.length && !narrowed && !opts.kind) {

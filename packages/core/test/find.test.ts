@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextOf, DEFAULT_KINDS, findMarks, likelyWords, matchesFind, oneLetterOff, parseFind, parseWhen, plainWords, sayFind, tellingWords, titleScore, writeFilter, type FindWorld, type ItemSummary } from '../src/index.ts';
+import { contextOf, DEFAULT_KINDS, findMarks, likelyWords, matchesFind, oneLetterOff, parseFind, parseWhen, plainLine, plainWords, sayFind, tellingWords, titleScore, writeFilter, type FindWorld, type ItemSummary } from '../src/index.ts';
 
 const TODAY = '2026-12-31';
 const q = (s: string) => parseFind(s, DEFAULT_KINDS, TODAY);
@@ -137,6 +137,10 @@ describe('showing where it is', () => {
     expect(marked('Café au lait', ['cafe'])).toEqual(['Café']);
     expect(marked('Turntable', ['table'])).toEqual([]);
     expect(marked('Turntable', ['table'], true)).toEqual(['table']);
+  });
+  it('reads a note without its marks', () => {
+    const note = '> [!green|half] Build order\n> - [x] Draw it\n> - [ ] Glue the ribs due:2027-01-04\n\nAbout [[bulb-colour]], [[bulb-colour|the bulb]] and [[nowhere]].';
+    expect(plainLine(note, (slug) => (slug === 'bulb-colour' ? 'Bulb colour' : undefined))).toBe('Build order Draw it Glue the ribs About Bulb colour, the bulb and nowhere.');
   });
   it('takes the line where most of the words are', () => {
     const text = `A lamp stands here. ${'Nothing to see. '.repeat(20)}Here the lamp is made of paper, at last. ${'And on. '.repeat(40)}`;

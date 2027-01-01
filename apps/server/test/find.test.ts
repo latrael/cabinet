@@ -51,6 +51,8 @@ describe('/api/find', () => {
     const one = await find('lamp', '&kind=project');
     expect(one.hits.map((h: any) => h.item.title)).toEqual(['The brass lamp']);
     expect(one.counts).toMatchObject({ note: 2, project: 1, idea: 1 });
+    expect((await find('cord', '&kind=project')).counts.task).toBe(1);
+    expect(one.tasks).toEqual([]);
   });
 
   it('finds tasks and folders', async () => {
