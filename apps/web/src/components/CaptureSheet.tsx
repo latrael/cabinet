@@ -2,13 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { useNavigate } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronRight, FileText, Image as ImageIcon, Link2, Loader2, Plus, Quote, ScrollText, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, FileText, Image as ImageIcon, Link2, Loader2, X } from 'lucide-react';
+import { DAY_KIND, groupField, kindForType, type Kind } from '@cabinet/core/kinds';
 import { extractLinks } from '@cabinet/core/links';
+import type { ItemType } from '@cabinet/core/types';
 import { api, thumbUrl, type ItemDetail, type ItemSummary, type RelatedHit } from '../lib/api.ts';
-import { host, MOD, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
+import { setFrontmatter, useKinds } from '../lib/base.ts';
+import { afterDialog } from '../lib/focus.ts';
+import { itemInfo } from '../lib/go.tsx';
+import { iconOf } from '../lib/icons.ts';
+import { host, MOD, TYPE_ICON, typeName } from '../lib/meta.ts';
 import { notifyCapturePlaced, setUi, toast, useUi, type CaptureSeed } from '../lib/store.ts';
 import { Editor } from '../editor/Editor.tsx';
+import { Menu } from '../ui/menus.tsx';
+import { Button, Face, IconButton, optionColor, Tile } from '../ui/ui.tsx';
 import { TagInput } from './TagInput.tsx';
+import './capture.css';
 
 interface Preview {
   url?: string;
@@ -33,16 +42,59 @@ export function CaptureSheet() {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && setUi({ capture: null })}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.28)] data-[state=open]:animate-[fadeIn_120ms_ease]" />
+        <Dialog.Overlay className="cap-overlay" />
         <Dialog.Content
-          className="fixed top-[6vh] left-1/2 z-50 flex max-h-[88vh] w-[min(640px,94vw)] -translate-x-1/2 flex-col overflow-hidden border border-rule-strong bg-paper shadow-[var(--shadow-sheet)] focus:outline-none"
+          className="cap"
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={afterDialog}
         >
           {seed && <CaptureForm key={JSON.stringify({ u: seed.url, t: seed.text, f: seed.files?.map((f) => f.name) })} seed={seed} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** What a file will be saved as. */
+const fileType = (f: File | undefined): ItemType => (f?.type.startsWith('image/') ? 'image' : f?.type.startsWith('audio/') ? 'audio' : 'pdf');
+
+/** What it is to you, and for kinds with stages where it is at. */
+function CaptureKind({ kind, stage, onKind, onStage }: { kind: Kind; stage?: string; onKind: (id: string) => void; onStage: (stage?: string) => void }) {
+  const kinds = useKinds();
+  const Icon = iconOf(kind.icon);
+  const group = groupField(kind);
+  // The keyboard goes back to where it was when a menu closes, so Tab goes on from there.
+  const box = useRef<HTMLDivElement>(null);
+  const back = (i: number) => (open: boolean) => void (open || requestAnimationFrame(() => box.current?.querySelectorAll('button')[i]?.focus()));
+  return (
+    <div ref={box} className="cap-kind">
+      <Menu
+        onOpen={back(0)}
+        entries={[{ head: 'This is' }, ...kinds.filter((k) => k.id !== DAY_KIND).map((k) => ({ label: k.name, face: <Tile icon={k.icon} color={k.color} />, run: () => onKind(k.id) }))]}
+      >
+        <button type="button" className={`ui-kind c-${kind.color}`} aria-label={`Kind: ${kind.name}`} data-testid="capture-kind">
+          <Icon strokeWidth={1.8} aria-hidden />
+          {kind.name}
+          <ChevronDown strokeWidth={1.8} aria-hidden />
+        </button>
+      </Menu>
+      {group && (
+        <Menu
+          onOpen={back(1)}
+          entries={[
+            ...(group.options ?? []).map((o) => ({ label: o.name, face: <i className={`cap-dot c-${o.color ?? 'gray'}`} aria-hidden />, run: () => onStage(o.name) })),
+            !!stage && 'line',
+            !!stage && { label: `No ${group.label.toLowerCase()}`, run: () => onStage(undefined) },
+          ]}
+        >
+          <button type="button" className={`ui-pill cap-stage c-${optionColor(group, stage ?? '')}`} data-empty={!stage || undefined} aria-label={`${group.label}: ${stage ?? 'not set'}`} data-testid="capture-stage">
+            {stage ?? group.label}
+            <ChevronDown strokeWidth={1.8} aria-hidden />
+          </button>
+        </Menu>
+      )}
+    </div>
   );
 }
 
@@ -63,6 +115,8 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
   const [tags, setTags] = useState<string[]>([]);
   const [details, setDetails] = useState(false);
   const [links, setLinks] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string | undefined>();
+  const [stage, setStage] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,6 +148,13 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
     queryFn: () => api<{ hits: RelatedHit[] }>('/api/related', { method: 'POST', json: { text: debounced } }),
   });
   const whyLinks = new Set(extractLinks(why).map((l) => l.target.toLowerCase()));
+
+  const kinds = useKinds();
+  const typed = mode === 'text' && isUrl(text);
+  const type: ItemType = mode === 'file' ? fileType(files[0]) : mode === 'url' || typed ? (p.kind === 'video' ? 'video' : 'link') : kind;
+  const usual = kindForType(type, kinds);
+  const whatKind = picked ?? usual;
+  const itsKind = kinds.find((k) => k.id === whatKind) ?? kinds[0];
 
   const displayTitle = title || p.title || (mode === 'file' ? files[0]?.name : undefined) || (url ? host(url) : '') || '';
 
@@ -129,14 +190,17 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
           // Dropped on a canvas: the other files are placed next to the first, fanned out.
           if (seed.placement && more?.item) extraPlaced.push([more.item, { ...seed.placement, x: seed.placement.x + 32 * (i + 1), y: seed.placement.y + 32 * (i + 1) }]);
         }
-      } else if (mode === 'url') {
+      } else if (mode === 'url' || typed) {
         result = await api<ItemDetail>('/api/capture', {
           method: 'POST',
-          json: { url, preview: preview.data ? { ...p, kind: p.kind } : undefined, ...common },
+          json: { url: url || text.trim(), preview: preview.data ? { ...p, kind: p.kind } : undefined, ...common },
         });
       } else {
         result = await api<ItemDetail>('/api/capture', { method: 'POST', json: { text, kind, author: author.trim() || undefined, ...common } });
       }
+      // It is saved; what it is comes on top, and something you had already stays as it was.
+      const more = { ...(picked && picked !== usual && { kind: picked }), ...(stage && { [groupField(itsKind)!.id]: stage }) };
+      if (!result.duplicate && Object.keys(more).length) await setFrontmatter(result.item.id, more).catch((e: Error) => toast(`Saved, but not as ${itsKind.name.toLowerCase()}: ${e.message}`, { tone: 'error' }));
       const ms = Math.round(performance.now() - startedAt.current);
       (window as any).__lastCaptureMs = ms;
       setUi({ capture: null });
@@ -167,11 +231,12 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
     }
   };
 
-  const KindIcon = mode === 'file' ? (files[0]?.type.startsWith('image/') ? ImageIcon : FileText) : mode === 'url' ? (p.kind === 'video' ? TYPE_ICON.video : Link2) : kind === 'quote' ? Quote : ScrollText;
+  const Icon = mode === 'file' && type !== 'image' ? FileText : type === 'image' ? ImageIcon : type === 'video' ? TYPE_ICON.video : Link2;
+  const found = related.data?.hits ?? [];
+  const noted = [why && 'why', tags.length && `${tags.length} ${tags.length === 1 ? 'tag' : 'tags'}`, links.length && `${links.length} ${links.length === 1 ? 'link' : 'links'}`].filter(Boolean).join(', ');
 
   return (
     <form
-      className="flex min-h-0 flex-col"
       onKeyDown={onKeyDown}
       onSubmit={(e) => {
         e.preventDefault();
@@ -179,129 +244,122 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
       }}
       data-testid="capture-sheet"
     >
-      <div className="flex items-center justify-between border-b border-rule px-5 py-3">
-        <Dialog.Title className="font-serif text-[18px]">Save to your cabinet</Dialog.Title>
-        <Dialog.Close className="btn btn-quiet btn-sm" aria-label="Close">
-          <X size={16} />
+      <header className="cap-head">
+        <Dialog.Title>Save to your cabinet</Dialog.Title>
+        <Dialog.Close asChild>
+          <IconButton icon={X} label="Close" />
         </Dialog.Close>
-      </div>
+      </header>
 
-      <div className="min-h-0 overflow-y-auto px-5 py-4">
-        {/* Optimistic preview card */}
-        <div className="card mt-2 flex gap-3.5 p-3" data-testid="capture-preview">
-          <div className="flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden bg-paper-deep">
-            {imgUrl ? (
-              <img src={imgUrl} alt="" className="h-full w-full object-cover" />
-            ) : p.image ? (
-              <img src={thumbUrl(p.image, 240)} alt="" className="h-full w-full object-cover" onError={(e) => (e.currentTarget.style.display = 'none')} />
-            ) : (
-              <KindIcon size={26} strokeWidth={1.4} className="text-faded" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            {mode === 'text' ? (
-              <>
-                <div className="mb-1.5 flex gap-1" role="radiogroup" aria-label="Kind">
-                  {(['quote', 'text', 'note'] as const).map((k) => (
-                    <button key={k} type="button" role="radio" aria-checked={kind === k} className={`chip ${kind === k ? 'chip-active' : ''}`} onClick={() => setKind(k)}>
-                      {k}
-                    </button>
-                  ))}
-                </div>
-                <textarea
-                  className="field min-h-[72px] font-serif text-[15px]"
-                  value={text}
-                  autoFocus={!text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="Paste or type a quote, a thought, a snippet…"
-                  aria-label="Text"
-                />
-                {kind === 'quote' && <input className="field mt-1.5 text-[13px]" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Who said it (optional)" />}
-              </>
-            ) : (
-              <>
+      <div className="cap-body">
+        {mode === 'text' ? (
+          <div data-testid="capture-preview">
+            <div className="cap-as" role="radiogroup" aria-label="Save as">
+              {(['quote', 'text', 'note'] as const).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} className="ui-vtab" onClick={() => setKind(k)}>
+                  {typeName(k)}
+                </button>
+              ))}
+              <label className="ui-vtab">
+                Choose a file
                 <input
-                  className="w-full bg-transparent font-serif text-[16.5px] leading-snug text-ink placeholder:text-faded focus:outline-none"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={displayTitle || 'Title'}
-                  aria-label="Title"
+                  type="file"
+                  multiple
+                  className="sr-only"
+                  data-no-submit=""
+                  onChange={(e) => {
+                    const chosen = [...(e.target.files ?? [])];
+                    if (chosen.length) setUi({ capture: { ...seed, text: undefined, files: chosen } });
+                  }}
+                />
+              </label>
+            </div>
+            <textarea className="field" value={text} autoFocus={!text} onChange={(e) => setText(e.target.value)} placeholder="Paste a link, or type a quote, a thought, a snippet" aria-label="Text" />
+            {kind === 'quote' && <input className="field mt-2" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Who said it (optional)" aria-label="Who said it" />}
+          </div>
+        ) : (
+          <div className="cap-what" data-testid="capture-preview">
+            <div className="cap-picture">
+              {imgUrl ? (
+                <img src={imgUrl} alt="" />
+              ) : p.image ? (
+                <img src={thumbUrl(p.image, 240)} alt="" onError={(e) => (e.currentTarget.style.display = 'none')} />
+              ) : (
+                <Icon strokeWidth={1.5} aria-hidden />
+              )}
+            </div>
+            <div>
+              <input className="cap-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={displayTitle || 'Title'} aria-label="Title" autoFocus />
+              <p className="cap-about">
+                {mode === 'url'
+                  ? (p.description ?? (preview.isFetching ? 'Looking at the page…' : url))
+                  : `${files.length > 1 ? `${files.length} files, the first is ` : ''}${files[0]?.type || 'a file'}, ${Math.max(1, Math.round((files[0]?.size ?? 0) / 1024))} KB`}
+              </p>
+              {mode === 'url' && (
+                <p className="cap-site">
+                  {p.site ?? host(url)}
+                  {preview.isFetching && <Loader2 size={12} className="animate-spin" aria-label="Fetching details" />}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        {existing && <p className="cap-had">You saved this before as “{existing.title}”. Saving opens what you have.</p>}
+
+        <div className="cap-more">
+          <CaptureKind
+            kind={itsKind}
+            stage={stage}
+            onKind={(id) => {
+              setPicked(id);
+              setStage(undefined);
+            }}
+            onStage={setStage}
+          />
+          <button type="button" className="ui-vtab" aria-expanded={details} onClick={() => setDetails((v) => !v)} data-testid="capture-details-toggle">
+            Add details
+            {!details && noted && <small>{noted}</small>}
+            <ChevronRight aria-hidden />
+          </button>
+        </div>
+        {details && (
+          <div className="cap-details" data-testid="capture-details">
+            <div>
+              <span className="cap-label">Why I saved this</span>
+              <div className="field">
+                <Editor
+                  value={why}
+                  onChange={setWhy}
+                  placeholder="Optional. Type [[ to link something you already have."
+                  onSubmit={() => void save(true)}
+                  onEnter={() => void save(false)}
+                  ariaLabel="Why I saved this"
                   autoFocus
                 />
-                <div className="mt-1 line-clamp-2 text-[12.5px] text-faded">
-                  {mode === 'url' ? (p.description ?? (preview.isFetching ? 'Looking at the page…' : url)) : `${files.length > 1 ? `${files.length} files · ` : ''}${files[0]?.type || 'file'} · ${Math.max(1, Math.round((files[0]?.size ?? 0) / 1024))} KB`}
-                </div>
-                <div className="mt-1.5 flex items-center gap-2 text-[11.5px] text-faded">
-                  {mode === 'url' && <span className="truncate">{p.site ?? host(url)}</span>}
-                  {mode === 'url' && p.kind && p.kind !== 'link' && <span>{TYPE_LABEL[p.kind as keyof typeof TYPE_LABEL] ?? p.kind}</span>}
-                  {preview.isFetching && <Loader2 size={12} className="animate-spin" aria-label="Fetching details" />}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-        {existing && (
-          <p className="mt-2 text-[13px] text-brass">
-            You saved this before as “{existing.title}”. Saving opens the existing item.
-          </p>
-        )}
-
-        <button
-          type="button"
-          className="mt-4 flex items-center gap-1.5 text-[13px] text-faded hover:text-ink"
-          aria-expanded={details}
-          onClick={() => setDetails((v) => !v)}
-          data-testid="capture-details-toggle"
-        >
-          <ChevronRight size={14} className={`transition-transform duration-[var(--motion-fast)] ${details ? 'rotate-90' : ''}`} />
-          Add details
-          {!details && (why || tags.length > 0 || links.length > 0) && <span className="text-lamp">· {[why && 'why', tags.length && `${tags.length} tags`, links.length && `${links.length} links`].filter(Boolean).join(', ')}</span>}
-        </button>
-        {details && (
-          <div className="mt-3" data-testid="capture-details">
-            <label className="label mb-1 block">Why I saved this</label>
-            <div className="field !py-1">
-              <Editor
-                value={why}
-                onChange={setWhy}
-                placeholder="Optional. Type [[ to link something you already have."
-                onSubmit={() => void save(true)}
-                onEnter={() => void save(false)}
-                ariaLabel="Why I saved this"
-                className="text-[15px]"
-                autoFocus
-              />
+              </div>
             </div>
-
-            <div className="mt-4">
-              <label className="label mb-1 block">Tags</label>
+            <div>
+              <span className="cap-label">Tags</span>
               <TagInput value={tags} onChange={setTags} />
             </div>
-
-            <div className="mt-5">
-              <div className="mb-1.5 flex items-baseline justify-between">
-                <span className="label">Connects to…</span>
-                {related.data?.hits[0] && <span className="text-[11.5px] text-faded">{related.data.hits[0].reason === 'similar meaning' ? 'by meaning' : 'by shared words'}</span>}
-              </div>
-              {(related.data?.hits ?? []).length === 0 ? (
-                <p className="text-[13px] text-faded">{related.isFetching ? 'Looking through your cabinet…' : 'Nothing similar yet. Connections appear as you add context.'}</p>
+            <div>
+              <span className="cap-label">
+                Goes with
+                {found[0] && <small>{found[0].reason === 'similar meaning' ? 'by meaning' : 'by the words they share'}</small>}
+              </span>
+              {found.length === 0 ? (
+                <p className="cap-none">{related.isFetching ? 'Looking through your cabinet…' : 'Nothing similar yet. It fills in as you add details.'}</p>
               ) : (
-                <ul className="flex flex-col" data-testid="connects-to">
-                  {related.data!.hits.slice(0, 5).map((h) => {
+                <ul data-testid="connects-to">
+                  {found.slice(0, 5).map((h) => {
                     const on = links.includes(h.item.id) || whyLinks.has(h.item.slug.toLowerCase());
-                    const Icon = TYPE_ICON[h.item.type];
                     return (
                       <li key={h.item.id}>
-                        <button
-                          type="button"
-                          className={`flex w-full items-center gap-2.5 px-2 py-1.5 text-left text-[14px] hover:bg-card ${on ? 'text-lamp' : 'text-ink'}`}
-                          onClick={() => setLinks((l) => (l.includes(h.item.id) ? l.filter((x) => x !== h.item.id) : [...l, h.item.id]))}
-                          aria-pressed={on}
-                        >
-                          <span className={`flex h-4 w-4 items-center justify-center border ${on ? 'border-ink bg-ink text-card' : 'border-rule-strong'}`}>{on && <Check size={11} strokeWidth={3} />}</span>
-                          <Icon size={13} className="shrink-0 text-faded" />
-                          <span className="truncate font-serif">{h.item.title}</span>
-                          <span className="ml-auto shrink-0 text-[11.5px] text-faded">{on ? 'linked' : 'link'}</span>
+                        <button type="button" className="cap-link" onClick={() => setLinks((l) => (l.includes(h.item.id) ? l.filter((x) => x !== h.item.id) : [...l, h.item.id]))} aria-pressed={on}>
+                          <i aria-hidden>{on && <Check strokeWidth={3} />}</i>
+                          <Face info={itemInfo(h.item, kinds)} />
+                          <span className="cap-name">{h.item.title}</span>
+                          <small>{on ? 'Linked' : 'Link'}</small>
                         </button>
                       </li>
                     );
@@ -311,22 +369,25 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
             </div>
           </div>
         )}
-        {error && <p className="mt-3 text-[13px] text-alert">{error}</p>}
+        {error && (
+          <p className="mt-3 text-alert" role="alert">
+            {error}
+          </p>
+        )}
       </div>
 
-      <div className="flex items-center gap-3 border-t border-rule bg-paper-deep/50 px-5 py-3">
-        <span className="hidden text-[12px] text-faded sm:inline">
-          <span className="kbd">Enter</span> save · <span className="kbd">{MOD} Enter</span> save and open
-        </span>
-        <div className="ml-auto flex gap-2">
-          <button type="button" className="btn" disabled={saving} onClick={() => void save(true)}>
-            Save and open
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={saving} data-testid="capture-save" autoFocus={mode === 'text' && !!text}>
-            {saving ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Save
-          </button>
-        </div>
-      </div>
+      <footer className="cap-foot">
+        <p>
+          <kbd>Enter</kbd> saves, <kbd>{MOD} Enter</kbd> saves and opens
+        </p>
+        <Button disabled={saving} onClick={() => void save(true)}>
+          Save and open
+        </Button>
+        <Button type="submit" tone="dark" disabled={saving} data-testid="capture-save" autoFocus={mode === 'text' && !!text}>
+          {saving && <Loader2 className="animate-spin" aria-hidden />}
+          Save
+        </Button>
+      </footer>
     </form>
   );
 }

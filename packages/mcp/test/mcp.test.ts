@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { simpleGit } from 'simple-git';
-import { Library, profileFor } from '@cabinet/core';
+import { Library, dayOf, profileFor } from '@cabinet/core';
 import { createCabinetMcpServer, type McpDeps } from '../src/server.ts';
 import { tempSample } from '../../core/test/helpers.ts';
 
@@ -43,13 +43,20 @@ describe('MCP tools (in-memory client)', () => {
     const { client } = await memoryClient();
     const tools = (await client.listTools()).tools.map((t) => t.name).sort();
     expect(tools).toEqual(
-      ['add_to_canvas', 'capture', 'create_note', 'delete_canvas', 'delete_item', 'get_canvas', 'get_item', 'get_profile', 'link_items', 'list_canvases', 'list_notes', 'list_recent', 'move_note', 'remove_from_canvas', 'search', 'suggest_profile_edit', 'update_note'].sort(),
+      [
+        ...['add_to_canvas', 'capture', 'create_note', 'delete_canvas', 'delete_item', 'get_canvas', 'get_item', 'get_profile', 'link_items', 'list_canvases', 'list_notes', 'list_recent', 'move_note', 'remove_from_canvas', 'search', 'suggest_profile_edit', 'update_note'],
+        ...['add_to_day', 'edit_home', 'edit_kind', 'get_day', 'get_home', 'leave_find', 'list_kinds', 'list_tasks', 'set_fields', 'set_task'],
+      ].sort(),
     );
     for (const gone of ['remember', 'recall', 'get_context', 'create_project', 'add_to_project', 'list_projects', 'get_backlinks', 'get_graph']) expect(tools).not.toContain(gone);
     const templates = (await client.listResourceTemplates()).resourceTemplates.map((r) => r.uriTemplate);
     expect(templates).toContain('cabinet://item/{id}');
     expect(client.getInstructions()).toMatch(/personal library/);
     expect(client.getInstructions()).not.toMatch(/remember|list_projects/);
+    // Some clients cut instructions and descriptions off at 2 KB. Every tool but the obvious ones is named.
+    expect(Buffer.byteLength(client.getInstructions()!)).toBeLessThanOrEqual(2048);
+    for (const t of (await client.listTools()).tools) expect(Buffer.byteLength(t.description!), t.name).toBeLessThanOrEqual(2048);
+    for (const name of tools.filter((n) => !['link_items', 'list_recent', 'update_note'].includes(n))) expect(client.getInstructions()).toContain(name);
     // The search description tells models when to use it and when not to.
     const search = (await client.listTools()).tools.find((t) => t.name === 'search')!;
     expect(search.description).toMatch(/saved/);
@@ -148,10 +155,11 @@ describe('real MCP clients', () => {
     const client = new Client({ name: 'stdio-test', version: '1' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(17);
+    expect(tools.tools.length).toBe(27);
     const s = parse(await client.callTool({ name: 'search', arguments: { query: 'sourdough' } }));
     expect(s.hits.length).toBeGreaterThan(0);
     const note = parse(await client.callTool({ name: 'create_note', arguments: { title: 'Sunday bake', body: 'Bakes on Sundays.' } }));
+    await client.callTool({ name: 'edit_home', arguments: { op: 'pin', ref: note.slug } });
     await client.callTool({ name: 'suggest_profile_edit', arguments: { section: 'Who I am', change: 'Bakes bread on Sundays.', reason: 'Mentioned it' } });
     await client.close();
     // the process flushed its git commit on exit
@@ -160,6 +168,7 @@ describe('real MCP clients', () => {
     expect(readFileSync(join(t.dir, note.path), 'utf8')).toContain('captured_via: mcp:claude-code');
     const log = await simpleGit(t.dir).log();
     expect(log.all.some((c) => c.author_name === 'agent:claude-code')).toBe(true);
+    expect((await simpleGit(t.dir).log({ file: '.cabinet/layout.json' })).latest?.author_name).toBe('agent:claude-code');
     const lib = await Library.open(t.dir, { git: false, watch: false });
     cleanups.push(() => lib.close());
     expect(profileFor(lib).suggestions()[0]).toMatchObject({ agent: 'claude-code', threadTitle: 'stdio thread' });
@@ -182,6 +191,15 @@ describe('real MCP clients', () => {
     const sug = parse(await client.callTool({ name: 'suggest_profile_edit', arguments: { section: 'Who I am', change: 'Remote agent was here.', reason: 'test' } }));
     expect(sug.outcome).toBe('suggested');
     expect(profileFor(srv.ctx.lib).suggestions()[0].agent).toBe('remote-bot');
+    // The day goes by the time zone the owner's browser last said.
+    const zone = new Date().getUTCHours() < 12 ? 'Pacific/Pago_Pago' : 'Pacific/Kiritimati';
+    await fetch(srv.url + `/api/finds?tz=${zone}`);
+    const day = parse(await client.callTool({ name: 'get_day', arguments: {} })).day;
+    expect(day).toBe(dayOf(new Date(), zone));
+    expect(day).not.toBe(new Date().toISOString().slice(0, 10));
+    // Kinds go through the real capture pipeline.
+    const idea = parse(await client.callTool({ name: 'capture', arguments: { text: 'A lamp that dims as you read.', kind: 'idea', fields: { next: 'Try a timer plug' } } }));
+    expect(srv.ctx.lib.read(idea.id).frontmatter).toMatchObject({ kind: 'idea', stage: 'Up next', next: 'Try a timer plug', captured_via: 'mcp:remote-bot' });
     // Agent tokens can read the profile page but not edit it or accept suggestions.
     const put = await fetch(srv.url + '/api/profile', { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ text: '# hijack' }) });
     expect(put.status).toBe(403);

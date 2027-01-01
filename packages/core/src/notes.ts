@@ -73,6 +73,8 @@ export interface NoteEntry {
   folder: string;
   updated: string;
   created: string;
+  /** Its own kind, when it has one. */
+  kind?: string;
 }
 
 export interface NotesTree {

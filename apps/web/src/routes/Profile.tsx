@@ -16,6 +16,7 @@ import { renderMarkdown } from '../lib/markdown.ts';
 import { relTime } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
 import { Editor } from '../editor/Editor.tsx';
+import { Button } from '../ui/ui.tsx';
 import './profile.css';
 
 /** The section skeleton from the PRD (§7). Same as `PROFILE_TEMPLATE` in core. */
@@ -47,7 +48,9 @@ function Meter({ view }: { view: ProfileView }) {
   const pct = Math.min(100, Math.round((view.injectedBytes / view.cap) * 100));
   return (
     <div className="profile-meter" data-testid="profile-meter" data-truncated={view.truncated || undefined}>
-      Sent to new threads: {fmtBytes(view.injectedBytes)} of {fmtBytes(view.cap)} bytes
+      <p>
+        Sent to new threads: {fmtBytes(view.injectedBytes)} of {fmtBytes(view.cap)} bytes
+      </p>
       <div className="profile-bar" role="meter" aria-label="Bytes sent to new threads" aria-valuemin={0} aria-valuemax={view.cap} aria-valuenow={view.injectedBytes}>
         <i style={{ width: `${pct}%` }} />
       </div>
@@ -73,16 +76,16 @@ function SuggestionCard({ s, onResolved }: { s: ProfileSuggestion; onResolved: (
     }
   };
   return (
-    <article className="profile-sugg card" data-testid="profile-suggestion" data-id={s.id}>
+    <article className="profile-sugg ui-card" data-testid="profile-suggestion" data-id={s.id}>
       <div className="profile-from">
         From {s.agent}
-        {s.threadTitle && <> · “{s.threadTitle}”</>}
-        {s.created && <> · {relTime(s.created)}</>}
+        {s.threadTitle && <>, in “{s.threadTitle}”</>}
+        {s.created && <time>{relTime(s.created)}</time>}
       </div>
       {editing ? (
         <>
-          <span className="label mb-1 block">{s.section}</span>
-          <textarea className="field mb-2 font-serif" rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-label="Edit the suggested change" autoFocus />
+          <span className="profile-section">{s.section}</span>
+          <textarea className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} aria-label="Edit the suggested change" autoFocus />
         </>
       ) : (
         <div className="profile-change">
@@ -94,24 +97,24 @@ function SuggestionCard({ s, onResolved }: { s: ProfileSuggestion; onResolved: (
       <div className="profile-actions">
         {editing ? (
           <>
-            <button type="button" className="btn btn-sm profile-accept" disabled={busy || !text.trim()} onClick={() => void run(() => acceptProfileSuggestion(s.id, text.trim()), 'Added to your profile')}>
-              <Check size={13} aria-hidden /> Accept edited
-            </button>
-            <button type="button" className="btn btn-sm btn-quiet" onClick={() => (setEditing(false), setText(s.change))}>
+            <Button icon={Check} disabled={busy || !text.trim()} onClick={() => void run(() => acceptProfileSuggestion(s.id, text.trim()), 'Added to your profile')}>
+              Accept edited
+            </Button>
+            <button type="button" className="ui-vtab" onClick={() => (setEditing(false), setText(s.change))}>
               Cancel
             </button>
           </>
         ) : (
           <>
-            <button type="button" className="btn btn-sm profile-accept" disabled={busy} onClick={() => void run(() => acceptProfileSuggestion(s.id), 'Added to your profile')}>
-              <Check size={13} aria-hidden /> Accept
-            </button>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setEditing(true)}>
-              <Pencil size={13} aria-hidden /> Edit
-            </button>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void run(() => dismissProfileSuggestion(s.id), 'Dismissed')}>
-              <X size={13} aria-hidden /> Dismiss
-            </button>
+            <Button icon={Check} disabled={busy} onClick={() => void run(() => acceptProfileSuggestion(s.id), 'Added to your profile')}>
+              Accept
+            </Button>
+            <Button icon={Pencil} disabled={busy} onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+            <Button icon={X} disabled={busy} onClick={() => void run(() => dismissProfileSuggestion(s.id), 'Dismissed')}>
+              Dismiss
+            </Button>
           </>
         )}
       </div>
@@ -132,9 +135,9 @@ function EmptyProfile({ onStart, busy }: { onStart: () => void; busy: boolean })
         and Claude drafts the page for you to edit here.
       </p>
       <p>Or start from the empty sections and fill them in yourself.</p>
-      <button type="button" className="btn btn-primary" onClick={onStart} disabled={busy} data-testid="profile-template">
+      <Button tone="dark" onClick={onStart} disabled={busy} data-testid="profile-template">
         Start from template
-      </button>
+      </Button>
     </div>
   );
 }
@@ -205,12 +208,8 @@ export function ProfilePage() {
                 <div className="profile-conflict" role="alert" data-testid="profile-conflict">
                   <p>The profile changed while you were editing (an accepted suggestion or another editor). Your text is still here.</p>
                   <div className="profile-actions">
-                    <button type="button" className="btn btn-sm" onClick={() => startEdit(conflict.text, conflict.hash)}>
-                      Load the new version
-                    </button>
-                    <button type="button" className="btn btn-sm" onClick={() => void save(draft, conflict.hash)}>
-                      Save mine over it
-                    </button>
+                    <Button onClick={() => startEdit(conflict.text, conflict.hash)}>Load the new version</Button>
+                    <Button onClick={() => void save(draft, conflict.hash)}>Save mine over it</Button>
                   </div>
                 </div>
               )}
@@ -218,13 +217,13 @@ export function ProfilePage() {
                 <Editor value={draft} onChange={setDraft} onSave={() => void save(draft, base)} ariaLabel="Profile" minHeight="420px" autoFocus />
               </div>
               <div className="profile-actions mt-3">
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(draft, base)} data-testid="profile-save">
+                <Button tone="dark" disabled={busy} onClick={() => void save(draft, base)} data-testid="profile-save">
                   Save
-                </button>
-                <button type="button" className="btn btn-quiet" onClick={() => (setDraft(null), setConflict(null))}>
+                </Button>
+                <button type="button" className="ui-vtab" onClick={() => (setDraft(null), setConflict(null))}>
                   Cancel
                 </button>
-                <span className="ml-auto self-center text-[12.5px] text-faded">{new TextEncoder().encode(draft).length.toLocaleString('en-US')} bytes in the file</span>
+                <span className="profile-size">{new TextEncoder().encode(draft).length.toLocaleString('en-US')} bytes in the file</span>
               </div>
             </div>
           )}
@@ -232,9 +231,9 @@ export function ProfilePage() {
             <>
               <div className="profile-doc" data-testid="profile-doc" dangerouslySetInnerHTML={{ __html: html }} />
               <div className="profile-actions mt-3">
-                <button type="button" className="btn" onClick={() => startEdit()} data-testid="profile-edit">
-                  <Pencil size={13} aria-hidden /> Edit
-                </button>
+                <Button icon={Pencil} onClick={() => startEdit()} data-testid="profile-edit">
+                  Edit
+                </Button>
               </div>
             </>
           )}
@@ -242,9 +241,9 @@ export function ProfilePage() {
         <aside className="min-w-0">
           {view && view.exists && <Meter view={view} />}
           <h2 className="profile-h2">Suggested edits</h2>
-          {suggestions.isError && <p className="text-[13.5px] text-faded">Suggestions could not be loaded.</p>}
+          {suggestions.isError && <p className="profile-none">Suggestions could not be loaded.</p>}
           {suggestions.isSuccess && pending.length === 0 && (
-            <p className="text-[13.5px] leading-relaxed text-faded" data-testid="no-suggestions">
+            <p className="profile-none" data-testid="no-suggestions">
               None right now. Agents can suggest edits from their threads; nothing changes until you accept.
             </p>
           )}

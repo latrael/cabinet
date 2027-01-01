@@ -5,10 +5,13 @@ import { arrowheadPath, cubicPath, edgeGeometry, offsetAlong } from './edges.ts'
 import type { Box, Point } from './geometry.ts';
 import { useSignal, type Signal } from './useCanvas.ts';
 
-/** Label pills: Libre Franklin 12px medium, 9px either side, 22px tall. */
+/** Labels: Libre Franklin 12px on the colour of the canvas, so the line breaks off around them. */
 const LABEL_FONT = "500 12px 'Libre Franklin Variable', ui-sans-serif, system-ui, sans-serif";
-const LABEL_PAD = 9;
-const LABEL_HEIGHT = 22;
+const LABEL_PAD = 6;
+const LABEL_HEIGHT = 20;
+
+/** Between an arrowhead's tip and the card. */
+const TIP_GAP = 3;
 
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 const widths = new Map<string, number>();
@@ -63,16 +66,18 @@ interface EdgeProps {
 
 /**
  * One arrow: a cubic curve from side to side, arrowheads where `toEnd` / `fromEnd` say, an
- * invisible 14px stroke to click, and its label as an unrotated pill on the midpoint.
- * Selected arrows are accent blue; others take their preset colour or ink.
+ * invisible 14px stroke to click, and its label unrotated on the midpoint.
+ * Selected arrows are accent blue; others take their preset colour or a quiet ink.
  */
 export const EdgeView = memo(function EdgeView({ edge, from, to, selected, moving }: EdgeProps) {
   const g = edgeGeometry(from, to, edge.fromSide, edge.toSide);
   const toArrow = (edge.toEnd ?? 'arrow') === 'arrow';
   const fromArrow = (edge.fromEnd ?? 'none') === 'arrow';
-  // Stop the line just short of an arrowhead's tip so its end does not show past the point.
-  const start = fromArrow ? offsetAlong(g.start, g.fromSide, 2) : g.start;
-  const end = toArrow ? offsetAlong(g.end, g.toSide, 2) : g.end;
+  // An arrowhead stands a little off the card it points at; the line stops just inside its tip.
+  const startTip = offsetAlong(g.start, g.fromSide, TIP_GAP);
+  const endTip = offsetAlong(g.end, g.toSide, TIP_GAP);
+  const start = fromArrow ? offsetAlong(startTip, g.fromSide, 1) : g.start;
+  const end = toArrow ? offsetAlong(endTip, g.toSide, 1) : g.end;
   const label = typeof edge.label === 'string' ? edge.label.trim() : '';
   const width = label ? labelWidth(label) : 0;
   const color = selected ? undefined : resolveCanvasColor(edge.color);
@@ -87,11 +92,11 @@ export const EdgeView = memo(function EdgeView({ edge, from, to, selected, movin
     >
       <path className="cv-edge-hit" d={g.d} />
       <path className="cv-edge-line" d={cubicPath(start, g.c1, g.c2, end)} />
-      {toArrow && <path className="cv-arrowhead" d={arrowheadPath(g.end, g.toSide)} />}
-      {fromArrow && <path className="cv-arrowhead" d={arrowheadPath(g.start, g.fromSide)} />}
+      {toArrow && <path className="cv-arrowhead" d={arrowheadPath(endTip, g.toSide)} />}
+      {fromArrow && <path className="cv-arrowhead" d={arrowheadPath(startTip, g.fromSide)} />}
       {label && (
         <g className="cv-edge-label" transform={`translate(${Math.round(g.mid[0])},${Math.round(g.mid[1])})`}>
-          <rect x={-width / 2} y={-LABEL_HEIGHT / 2} width={width} height={LABEL_HEIGHT} rx={LABEL_HEIGHT / 2} />
+          <rect x={-width / 2} y={-LABEL_HEIGHT / 2} width={width} height={LABEL_HEIGHT} rx={4} />
           <text textAnchor="middle" dy="0.35em">
             {label}
           </text>

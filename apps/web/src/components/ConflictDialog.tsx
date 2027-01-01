@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import { Dialog } from 'radix-ui';
+import { afterDialog } from '../lib/focus.ts';
+import { Button } from '../ui/ui.tsx';
+import '../page/page.css';
+
 /**
  * "This changed while you were editing": keep mine, take theirs, or save mine as a copy.
  * Used by the item editor (`useItem`) and the canvas page (`useCanvasAutosave`).
@@ -25,22 +29,26 @@ export function ConflictDialog({
   return (
     <Dialog.Root open={!!conflict}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.3)]" />
-        <Dialog.Content aria-describedby="conflict-desc" className="fixed top-[20vh] left-1/2 z-50 w-[min(480px,94vw)] -translate-x-1/2 border border-rule-strong bg-card p-6 shadow-[var(--shadow-sheet)]" data-testid="conflict-dialog">
-          <Dialog.Title className="font-serif text-[20px]">This changed while you were editing</Dialog.Title>
-          <p id="conflict-desc" className="mt-2 text-[14px] text-ink-soft">
+        <Dialog.Overlay className="pg-veil" />
+        <Dialog.Content aria-describedby="conflict-desc" className="pg-dialog pg-ask" data-testid="conflict-dialog" onOpenAutoFocus={(e) => {
+            // It can open in the middle of a sentence: with a button focused, the next space would press it.
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }} onCloseAutoFocus={afterDialog}>
+          <Dialog.Title>This changed while you were editing</Dialog.Title>
+          <p id="conflict-desc">
             “{conflict?.current.title}” was edited somewhere else (another editor, an agent, or a sync) after you opened it. Nothing has been overwritten. Choose which version to keep.
           </p>
-          <div className="mt-5 flex flex-col gap-2">
-            <button className="btn btn-primary justify-center" disabled={busy} onClick={() => void choose('mine')}>
+          <div>
+            <Button tone="dark" disabled={busy} onClick={() => void choose('mine')}>
               Keep mine
-            </button>
-            <button className="btn justify-center" disabled={busy} onClick={() => void choose('disk')}>
+            </Button>
+            <Button disabled={busy} onClick={() => void choose('disk')}>
               {theirsLabel}
-            </button>
-            <button className="btn justify-center" disabled={busy} onClick={() => void choose('copy')}>
+            </Button>
+            <Button disabled={busy} onClick={() => void choose('copy')}>
               Save mine as a copy
-            </button>
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -73,7 +73,9 @@ final class WebCommandTests: XCTestCase {
         for command in WebCommand.allCases {
             XCTAssertTrue(command.script.contains("bridge.command('\(command.rawValue)')"))
         }
-        XCTAssertTrue(WebCommand.closeTab.script.contains("return bridge.command('close-tab') === true;"))
+        XCTAssertTrue(WebCommand.closeTab.script.contains("if (bridge.command('close-tab') === true) return true;"))
+        XCTAssertTrue(WebCommand.today.script.contains("if (bridge.command('today') === true) return true;"))
+        XCTAssertTrue(WebCommand.today.script.contains("'/today'"))
         XCTAssertTrue(WebCommand.newNote.script.contains("'/notes?new=1'"))
         XCTAssertTrue(WebCommand.palette.script.contains("metaKey: true"))
         XCTAssertTrue(WebCommand.settings.script.contains("'/settings'"))

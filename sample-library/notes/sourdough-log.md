@@ -13,4 +13,4 @@ tags: [baking, sourdough]
 | #5 | 72% | 12 h | tight crumb |
 | #6 | 76% | 18 h | open, see [[open-crumb-photo]] |
 
-Next: try the [[sourdough-hydration]] calculator for an 80% loaf.
+Next: try the [[sourdough-hydration|hydration calculator]] for an 80% loaf.

@@ -121,6 +121,24 @@ describe('Today API', () => {
     expect(Date.parse(again.data.since)).toBeGreaterThan(Date.now() - 10_000);
   });
 
+  test('a daily note and a project are never the thing from the past', async () => {
+    const ctx = await context();
+    const lib = ctx.lib;
+    for (const i of lib.index.list({ status: 'inbox', limit: 100 }).items) lib.update(i.id, { frontmatter: { status: 'library' } });
+    const old = '2025-01-02T10:00:00.000Z';
+    const lamp = { body: 'Paper lamp, warm paper lantern light.\n', status: 'library' as const };
+    const project = lib.create({ ...lamp, type: 'note', title: 'Build a paper lamp', created: old, frontmatter: { kind: 'project' } });
+    const day = lib.create({ ...lamp, type: 'note', title: 'January 1, 2027', frontmatter: { kind: 'day' } });
+    lib.create({ ...lamp, type: 'text', title: 'Warm light at night' });
+
+    const { past } = (await appFor(ctx)('/api/today')).data;
+    expect(past.length).toBeGreaterThan(0);
+    for (const p of past) {
+      expect(p.item.id).not.toBe(project.id);
+      expect(p.because.id).not.toBe(day.id);
+    }
+  });
+
   test('keep and archive move items out of the inbox', async () => {
     const ctx = await context();
     const call = appFor(ctx);

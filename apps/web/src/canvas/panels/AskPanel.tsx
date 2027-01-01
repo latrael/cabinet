@@ -1,11 +1,11 @@
-// Ask (#44, Knovum's right panel): the Ask pipeline (`/api/chat`), narrowed to the items on this
+// Ask (#44): the Ask pipeline (`/api/chat`), narrowed to the items on this
 // canvas or open to the whole library. Citations select their card; an answer can be added to
 // the canvas as a text card with arrows to the cards it cites, as one undo step.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUp, BookOpen, Loader2, Plus, Search, Sparkles, Square, SquarePlus, X } from 'lucide-react';
+import { ArrowUp, BookOpen, Loader2, Plus, Search, Square, SquarePlus, X } from 'lucide-react';
 import { isKnownCanvasNode, type CanvasEdge, type CanvasFileRef, type CanvasNode, type CanvasTextNode } from '@cabinet/core/canvas';
 import { linkKey } from '@cabinet/core/links';
 import { api } from '../../lib/api.ts';
@@ -19,6 +19,7 @@ import { freeSpot } from '../library-place.ts';
 import type { CanvasStore } from '../store.ts';
 import { useCanvas } from '../useCanvas.ts';
 import type { PanelSize } from '../../lib/panel.ts';
+import { IconButton } from '../../ui/ui.tsx';
 import { SidePanel } from './SidePanel.tsx';
 
 export const ASK_SIZE: PanelSize = { key: 'cabinet.canvas.askWidth', initial: 400, min: 320, max: 720 };
@@ -44,12 +45,11 @@ interface Props {
   items: Record<string, CanvasFileRef>;
   width: number;
   setWidth: (w: number) => void;
-  othersWidth: number;
   revealCard: (id: string) => void;
   /** Give the keyboard to a card (so ⌘Z, Delete and the arrow keys act on it). */
   focusCard: (id: string) => void;
   viewCentre: () => Point;
-  /** Read an item that is not on the canvas. */
+  /** Open an item that is not on the canvas. */
   readItem: (itemId: string) => void;
   announce: (text: string) => void;
   onClose: () => void;
@@ -80,7 +80,7 @@ function answerHeight(text: string): number {
   return Math.min(720, Math.max(120, snap(36 + lines * 21)));
 }
 
-export function AskPanel({ open, name, store, items, width, setWidth, othersWidth, revealCard, focusCard, viewCentre, readItem, announce, onClose }: Props) {
+export function AskPanel({ open, name, store, items, width, setWidth, revealCard, focusCard, viewCentre, readItem, announce, onClose }: Props) {
   const status = useQuery({ queryKey: ['ai-status'], queryFn: () => api<AiStatus>('/api/ai/status'), enabled: open });
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState('');
@@ -155,7 +155,7 @@ export function AskPanel({ open, name, store, items, width, setWidth, othersWidt
     field.current?.focus();
   }
 
-  /** A citation: select its card and bring it into view, or read the item when it is not on the canvas. */
+  /** A citation: select its card and bring it into view, or open the item when it is not on the canvas. */
   function cite(ref: Pick<ChatItemRef, 'id' | 'title'>) {
     const cards = onCanvas.get(ref.id);
     if (cards?.length) {
@@ -198,16 +198,11 @@ export function AskPanel({ open, name, store, items, width, setWidth, othersWidt
 
   const placeholder = !status.data ? 'Checking the model…' : !ready ? 'Ask needs a model; see Settings' : scope === 'canvas' ? 'Ask about this canvas' : 'Ask about anything you’ve saved';
   return (
-    <SidePanel side="right" open={open} label="Ask" size={ASK_SIZE} width={width} setWidth={setWidth} othersWidth={othersWidth} onKeyDown={onKeyDown} testId="canvas-ask">
+    <SidePanel side="right" open={open} label="Ask" size={ASK_SIZE} width={width} setWidth={setWidth} onKeyDown={onKeyDown} testId="canvas-ask">
       <header className="cv-panel-head">
-        <Sparkles className="cv-panel-icon" size={16} strokeWidth={1.8} aria-hidden />
         <h2 className="cv-panel-title">Ask</h2>
-        <button type="button" className="cv-panel-btn" aria-label="New conversation" title="New conversation" onClick={restart} disabled={!msgs.length}>
-          <Plus size={17} strokeWidth={1.8} aria-hidden />
-        </button>
-        <button type="button" className="cv-panel-btn" aria-label="Close Ask" title="Close (Esc)" onClick={onClose} data-testid="canvas-ask-close">
-          <X size={18} strokeWidth={1.7} aria-hidden />
-        </button>
+        <IconButton icon={Plus} label="New conversation" onClick={restart} disabled={!msgs.length} />
+        <IconButton icon={X} label="Close Ask" title="Close (Esc)" onClick={onClose} data-testid="canvas-ask-close" />
       </header>
       <div className="cv-ask-scope" role="radiogroup" aria-label="Answer from">
         {(['canvas', 'library'] as const).map((s) => (
@@ -354,7 +349,9 @@ function Answer({
       )}
       {sources.length > 0 && (
         <div className="cv-ask-sources">
-          <p className="cv-ask-sources-head">Sources · {sources.length}</p>
+          <p className="cv-ask-sources-head">
+            Sources <span>{sources.length}</span>
+          </p>
           <ul>
             {sources.map((s) => {
               const Icon = TYPE_ICON[s.type as keyof typeof TYPE_ICON] ?? BookOpen;
@@ -365,7 +362,7 @@ function Answer({
                     type="button"
                     className="cv-ask-source"
                     data-on-canvas={here || undefined}
-                    title={here ? 'Select it on the canvas' : 'Not on this canvas. Read it.'}
+                    title={here ? 'Select it on the canvas' : 'Not on this canvas. Opens beside it.'}
                     onClick={() => onCite(s)}
                     data-testid="canvas-ask-citation"
                   >

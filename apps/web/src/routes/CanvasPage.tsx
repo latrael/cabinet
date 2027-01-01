@@ -28,9 +28,9 @@ export function CanvasPage() {
     return (
       <div className="cv-root cv-message" role="alert" data-testid={notFound ? 'canvas-not-found' : 'canvas-error'}>
         <div>
-          <h1 className="font-serif text-[26px]">{notFound ? 'Canvas not found' : 'This canvas could not be opened'}</h1>
-          <p className="mt-1 text-[14px] text-faded">{notFound ? 'It may have been renamed or deleted.' : q.error.message}</p>
-          <Link to="/canvases" className="btn mt-4">
+          <h1 className="page-title">{notFound ? 'Canvas not found' : 'This canvas could not be opened'}</h1>
+          <p className="text-faded">{notFound ? 'It may have been renamed or deleted.' : q.error.message}</p>
+          <Link to="/canvases" className="ui-button mt-4">
             All canvases
           </Link>
         </div>

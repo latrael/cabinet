@@ -13,13 +13,15 @@ export interface ConflictState {
  * and save it with the base hash. If the file changed in between, the transformation is
  * re-applied to the new version (safe for structural edits like project reorders).
  * `quiet`: open but out of sight (a background tab), so only its own changes refresh it.
+ * `load`: gets it, when `id` is not an item's own id (a day, which may have no note yet).
  */
-export function useItem(id: string, { quiet = false }: { quiet?: boolean } = {}) {
+export function useItem(id: string, { quiet = false, load }: { quiet?: boolean; load?: () => Promise<ItemDetail> } = {}) {
   const qc = useQueryClient();
   const opened = useRef(false);
   const query = useQuery({
     queryKey: ['item-edit', id],
     queryFn: async () => {
+      if (load) return load();
       const d = await api<ItemDetail>(`/api/items/${encodeURIComponent(id)}${opened.current ? '' : '?open=1'}`);
       opened.current = true;
       return d;

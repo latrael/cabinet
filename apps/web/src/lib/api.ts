@@ -1,6 +1,7 @@
 import type { Item, ItemSummary, LinkKind, SearchHit } from '@cabinet/core/types';
 import type { CanvasDetail, CanvasDocument, CanvasErrorCode, CanvasSummary, ItemCanvasRef } from '@cabinet/core/canvas';
 import type { TidyPlan } from '@cabinet/core/canvas-tidy';
+import { isLeaving } from './leaving.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -11,6 +12,12 @@ export class ApiError extends Error {
     this.data = data;
   }
 }
+
+/** The server understood the request and said no, so sending it again won't help. */
+export const refused = (e: unknown): e is ApiError => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
+
+/** What is sent while the page is being closed has to outlive it. Browsers only allow that for what is small. */
+const outlives = (body: RequestInit['body']) => isLeaving() && typeof body === 'string' && new Blob([body]).size < 60_000;
 
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(fn: () => void) {
@@ -24,7 +31,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     headers.set('content-type', 'application/json');
     body = JSON.stringify(init.json);
   }
-  const res = await fetch(path, { ...init, headers, body, credentials: 'same-origin' });
+  const res = await fetch(path, { keepalive: outlives(body), ...init, headers, body, credentials: 'same-origin' });
   const ct = res.headers.get('content-type') ?? '';
   const data = ct.includes('json') ? await res.json() : await res.text();
   if (!res.ok) {

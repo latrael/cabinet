@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Item } from '@cabinet/core/types';
+import type { Item, ItemSummary } from '@cabinet/core/types';
 
 /** Where a captured item should be placed after it is saved: a canvas and a point on it (world coordinates). */
 export interface CapturePlacement {
@@ -23,18 +23,35 @@ export type CanvasDialog =
   | { kind: 'rename'; slug: string; name: string }
   | { kind: 'delete'; slug: string; name: string; /** Go back to the list afterwards (deleting from the canvas page). */ leave?: boolean };
 
+/** What the search opens with. */
+export interface PaletteSeed {
+  /** Already typed. */
+  text?: string;
+  /** Only this kind to begin with. */
+  kind?: string;
+  /** Open what is picked in a new tab, or beside the page. */
+  how?: 'tab' | 'beside';
+  /** Pick an item for something else (a pin, a field, a block) instead of opening it. `title` is the placeholder. */
+  pick?: { title: string; onPick: (item: ItemSummary) => void };
+}
+
 export interface UiState {
   capture: CaptureSeed | null;
   palette: boolean;
   paletteMode: 'search' | 'canvases';
+  paletteSeed: PaletteSeed;
   /** The project currently open, so pastes go straight into it. */
   activeProject: { id: string; title: string; sections: string[] } | null;
   toasts: Array<{ id: number; text: string; tone?: 'ok' | 'error'; action?: { label: string; run: () => void } }>;
   chatOpen: boolean;
   canvasDialog: CanvasDialog | null;
+  /** The kind being edited, or `new`. */
+  kindEditor: string | null;
+  /** The folder on screen: new notes go in it. */
+  folder: string;
 }
 
-let state: UiState = { capture: null, palette: false, paletteMode: 'search', activeProject: null, toasts: [], chatOpen: false, canvasDialog: null };
+let state: UiState = { capture: null, palette: false, paletteMode: 'search', paletteSeed: {}, activeProject: null, toasts: [], chatOpen: false, canvasDialog: null, kindEditor: null, folder: '' };
 const subs = new Set<() => void>();
 
 export function getUi() {
@@ -65,9 +82,17 @@ export function openCapture(seed: CaptureSeed = {}) {
   setUi({ capture: seed, palette: false });
 }
 
+/** The search over everything (⌘K). */
+export function openPalette(seed: PaletteSeed = {}) {
+  setUi({ palette: true, paletteMode: 'search', paletteSeed: seed, capture: null });
+}
+
 export function openCanvasDialog(dialog: CanvasDialog) {
   setUi({ canvasDialog: dialog, palette: false });
 }
+
+/** Change a kind (its name, colour, icon, fields), or make a new one with `new`. */
+export const openKindEditor = (kind: string) => setUi({ kindEditor: kind, palette: false });
 
 // ------------------------------------------------------------ capture placement (canvas)
 

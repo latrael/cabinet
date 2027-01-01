@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CanvasEventData } from '@cabinet/core/canvas';
 import type { LibraryEvent } from '@cabinet/core/types';
+import { forget } from './base.ts';
 
 type Listener = (e: any) => void;
 const listeners = new Set<Listener>();
@@ -47,6 +48,7 @@ export function useLibraryEvents() {
       es = new EventSource('/api/events');
       es.addEventListener('library', (msg) => {
         const e = JSON.parse((msg as MessageEvent).data);
+        if (e.kind === 'deleted' && e.id) forget(e.id);
         for (const l of listeners) l(e);
         if (e.kind === 'job' && e.data?.state === 'started') return;
         // A canvas save only changes the canvas lists (all canvases, and the ones an item is on),

@@ -1,0 +1,550 @@
+/* The small pieces everything is made of. See ui.tsx. */
+
+/* A colour by name sets two tones: --c for icons and text, --h for washes behind them. */
+.c-green { --c: #1c7c50; --h: #1f9d60; }
+.c-purple { --c: #6f45bd; --h: #8c5fe0; }
+.c-gold { --c: #94690a; --h: #e3bd1f; }
+.c-blue { --c: #1f67b8; --h: #2f7fe0; }
+.c-orange { --c: #b8551a; --h: #ea8034; }
+.c-teal { --c: #12757c; --h: #22a3a8; }
+.c-pink { --c: #c0305c; --h: #e2528c; }
+.c-red { --c: #bd3f22; --h: #dd5a3c; }
+.c-gray { --c: #67645c; --h: #8a877e; }
+:is([data-theme='dark'], [data-theme='catalogue']) {
+  & .c-green { --c: #7ecfa3; }
+  & .c-purple { --c: #bda0f3; }
+  & .c-gold { --c: #e2bd62; }
+  & .c-blue { --c: #8fbdf3; }
+  & .c-orange { --c: #eda777; }
+  & .c-teal { --c: #7cccd0; }
+  & .c-pink { --c: #f093b0; }
+  & .c-red { --c: #f3a08a; }
+  & .c-gray { --c: #c0b7a8; }
+}
+
+.ui-muted {
+  color: var(--color-faded);
+}
+
+/* ------------------------------------------------------------ faces: what stands for a thing in a list */
+.ui-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, var(--color-paper));
+}
+.ui-tile svg {
+  width: 12px;
+  height: 12px;
+}
+.ui-tile[data-size='xs'] {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+}
+.ui-tile[data-size='xs'] svg {
+  width: 10.5px;
+  height: 10.5px;
+}
+.ui-tile[data-size='md'] {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.ui-tile[data-size='md'] svg {
+  width: 14px;
+  height: 14px;
+}
+.ui-tile[data-size='lg'] {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.ui-tile[data-size='lg'] svg {
+  width: 17px;
+  height: 17px;
+}
+.ui-tile[data-picture] {
+  overflow: hidden;
+  background: var(--color-paper-deep);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 12%);
+}
+.ui-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ui-picture {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--color-paper-deep);
+}
+.ui-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ------------------------------------------------------------ labels */
+/* A kind: "Project". */
+.ui-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 23px;
+  padding: 0 8px 0 7px;
+  border: 1px solid color-mix(in srgb, var(--c) 26%, var(--color-paper));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 10%, var(--color-paper));
+  color: var(--c);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ui-kind svg {
+  width: 13px;
+  height: 13px;
+}
+/* A choice: "Active". */
+.ui-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--h) 34%, var(--color-paper));
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--h) 16%, var(--color-paper));
+  color: color-mix(in srgb, var(--h) 45%, var(--color-ink));
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ui-pill[data-size='sm'] {
+  height: 19px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+.ui-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--h) 17%, var(--color-paper));
+  color: color-mix(in srgb, var(--h) 38%, var(--color-ink));
+  font-size: 12px;
+  white-space: nowrap;
+}
+button.ui-tag:hover {
+  background: color-mix(in srgb, var(--h) 26%, var(--color-paper));
+}
+/* A link to an item in a small box. */
+.ui-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 23px;
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--color-rule);
+  border-radius: 7px;
+  background: var(--color-card);
+  font-size: 12px;
+}
+.ui-chip:hover {
+  border-color: var(--color-rule-strong);
+  background: var(--hover);
+}
+.ui-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A link to an item inside a sentence. */
+.ui-mention {
+  text-decoration: none;
+}
+.ui-mention > .ui-tile {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  border-radius: 4px;
+  vertical-align: -3px;
+}
+.ui-mention > .ui-tile svg {
+  width: 11px;
+  height: 11px;
+}
+.ui-mention > u {
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.ui-mention:hover > u {
+  text-decoration-color: currentColor;
+}
+
+/* ------------------------------------------------------------ buttons */
+.ui-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--color-ink-soft);
+}
+.ui-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.ui-icon:hover,
+.ui-icon[data-state='open'] {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.ui-icon[aria-pressed='true'] {
+  background: var(--press);
+  color: var(--color-ink);
+}
+.ui-icon:disabled {
+  background: none;
+  color: var(--color-ink-soft);
+  opacity: 0.35;
+  cursor: default;
+}
+/* A raised button: over a cover, in the top bar. */
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-card) 92%, transparent);
+  box-shadow: var(--shadow-card);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ui-button svg {
+  width: 15px;
+  height: 15px;
+}
+.ui-button:hover,
+.ui-button[data-state='open'] {
+  border-color: var(--color-rule-strong);
+  background: var(--color-card);
+}
+.ui-button[data-tone='dark'] {
+  border-color: var(--dark);
+  background: var(--dark);
+  color: var(--on-dark);
+}
+.ui-button[data-tone='dark']:hover {
+  background: color-mix(in srgb, var(--dark) 88%, var(--color-paper));
+}
+.ui-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ui-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid color-mix(in srgb, var(--color-ink) 42%, transparent);
+  border-radius: 4.5px;
+  background: color-mix(in srgb, var(--color-card) 70%, transparent);
+  color: transparent;
+}
+.ui-check svg {
+  width: 11px;
+  height: 11px;
+}
+.ui-check[aria-checked='true'] {
+  border-color: var(--dark);
+  background: var(--dark);
+  color: var(--on-dark);
+}
+.ui-check[data-round] {
+  border-radius: 50%;
+}
+
+/* One of a few: Month, Week, Day. */
+.ui-seg {
+  display: inline-flex;
+  flex: none;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.ui-seg > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--color-ink-soft);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ui-seg > button:hover {
+  color: var(--color-ink);
+}
+.ui-seg > button[aria-pressed='true'] {
+  background: var(--press);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.ui-seg svg {
+  width: 13px;
+  height: 13px;
+}
+/* A plain tab: All, Note, Tasks. */
+.ui-vtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.ui-vtab svg {
+  width: 13px;
+  height: 13px;
+}
+.ui-vtab:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.ui-vtab[aria-pressed='true'],
+.ui-vtab[aria-selected='true'] {
+  background: var(--press);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+/* A few things in one raised box: a field with an icon, a count with a sort button. */
+.ui-group {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 30px;
+  padding: 0 2px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  font-size: 12.5px;
+}
+.ui-group > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0 5px 0 8px;
+  color: var(--color-faded);
+}
+.ui-group > input {
+  width: 112px;
+  min-width: 0;
+  padding: 0 4px 0 2px;
+  background: none;
+  outline: 0;
+}
+.ui-group:focus-within {
+  border-color: var(--color-rule-strong);
+}
+
+/* A card in a list. */
+.ui-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink);
+}
+.ui-card:hover {
+  border-color: var(--color-rule-strong);
+}
+
+/* ------------------------------------------------------------ menus and popups */
+.ui-menu,
+.ui-pop {
+  z-index: 60;
+  min-width: 188px;
+  max-width: 340px;
+  max-height: var(--radix-dropdown-menu-content-available-height, 460px);
+  overflow-y: auto;
+  padding: 5px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 11px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-ink);
+  font-size: 12.5px;
+}
+.ui-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 29px;
+  padding: 0 8px;
+  border-radius: 7px;
+  outline: none;
+  text-align: left;
+  cursor: pointer;
+}
+.ui-menu-item > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 2px;
+  color: var(--color-ink-soft);
+}
+.ui-menu-item[data-highlighted],
+button.ui-menu-item:hover,
+.ui-menu-item[data-state='open'],
+.ui-menu-item[aria-selected='true'] {
+  background: var(--hover);
+}
+.ui-menu-item[data-danger],
+.ui-menu-item[data-danger] > svg {
+  color: var(--color-alert);
+}
+.ui-menu-item[data-danger][data-highlighted] {
+  background: var(--color-alert-wash);
+}
+.ui-menu-item > small {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+}
+.ui-menu-item > .ui-menu-more {
+  width: 12px;
+  margin: 0 -2px 0 auto;
+}
+/* On a phone there is little room next to a menu. */
+.ui-submenu {
+  min-width: min(170px, var(--radix-context-menu-content-available-width, var(--radix-dropdown-menu-content-available-width, 170px)));
+  max-width: var(--radix-context-menu-content-available-width, var(--radix-dropdown-menu-content-available-width, 340px));
+}
+.ui-menu-head {
+  padding: 6px 8px 4px;
+  color: var(--color-faded);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ui-menu-line {
+  height: 1px;
+  margin: 5px 0;
+  background: var(--color-rule);
+}
+
+/* Picking a picture. */
+.ui-picker {
+  max-height: min(var(--radix-popover-content-available-height, 480px), 480px);
+}
+.ui-picker[data-over] {
+  border-color: var(--color-lamp);
+}
+.ui-pictures {
+  display: grid;
+  grid-template-columns: repeat(4, 74px);
+  gap: 6px;
+  padding: 4px;
+}
+.ui-menu-head + .ui-pictures {
+  padding-top: 1px;
+}
+.ui-pictures button {
+  height: 54px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--color-paper-deep);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 12%);
+}
+.ui-pictures button:hover img {
+  opacity: 0.86;
+}
+.ui-pictures button[aria-pressed='true'] {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: 1px;
+}
+.ui-pictures img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ui-pictures-foot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 6px 4px 0;
+  padding: 5px 0 1px;
+  border-top: 1px solid var(--color-rule);
+}
+.ui-pictures-foot > .ui-menu-item {
+  width: auto;
+}
+.ui-pictures-foot > .ui-menu-item:disabled {
+  opacity: 0.5;
+}
+.ui-pictures-foot > .ui-group {
+  flex: 1;
+  margin: 3px 0;
+}
+.ui-pictures-foot > .ui-group > input {
+  flex: 1;
+  height: 100%;
+}
+.ui-pictures-foot > .ui-button {
+  margin-left: 4px;
+}
+/* So that the three fit in one row. */
+.ui-pictures-foot > .btn {
+  padding-inline: 6px;
+}
+
+/* Nothing to show. */
+.ui-empty {
+  padding: 34px 20px;
+  color: var(--color-faded);
+  text-align: center;
+}
+.ui-empty b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--color-ink);
+  font-weight: 600;
+}

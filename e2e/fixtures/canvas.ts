@@ -1,9 +1,26 @@
-// Canvas fixtures for e2e tests: a small canvas like mockup 01 built from sample-library
+// Canvas fixtures for e2e tests: a small canvas built from sample-library
 // items, and a generated large canvas for the performance check.
 
+import { expect, type Page } from '@playwright/test';
 import type { CanvasDocument, CanvasEdge, CanvasNode } from '../../packages/core/src/canvas.ts';
 
-/** Mockup 01: free text, a "Lighting" group with two cards, three more cards, four labelled arrows. */
+/** The page of an item is open: its address, and its name on the current tab. */
+export async function expectOpened(page: Page, title: string) {
+  await expect(page).toHaveURL(/\/(item|notes)\//);
+  await expect(page.getByTestId('tabs').getByRole('tab', { selected: true })).toHaveText(title);
+}
+
+/** The library drawer is where it ends up: its right edge on the canvas's. */
+export async function drawerSettled(page: Page) {
+  await expect
+    .poll(async () => {
+      const [area, drawer] = await Promise.all([page.getByTestId('canvas').boundingBox(), page.getByTestId('canvas-library-drawer').boundingBox()]);
+      return Math.round(area!.x + area!.width - drawer!.x - drawer!.width) + Math.round(drawer!.width - 330);
+    })
+    .toBe(0);
+}
+
+/** Free text, a "Lighting" group with two cards, three more cards, four labelled arrows. */
 export function mainCanvasDoc(): CanvasDocument {
   return {
     nodes: [

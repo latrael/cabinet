@@ -33,7 +33,7 @@ export function editedAgo(iso: string, now = Date.now()): string {
   return `on ${shortDate(iso, now)}`;
 }
 
-/** "9 items · 4 arrows · edited 2 hours ago" */
-export function canvasMeta(c: { nodeCount: number; edgeCount: number; updated: string }, now = Date.now()): string {
-  return `${plural(c.nodeCount, 'item')} · ${plural(c.edgeCount, 'arrow')} · edited ${editedAgo(c.updated, now)}`;
+/** "9 items, 4 arrows" */
+export function canvasMeta(c: { nodeCount: number; edgeCount: number }): string {
+  return `${plural(c.nodeCount, 'item')}${c.edgeCount ? `, ${plural(c.edgeCount, 'arrow')}` : ''}`;
 }

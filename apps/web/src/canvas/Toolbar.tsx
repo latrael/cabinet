@@ -11,7 +11,7 @@ export interface ToolDef {
   key: string;
   hint?: string;
   icon: LucideIcon;
-  /** Hidden on phones (mockup 08 keeps five tools). */
+  /** Left out when the canvas is narrow. */
   wide?: boolean;
 }
 
@@ -47,7 +47,7 @@ interface Props {
   extra?: ReactNode;
 }
 
-/** The floating toolbar, top centre (bottom centre on phones). */
+/** The tools, at the bottom centre of the canvas. */
 export function Toolbar({ tool, spacePan, libraryOpen, onChoose, onTidy, tidying, extra }: Props) {
   const active = spacePan ? 'pan' : tool;
   return (
@@ -62,6 +62,7 @@ export function Toolbar({ tool, spacePan, libraryOpen, onChoose, onTidy, tidying
               type="button"
               className="cv-tool"
               data-tool={t.id}
+              data-testid={t.id === 'library' ? 'canvas-library-button' : undefined}
               data-wide={t.wide || undefined}
               aria-pressed={pressed}
               aria-label={t.label}
@@ -69,7 +70,7 @@ export function Toolbar({ tool, spacePan, libraryOpen, onChoose, onTidy, tidying
               title={`${t.label} (${t.hint ?? t.key.toUpperCase()})`}
               onClick={(e: MouseEvent) => onChoose(t.id, e.detail === 0)}
             >
-              <Icon size={19} strokeWidth={1.7} aria-hidden />
+              <Icon strokeWidth={1.8} aria-hidden />
             </button>
           </Fragment>
         );
@@ -89,7 +90,7 @@ export function Toolbar({ tool, spacePan, libraryOpen, onChoose, onTidy, tidying
             title="Tidy up: lay cards out along their arrows (Shift+T)"
             onClick={onTidy}
           >
-            <Workflow size={19} strokeWidth={1.7} aria-hidden />
+            <Workflow strokeWidth={1.8} aria-hidden />
           </button>
         </>
       )}

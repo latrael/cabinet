@@ -20,7 +20,7 @@ function readPreference(): Theme {
 function applyTheme() {
   const theme = preference === 'system' ? (query.matches ? 'dark' : 'light') : preference;
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--color-paper').trim());
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--color-sidebar').trim());
   for (const listener of listeners) listener();
 }
 

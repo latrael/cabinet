@@ -3,8 +3,8 @@
 /* ------------------------------------------------------------ minimap: above the zoom control
    (two classes: this file can load before canvas.css, whose .cv-float sets display) */
 .cv-float.cv-minimap {
-  left: 16px;
-  bottom: 66px;
+  right: 13px;
+  bottom: 57px;
   padding: 0;
   overflow: hidden;
   touch-action: none;
@@ -29,9 +29,14 @@
   color: var(--color-lamp);
 }
 
-/* Phones: no minimap, so no switch either. */
-@media (max-width: 899px) {
-  .cv-float.cv-minimap,
+/* A narrow canvas has no room for it. */
+@container canvas (max-width: 640px) {
+  .cv-float.cv-minimap {
+    display: none;
+  }
+}
+/* Nor has a phone, which doesn't offer it. */
+@media (max-width: 760px) {
   .cv-menu-item.cv-menu-minimap {
     display: none;
   }
@@ -60,8 +65,8 @@
   min-width: 0;
 }
 .cv-choice-legend {
-  font-size: 13px;
-  font-weight: 550;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--color-ink-soft);
 }
 .cv-choice-options {
@@ -92,7 +97,7 @@
   height: 30px;
   padding: 0 10px;
   border-radius: 7px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 500;
   white-space: nowrap;
   color: var(--color-ink-soft);
@@ -119,7 +124,7 @@
 }
 .cv-export-summary {
   margin-top: 14px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   line-height: 1.45;
   color: var(--color-faded);
   font-variant-numeric: tabular-nums;
@@ -130,7 +135,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 760px) {
   .cv-choice {
     grid-template-columns: 1fr;
     gap: 6px;

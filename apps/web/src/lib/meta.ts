@@ -29,6 +29,9 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   collection: 'collection',
 };
 
+/** The name of a type where it stands on its own, not in a sentence. */
+export const typeName = (type: ItemType): string => TYPE_LABEL[type][0].toUpperCase() + TYPE_LABEL[type].slice(1);
+
 export const TYPE_ICON: Record<ItemType, LucideIcon> = {
   note: NotebookPen,
   article: BookOpen,
@@ -42,32 +45,6 @@ export const TYPE_ICON: Record<ItemType, LucideIcon> = {
   project: FolderKanban,
   collection: LibraryIcon,
 };
-
-/**
- * Catalogue tab position, as a fraction of card width. Notes sit left, sources in the
- * middle band, projects right, memories at the far right — like staggered divider tabs.
- */
-export function tabPosition(type: ItemType): string {
-  switch (type) {
-    case 'note':
-      return '12px';
-    case 'article':
-    case 'link':
-    case 'text':
-      return 'calc(28% - 14px)';
-    case 'quote':
-    case 'video':
-    case 'image':
-    case 'pdf':
-    case 'audio':
-      return 'calc(50% - 30px)';
-    case 'project':
-    case 'collection':
-      return 'calc(72% - 40px)';
-    default:
-      return '12px';
-  }
-}
 
 export const SOURCE_FILTERS: ItemType[] = ['note', 'article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio'];
 

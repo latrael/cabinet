@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { EditorState, Prec, type Extension } from '@codemirror/state';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { EditorState, Prec, Transaction, type Extension } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -10,22 +10,25 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewlineAndIndent } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
+import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, completionStatus } from '@codemirror/autocomplete';
 import { search, searchKeymap } from '@codemirror/search';
 import { tags as t } from '@lezer/highlight';
-import { compareNames, folderOfPath, type NotesTree } from '@cabinet/core/notes';
-import { api, type ItemSummary } from '../lib/api.ts';
-import { headings } from '../lib/markdown.ts';
-import { TYPE_LABEL } from '../lib/meta.ts';
+import { isDay } from '@cabinet/core/days';
+import { useKinds, useToday } from '../lib/base.ts';
+import { howOf, refOf, useGo } from '../lib/go.tsx';
+import { linkTo } from '../lib/markdown.ts';
+import { editsTo } from '../lib/merge.ts';
+import { steady } from './blocks.ts';
 import { formatKeys } from './format-keys.ts';
-import { livePreview, type OpenLink } from './live.ts';
+import { livePreview } from './live.ts';
 import { linkResolver } from './resolver.ts';
-import { listKeys, liveListKeys } from './lists.ts';
-import { slashCompletion } from './slash.ts';
+import { enter, listKeys, liveListKeys } from './lists.ts';
+import { blockMenu, slashMenu } from './slash.ts';
+import { faces, linkSuggestions } from './suggest.ts';
 import { cabinetMarkdown, plainTyping } from './syntax.ts';
 import { fileDrops } from './upload.ts';
 
@@ -68,59 +71,45 @@ const wikiLinks = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
-/** The headings of the note named before the `#` in `[[note#`. */
-async function headingCompletion(ctx: CompletionContext, target: string, query: string): Promise<CompletionResult | null> {
-  const { id } = await api<{ id: string | null }>(`/api/resolve?ref=${encodeURIComponent(target)}`);
-  const note = id ? await linkResolver.note(id) : null;
-  if (!note) return null;
-  const q = query.toLowerCase();
-  const found = headings(note.item.body).filter((h) => h.text.toLowerCase().includes(q));
-  return { from: ctx.pos - query.length, filter: false, options: found.map((h) => ({ label: h.text, detail: `heading ${h.level}`, apply: finishLink(h.text.replace(/[[\]|#]/g, ' ')) })) };
+/**
+ * Enter right after the last letter of `[[name` or `/thing`, when the menu is still on its way: wait for it,
+ * instead of a new line in the middle of a link.
+ */
+function enterForMenu(view: EditorView): boolean {
+  const { doc, selection } = view.state;
+  const line = doc.lineAt(selection.main.head);
+  if (completionStatus(view.state) !== 'pending' || !/(?:\[\[[^[\]]+|(?:^|\s)\/[\p{L}\d]{2,30})$/u.test(line.text.slice(0, selection.main.head - line.from))) return false;
+  const until = Date.now() + 1000;
+  const at = selection.main.head;
+  const newLine = () => enter(view) || insertNewlineAndIndent(view);
+  const check = () => {
+    if (!view.dom.isConnected) return;
+    if (view.state.doc === doc && view.state.selection.eq(selection)) {
+      if (acceptCompletion(view)) return;
+      if (completionStatus(view.state) && Date.now() < until) setTimeout(check, 25);
+      else newLine();
+      return;
+    }
+    // Typing went on, so it wasn't meant for the menu: the new line goes where Enter was pressed.
+    const now = view.state;
+    if (now.doc.length < doc.length || now.sliceDoc(0, at) !== doc.sliceString(0, at)) return;
+    const { anchor, head } = now.selection.main;
+    view.dispatch({ selection: { anchor: at } });
+    newLine();
+    const by = view.state.doc.length - now.doc.length;
+    view.dispatch({ selection: { anchor: anchor < at ? anchor : anchor + by, head: head < at ? head : head + by } });
+  };
+  setTimeout(check, 25);
+  return true;
 }
 
-/** Insert a link target and close the brackets, unless they are closed already. */
-function finishLink(target: string) {
-  return (view: EditorView, _c: unknown, from: number, to: number) => {
-    const closed = view.state.sliceDoc(to, to + 2) === ']]';
-    const insert = closed ? target : `${target}]]`;
-    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length + (closed ? 2 : 0) }, userEvent: 'input.complete' });
-  };
-}
-
-/** `[[` autocomplete against the library. Inserts `slug]]`. With `folders`, also folders and "create". */
-export function wikiCompletion(opts: { exclude?: string; folders?: boolean } = {}) {
-  return async (ctx: CompletionContext): Promise<CompletionResult | null> => {
-    const before = ctx.state.sliceDoc(Math.max(0, ctx.pos - 120), ctx.pos);
-    const open = before.lastIndexOf('[[');
-    if (open < 0) return null;
-    const query = before.slice(open + 2);
-    if (/[\]\n|]/.test(query)) return null;
-    const from = ctx.pos - query.length;
-    const hash = query.indexOf('#');
-    if (hash > 0) return headingCompletion(ctx, query.slice(0, hash), query.slice(hash + 1));
-    const [{ items }, tree] = await Promise.all([
-      api<{ items: ItemSummary[] }>(`/api/suggest?q=${encodeURIComponent(query)}&limit=10`),
-      opts.folders ? api<NotesTree>('/api/notes').catch(() => null) : null,
-    ]);
-    const q = query.trim().toLowerCase();
-    const folders = q ? (tree?.folders ?? []).filter((f) => f.toLowerCase().includes(q.replace(/\/$/, ''))).sort(compareNames).slice(0, 4) : [];
-    const found = items.filter((i) => i.id !== opts.exclude);
-    const exact = found.some((i) => i.title.toLowerCase() === q || i.slug === q);
-    return {
-      from,
-      filter: false,
-      options: [
-        ...found.map((i) => ({ label: i.title, detail: [TYPE_LABEL[i.type], i.type === 'note' && folderOfPath(i.path)].filter(Boolean).join(' in '), apply: finishLink(i.slug) })),
-        ...folders.map((f) => ({ label: `${f}/`, detail: 'folder', apply: finishLink(`${f}/`) })),
-        ...(opts.folders && q && !exact && !q.endsWith('/') ? [{ label: `New note “${query.trim()}”`, detail: 'created when you open it', apply: finishLink(query.trim()) }] : []),
-      ],
-    };
-  };
-}
+/** Gets links to what isn't there yet, and every link in the editors that show their Markdown. */
+export type OpenLink = (target: string, opts: { newTab: boolean; heading?: string }) => void;
 
 export interface EditorProps {
   value: string;
-  onChange?: (v: string) => void;
+  /** `was`: what it said before. */
+  onChange?: (v: string, was: string) => void;
   placeholder?: string;
   onSave?: () => void;
   onSubmit?: () => void; // Mod-Enter
@@ -133,7 +122,7 @@ export interface EditorProps {
   className?: string;
   extensions?: Extension[];
   ariaLabel?: string;
-  /** Format Markdown as it is typed, with the `/` menu, files by paste or drop, and folders in `[[`. */
+  /** Format Markdown as it is typed, with the `/` menu, files by paste or drop, and folders and new notes in `[[`. */
   live?: boolean;
   /** The note's title, for templates inserted with `/`. */
   title?: string;
@@ -147,6 +136,10 @@ export function Editor(props: EditorProps) {
   const view = useRef<EditorView | null>(null);
   const latest = useRef(props);
   latest.current = props;
+  const go = useGo();
+  const kinds = useKinds();
+  const now = useToday();
+  useEffect(() => linkResolver.follow(kinds, now), [kinds, now]);
 
   useEffect(() => {
     const keys = keymap.of([
@@ -166,7 +159,7 @@ export function Editor(props: EditorProps) {
       extensions: [
         keys,
         props.live ? Prec.high(formatKeys) : [],
-        Prec.high(props.live ? [listKeys, liveListKeys] : listKeys),
+        Prec.high(props.live ? [keymap.of([{ key: 'Enter', run: enterForMenu }]), listKeys, liveListKeys] : listKeys),
         history(),
         keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
         props.live
@@ -176,7 +169,12 @@ export function Editor(props: EditorProps) {
               closeBrackets(),
               keymap.of(closeBracketsKeymap),
               indentUnit.of('    '),
-              livePreview((target, opts) => latest.current.onOpenLink?.(target, opts)),
+              livePreview((a, e) => {
+                const how = howOf(e);
+                const to = linkTo(a.dataset);
+                if (to) go(to.ref, how, to);
+                else if (a.dataset.target) latest.current.onOpenLink?.(a.dataset.target, { newTab: how === 'tab', heading: a.dataset.heading });
+              }),
               fileDrops,
               search({ top: true }),
               keymap.of(searchKeymap),
@@ -185,28 +183,33 @@ export function Editor(props: EditorProps) {
         syntaxHighlighting(highlight),
         EditorView.lineWrapping,
         autocompletion({
-          override: [wikiCompletion({ exclude: props.excludeId, folders: props.live }), ...(props.live ? [slashCompletion({ title: () => latest.current.title ?? '', templates: true })] : [])],
+          override: [linkSuggestions({ exclude: props.excludeId, folders: props.live }), ...(props.live ? [slashMenu({ title: () => latest.current.title ?? '', templates: true }), blockMenu] : [])],
+          addToOptions: [faces],
           icons: false,
           activateOnTyping: true,
+          interactionDelay: 0,
         }),
         cmPlaceholder(props.placeholder ?? ''),
         EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel ?? 'Editor' }),
         EditorView.theme({
           '&': { minHeight: props.minHeight ?? 'auto' },
-          '.cm-scroller': { fontFamily: 'var(--font-serif)', lineHeight: '1.7' },
-          '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-sans)', maxHeight: '16em' },
-          '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '4px 10px' },
-          '.cm-content': { minHeight: props.minHeight ?? 'auto', fontFamily: 'var(--font-serif)' },
+          '.cm-scroller': { fontFamily: 'inherit', lineHeight: '1.62' },
+          '.cm-content': { minHeight: props.minHeight ?? 'auto' },
         }),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) latest.current.onChange?.(u.state.doc.toString());
+          if (u.docChanged) latest.current.onChange?.(u.state.doc.toString(), u.startState.doc.toString());
         }),
         EditorView.domEventHandlers({
           mousedown: (e) => {
             const el = (e.target as HTMLElement).closest('.cm-wikilink') as HTMLElement | null;
-            if (el && (e.metaKey || e.ctrlKey) && latest.current.onOpenLink) {
+            // A link whose Markdown is showing.
+            if (el?.dataset.target && (e.metaKey || e.ctrlKey) && latest.current.onOpenLink) {
               e.preventDefault();
-              latest.current.onOpenLink(el.dataset.target!, { newTab: false });
+              const { target } = el.dataset;
+              const known = linkResolver.get(target);
+              if (known?.kind === 'item') go(refOf(known.item), 'tab', { item: known.item });
+              else if (isDay(target)) go(`day:${target}`, 'tab');
+              else latest.current.onOpenLink(target, { newTab: true });
               return true;
             }
             return false;
@@ -215,7 +218,7 @@ export function Editor(props: EditorProps) {
         ...(props.extensions ?? []),
       ],
     });
-    const v = new EditorView({ state, parent: host.current! });
+    const v = new EditorView({ state, parent: host.current!, dispatchTransactions: props.live ? steady : undefined });
     view.current = v;
     latest.current.onView?.(v);
     if (props.autoFocus) v.focus();
@@ -226,18 +229,12 @@ export function Editor(props: EditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  // What was written somewhere else goes in before anything more can be typed. Undo leaves it alone: taking back
+  // your own words must not take theirs out of the note.
+  useLayoutEffect(() => {
     const v = view.current;
-    if (!v) return;
-    const cur = v.state.doc.toString();
-    if (props.value === cur) return;
-    // Only the part that differs, so the cursor and the scroll position stay put.
-    const next = props.value;
-    let start = 0;
-    while (start < cur.length && start < next.length && cur[start] === next[start]) start++;
-    let end = 0;
-    while (end < cur.length - start && end < next.length - start && cur[cur.length - 1 - end] === next[next.length - 1 - end]) end++;
-    v.dispatch({ changes: { from: start, to: cur.length - end, insert: next.slice(start, next.length - end) } });
+    const cur = v?.state.doc.toString();
+    if (v && cur !== props.value) v.dispatch({ changes: editsTo(cur!, props.value), annotations: Transaction.addToHistory.of(false) });
   }, [props.value]);
 
   return <div ref={host} className={props.className} data-editor />;

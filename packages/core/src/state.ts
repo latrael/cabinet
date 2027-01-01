@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { findKey, type Find } from './finds.ts';
 import { newId, nowIso } from './ids.ts';
 
 export type SuggestionKind = 'tags' | 'summary' | 'link' | 'related' | 'triage' | 'collection';
@@ -55,6 +56,10 @@ export class StateStore {
       CREATE INDEX IF NOT EXISTS sugg_item ON suggestions(item_id, status);
       CREATE TABLE IF NOT EXISTS digests (id TEXT PRIMARY KEY, created TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, created TEXT NOT NULL, updated TEXT NOT NULL, title TEXT, messages TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS finds (
+        id TEXT PRIMARY KEY, key TEXT UNIQUE NOT NULL, type TEXT NOT NULL, text TEXT NOT NULL, items TEXT NOT NULL,
+        by TEXT NOT NULL, created TEXT NOT NULL, status TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jobs (
         key TEXT PRIMARY KEY, kind TEXT NOT NULL, item_id TEXT NOT NULL, author TEXT NOT NULL,
@@ -162,6 +167,31 @@ export class StateStore {
   getChat(id: string): { id: string; title: string; messages: any[] } | undefined {
     const r = this.db.prepare('SELECT * FROM chats WHERE id = ?').get(id) as Row | undefined;
     return r ? { id: r.id, title: r.title, messages: JSON.parse(r.messages) } : undefined;
+  }
+
+  // ---------------------------------------------------------------- finds
+
+  /** Null when it was found before, whatever the owner made of it. */
+  addFind(f: Pick<Find, 'type' | 'text' | 'items' | 'by'>): Find | null {
+    if (this.hasFind(findKey(f))) return null;
+    const full: Find = { ...f, id: newId(), created: nowIso(), status: 'new' };
+    this.db
+      .prepare('INSERT INTO finds (id, key, type, text, items, by, created, status) VALUES (?,?,?,?,?,?,?,?)')
+      .run(full.id, findKey(f), full.type, full.text, JSON.stringify(full.items), full.by, full.created, full.status);
+    return full;
+  }
+
+  hasFind(key: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM finds WHERE key = ?').get(key);
+  }
+
+  finds(status?: Find['status']): Find[] {
+    const rows = this.db.prepare(`SELECT * FROM finds ${status ? 'WHERE status = ?' : ''} ORDER BY created DESC, rowid LIMIT 200`).all(...(status ? [status] : [])) as Row[];
+    return rows.map((r) => ({ id: r.id, type: r.type, text: r.text, items: JSON.parse(r.items), by: r.by, created: r.created, status: r.status }));
+  }
+
+  setFindStatus(id: string, status: Find['status']) {
+    this.db.prepare('UPDATE finds SET status = ? WHERE id = ?').run(status, id);
   }
 
   get(key: string): string | undefined {

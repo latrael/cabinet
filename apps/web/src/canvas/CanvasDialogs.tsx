@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { X } from 'lucide-react';
 import { canvasPath } from '@cabinet/core/canvas';
+import { Button, IconButton } from '../ui/ui.tsx';
+import { afterDialog } from '../lib/focus.ts';
 import { setUi, toast, useUi, type CanvasDialog } from '../lib/store.ts';
 import { useCanvasActions } from './actions.ts';
 import { NEW_CANVAS_NAME } from './format.ts';
@@ -15,7 +17,7 @@ export function CanvasDialogs() {
     <Dialog.Root open={!!dialog} onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="cv-dialog-overlay" />
-        <Dialog.Content className="card cv-dialog" aria-describedby={dialog?.kind === 'delete' ? 'cv-delete-desc' : undefined} data-testid="canvas-dialog">
+        <Dialog.Content className="card cv-dialog" aria-describedby={dialog?.kind === 'delete' ? 'cv-delete-desc' : undefined} data-testid="canvas-dialog" onCloseAutoFocus={afterDialog}>
           {dialog && <Body key={JSON.stringify(dialog)} dialog={dialog} close={close} />}
         </Dialog.Content>
       </Dialog.Portal>
@@ -42,15 +44,17 @@ function Body({ dialog, close }: { dialog: CanvasDialog; close: () => void }) {
   if (dialog.kind === 'delete') {
     return (
       <>
-        <Dialog.Title className="font-serif text-[20px]">Delete “{dialog.name}”?</Dialog.Title>
-        <p id="cv-delete-desc" className="text-[14px] text-ink-soft">
-          This removes <code className="text-[13px]">{canvasPath(dialog.slug)}</code> from your library. The items on it stay in your library, and the file can be restored from git history.
+        <Dialog.Title>Delete “{dialog.name}”?</Dialog.Title>
+        <p id="cv-delete-desc" className="text-ink-soft">
+          This removes <code className="text-[12.5px]">{canvasPath(dialog.slug)}</code> from your library. The items on it stay in your library, and the file can be restored from git history.
         </p>
         <div className="cv-dialog-actions">
-          <Dialog.Close className="btn">Cancel</Dialog.Close>
-          <button className="btn btn-primary cv-dialog-danger" disabled={busy} autoFocus onClick={() => run(() => actions.remove(dialog.slug, { leave: dialog.leave }))}>
+          <Dialog.Close asChild>
+            <Button>Cancel</Button>
+          </Dialog.Close>
+          <Button className="cv-dialog-danger" disabled={busy} autoFocus onClick={() => run(() => actions.remove(dialog.slug, { leave: dialog.leave }))}>
             Delete canvas
-          </button>
+          </Button>
         </div>
       </>
     );
@@ -66,23 +70,21 @@ function Body({ dialog, close }: { dialog: CanvasDialog; close: () => void }) {
         void run(() => (dialog.kind === 'new' ? actions.create(name) : actions.rename(dialog.slug, name)));
       }}
     >
-      <div className="flex items-center justify-between">
-        <Dialog.Title className="font-serif text-[20px]">{title}</Dialog.Title>
-        <Dialog.Close className="btn btn-sm btn-quiet" aria-label="Close" type="button">
-          <X size={16} />
+      <div className="cv-dialog-head">
+        <Dialog.Title>{title}</Dialog.Title>
+        <Dialog.Close asChild>
+          <IconButton icon={X} label="Close" />
         </Dialog.Close>
       </div>
-      <label className="label mt-3 mb-1 block" htmlFor="cv-dialog-name">
-        Name
-      </label>
-      <input id="cv-dialog-name" className="field font-serif text-[16px]" autoFocus onFocus={(e) => e.currentTarget.select()} value={value} onChange={(e) => setValue(e.target.value)} maxLength={200} />
+      <label htmlFor="cv-dialog-name">Name</label>
+      <input id="cv-dialog-name" className="field" autoFocus onFocus={(e) => e.currentTarget.select()} value={value} onChange={(e) => setValue(e.target.value)} maxLength={200} />
       <div className="cv-dialog-actions">
-        <Dialog.Close className="btn" type="button">
-          Cancel
+        <Dialog.Close asChild>
+          <Button>Cancel</Button>
         </Dialog.Close>
-        <button className="btn btn-primary" disabled={!value.trim() || busy}>
+        <Button type="submit" tone="dark" disabled={!value.trim() || busy}>
           {dialog.kind === 'new' ? 'Create canvas' : 'Rename'}
-        </button>
+        </Button>
       </div>
     </form>
   );

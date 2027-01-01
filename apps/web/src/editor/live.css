@@ -1,44 +1,70 @@
-/* The live Markdown editor: text looks finished, and its marks show where the cursor is. */
+/* The live Markdown editor: text looks finished, and its marks show where the cursor is. Every line is as tall
+   as the same line in the reading view; what both have is in lib/embeds.css. */
 
+/* The size of the text, for the indent of lines in another size. */
+@property --note-em {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 14.5px;
+}
 .cm-live .cm-content {
+  --note-em: 1em;
+  padding: 0;
   font-size: inherit;
 }
-.cm-live .cm-line {
-  padding: 0;
+.cm-live .cm-lineWrapping {
+  white-space: pre-wrap; /* breaks where the reading view does */
 }
 
+/* A line starts after the blocks it is in: a coloured one, quotes (--q), lists (--i). */
+.cm-live .cm-line {
+  --in: calc(var(--pad, 0px) + var(--q, 0) * 16px + var(--side, 0px) + var(--i, 0) * 1.6 * var(--note-em));
+  position: relative;
+  padding-right: var(--pad, 0px);
+  padding-left: var(--in);
+}
+.cm-live .cm-line.cm-l-hangs {
+  text-indent: calc(-1.6 * var(--note-em));
+}
+/* The editor puts these around what it draws. They may not make a line taller. */
+.cm-live .cm-widgetBuffer {
+  height: 0.9em;
+  vertical-align: middle;
+}
+
+/* ------------------------------------------------------------ text */
 /* Headings: the size is on the line, so it stays the same while the # is showing. */
 .cm-live .cm-l-heading {
-  font-weight: 560;
+  font-family: var(--font-serif);
+  font-weight: 600;
+  line-height: 1.25;
   letter-spacing: -0.012em;
-  line-height: 1.3;
 }
 .cm-live .cm-l-heading :is(.cm-md-h1, .cm-md-h2, .cm-md-h3) {
   font-size: inherit;
-  font-weight: inherit;
+  letter-spacing: inherit;
 }
 .cm-live .cm-l-h1 {
-  padding-top: 0.55em;
-  padding-bottom: 0.1em;
   font-size: 1.6em;
 }
 .cm-live .cm-l-h2 {
-  padding-top: 0.6em;
-  padding-bottom: 0.1em;
-  font-size: 1.3em;
+  font-size: 1.38em;
 }
 .cm-live .cm-l-h3 {
-  padding-top: 0.5em;
-  font-size: 1.12em;
+  font-size: 1.207em;
 }
-.cm-live .cm-l-h4,
-.cm-live .cm-l-h5,
-.cm-live .cm-l-h6 {
-  padding-top: 0.4em;
-  font-size: 1em;
+.cm-live :is(.cm-l-h4, .cm-l-h5, .cm-l-h6) {
+  font-size: 1.07em;
+}
+.cm-md-strong {
   font-weight: 650;
 }
-
+.cm-l-heading .cm-md-strong {
+  font-weight: inherit;
+}
+.cm-md-em {
+  font-style: italic;
+}
 .cm-md-strike {
   text-decoration: line-through;
 }
@@ -53,10 +79,10 @@
 }
 .cm-l-code {
   padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--color-paper-deep);
+  border-radius: 4px;
+  background: var(--hover);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.86em;
+  font-size: 0.83em;
 }
 .cm-l-code .cm-md-code {
   font-size: 1em;
@@ -74,114 +100,166 @@
 .cm-l-open {
   cursor: pointer;
 }
-.cm-wikilink-missing {
-  color: var(--color-faded);
-  text-decoration-color: var(--color-rule-strong);
+.cm-l-words .cm-md-link {
+  color: inherit;
+  text-decoration: none;
 }
-.cm-live .cm-wikilink:hover {
-  text-decoration-style: solid;
+.cm-wikilink.ui-mention {
+  color: inherit;
+}
+.cm-wikilink[data-file] {
+  color: var(--color-lamp);
+  text-decoration: underline 1px color-mix(in srgb, var(--color-lamp) 40%, transparent);
+  text-underline-offset: 3px;
+}
+.cm-wikilink-missing,
+.cm-wikilink-missing.ui-mention {
+  color: var(--color-faded);
 }
 
-/* Lists: the marker hangs in the indent, and wrapped lines line up with the text. */
+/* ------------------------------------------------------------ lists: the marker hangs in the indent, and wrapped lines line up with the text */
+.cm-live .cm-l-item {
+  padding-top: 0.2em;
+}
 .cm-l-marker {
   display: inline-block;
   box-sizing: border-box;
-  width: 1.7em;
+  width: 1.6em;
   text-indent: 0;
+}
+/* As tall as the text, also around a box: CodeMirror looks for the clicked letter by what is beside it. */
+.cm-l-marker:not(.cm-l-bullet)::before {
+  content: '\200b';
 }
 .cm-l-bullet {
   padding-left: 0.45em;
-  color: var(--color-faded);
+  color: transparent;
 }
 .cm-l-number {
   width: auto;
-  min-width: 1.7em;
-  padding-right: 0.5em;
+  min-width: 1.6em;
+  padding-right: 0.25em;
   color: var(--color-faded);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.cm-l-marker input {
-  width: 15px;
-  height: 15px;
-  margin: 0 0 0 0.15em;
-  accent-color: var(--color-lamp);
-  cursor: pointer;
-  vertical-align: -2px;
-}
-.cm-l-done {
-  color: var(--color-faded);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--color-faded) 60%, transparent);
-}
-.cm-l-done .cm-l-marker {
-  text-decoration: none;
-}
-
-/* Quotes and callouts: one block, drawn line by line. */
-.cm-live .cm-l-quote {
-  padding-left: 1em;
-  border-left: 2px solid var(--color-ink);
-  color: var(--color-ink-soft);
-  font-style: italic;
-}
-.cm-live .cm-l-callout {
-  --tone: var(--color-lamp);
-  padding-right: 14px;
-  padding-left: 14px;
-  border-left: 3px solid var(--tone);
-  background: color-mix(in srgb, var(--tone) 9%, transparent);
-}
-.cm-live .cm-l-callout .cm-md-quote,
-.cm-live .cm-l-quote .cm-md-quote {
+.cm-l-number .cm-md-mark {
   color: inherit;
 }
-.cm-live .cm-l-callout .cm-md-quote {
-  font-style: normal;
-}
-.cm-live .cm-l-callout-title {
-  padding-top: 7px;
-  color: var(--tone);
-  font-family: var(--font-sans);
-  font-size: 0.86em;
-  font-weight: 650;
-}
-.cm-live .cm-l-callout:not(:has(+ .cm-l-callout:not(.cm-l-callout-title))) {
-  padding-bottom: 9px;
+.cm-l-marker > input {
+  position: absolute;
+  top: calc(1.01em - 7.5px);
 }
 
-/* Code blocks and the source of tables and equations. */
-.cm-live .cm-l-codeblock,
-.cm-live .cm-l-tablesource,
-.cm-live .cm-l-mathsource {
+/* ------------------------------------------------------------ quotes and coloured blocks: one block, drawn line by line */
+.cm-live .cm-l-quote {
+  background: repeating-linear-gradient(to right, var(--color-rule-strong) 0 3px, transparent 3px 16px) var(--pad, 0) 0 / calc(var(--q) * 16px - 13px) 100% no-repeat;
+  color: var(--color-ink-soft);
+}
+.cm-live :is(.cm-l-quote, .cm-l-callout) .cm-md-quote {
+  color: inherit;
+}
+.cm-live .cm-l-callout {
+  --pad: 15px;
+}
+.cm-live .cm-l-callout.cm-l-quote {
+  background-color: var(--wash);
+}
+/* No light lines between the lines when a pixel of the screen falls in between. */
+.cm-live .cm-l-callout:not(.cm-l-callout-last) {
+  box-shadow: 0 1px var(--wash);
+}
+.cm-live .cm-l-callout-first {
+  padding-top: 13px;
+  border-radius: 9px 9px 0 0;
+}
+.cm-live .cm-l-callout-last {
+  padding-bottom: 13px;
+  border-bottom-right-radius: 9px;
+  border-bottom-left-radius: 9px;
+}
+/* One without a title is as tall as its padding, until the cursor is on that line. */
+.cm-live .cm-l-callout-bare {
+  height: 13px;
+  padding-top: 0;
+  font-size: 10px;
+  line-height: 13px;
+}
+.cm-live .cm-l-callout-bare.cm-l-callout-last {
+  height: 26px;
+}
+.cm-live .cm-l-tag,
+.cm-live .cm-l-tag * {
+  color: color-mix(in srgb, var(--h) 45%, var(--color-faded));
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.82em;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.cm-live .cm-l-side {
+  --side: 14px;
+}
+.cm-live .cm-l-side::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: -0.5px;
+  left: 17px;
+  width: 2px;
+  background: color-mix(in srgb, var(--h) 38%, var(--color-paper));
+}
+.cm-live .cm-l-side.cm-l-callout-last::after {
+  bottom: 13px;
+}
+
+/* ------------------------------------------------------------ code, and the lines of tables and equations */
+.cm-live :is(.cm-l-codeblock, .cm-l-tablesource, .cm-l-mathsource) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
   line-height: 1.6;
 }
 .cm-live .cm-l-codeblock .cm-md-code {
   font-size: 1em;
 }
 .cm-live .cm-l-codeblock {
-  position: relative;
-  padding: 0 14px;
+  isolation: isolate;
+  padding-right: calc(var(--pad, 0px) + 14px);
+  padding-left: calc(var(--in) + 14px);
+}
+.cm-live .cm-l-codeblock::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--pad, 0px) 0 var(--in);
+  z-index: -1;
   background: var(--color-paper-deep);
 }
-.cm-live .cm-l-codeblock-first {
-  padding-top: 5px;
-  border-radius: 5px 5px 0 0;
+.cm-live .cm-l-codeblock:not(.cm-l-codeblock-last)::before {
+  bottom: -1px;
 }
-.cm-live .cm-l-codeblock-last {
-  padding-bottom: 5px;
-  border-radius: 0 0 5px 5px;
+.cm-live .cm-l-codeblock-first::before {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
 }
-.cm-live .cm-l-codeblock-first[data-lang]::after {
-  content: attr(data-lang);
-  position: absolute;
-  top: 5px;
-  right: 12px;
+.cm-live .cm-l-codeblock-last::before {
+  border-bottom-right-radius: 8px;
+  border-bottom-left-radius: 8px;
+}
+.cm-live .cm-l-callout-last.cm-l-codeblock::before {
+  bottom: 13px;
+}
+/* The ``` lines are the space over and under the code. */
+.cm-live .cm-l-fence {
+  z-index: 1;
+  height: 14px;
   color: var(--color-faded);
-  font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 11px;
+  line-height: 14px;
+}
+.cm-live .cm-l-fence.cm-l-callout-last {
+  height: 27px;
+}
+.cm-live .cm-l-codeblock-last:not(.cm-l-fence) {
+  padding-bottom: 14px;
 }
 .cm-code-keyword {
   color: var(--color-canvas-6);
@@ -210,42 +288,41 @@
 .cm-l-math {
   cursor: text;
 }
-.cm-l-math-display {
-  display: block;
-  padding: 6px 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-.cm-l-rule {
-  display: inline-block;
-  width: 100%;
-  vertical-align: middle;
-}
-.cm-l-rule hr {
-  margin: 0;
-  border: 0;
+.cm-live .cm-l-rule::before {
+  content: '';
+  position: absolute;
+  top: calc(0.81em - 1px);
+  right: var(--pad, 0px);
+  left: var(--in);
   border-top: 1px solid var(--color-rule-strong);
 }
-.cm-l-table {
-  padding: 8px 0;
-  overflow-x: auto;
+
+/* ------------------------------------------------------------ blocks drawn as a whole */
+.cm-l-table,
+.cm-l-cols {
   cursor: text;
+}
+.cm-l-table a,
+.cm-l-cols a {
+  cursor: pointer;
+}
+/* The editor keeps line breaks, which rendered HTML has between its tags. */
+.cm-embed,
+.cm-l-table,
+.cm-l-cols {
+  white-space: normal;
 }
 
 /* Things shown in place. The Edit button appears over them. */
-.cm-embed,
-.cm-l-table {
-  white-space: normal; /* the editor keeps line breaks, which rendered HTML has between its tags */
-}
 .cm-embed {
   position: relative;
   display: inline-block;
   max-width: 100%;
+  text-indent: 0;
   vertical-align: top;
 }
 .cm-embed:has(.embed-video, .embed-pdf, .embed-note, audio) {
-  display: block;
+  width: 100%;
 }
 .cm-embed-edit {
   position: absolute;
@@ -277,31 +354,89 @@
   background: var(--color-lamp-wash);
   color: var(--color-lamp);
   font-family: var(--font-sans);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
-/* The / and [[ menus. */
-.cm-tooltip.cm-tooltip-autocomplete {
+/* ------------------------------------------------------------ the /, @ and [[ menus (they look like `.ui-menu`) */
+:root .cm-editor .cm-tooltip.cm-tooltip-autocomplete {
+  z-index: 60;
   overflow: hidden;
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 11px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-ink);
 }
-.cm-tooltip.cm-tooltip-autocomplete > ul > li {
+:root .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+  box-sizing: border-box;
+  min-width: 232px;
+  max-width: min(360px, 94vw);
+  max-height: 306px;
+  padding: 5px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  scrollbar-width: thin;
+}
+:root .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 18px;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  padding: 0 8px;
+  border-radius: 7px;
+  line-height: 1.3;
 }
-.cm-tooltip-autocomplete ul li[aria-selected] .cm-completionDetail {
+:root .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li:hover {
+  background: var(--hover);
+}
+:root .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--press);
   color: inherit;
-  opacity: 0.75;
 }
-.cm-completionLabel {
+.cm-face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--color-ink-soft);
+}
+.cm-face:empty {
+  display: none;
+}
+.cm-face > svg {
+  width: 14px;
+  height: 14px;
+}
+.cm-swatch {
+  width: 15px;
+  height: 15px;
+  border: 1px solid color-mix(in srgb, var(--h) 42%, var(--color-card));
+  border-radius: 4.5px;
+  background: color-mix(in srgb, var(--h) 26%, var(--color-card));
+}
+:root .cm-editor .cm-completionLabel {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .cm-editor .cm-completionDetail {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  margin-left: auto;
+  padding-left: 10px;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 11.5px;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Find in this note (⌘F). */
+/* ------------------------------------------------------------ find in this note (⌘F) */
 .cm-live .cm-panels {
   position: sticky;
   z-index: 6;

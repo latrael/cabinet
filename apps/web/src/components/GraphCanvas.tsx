@@ -1,35 +1,43 @@
 import { useEffect, useRef } from 'react';
-import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
+import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
+import { COLORS, kindOf, type Color } from '@cabinet/core/kinds';
 import { subscribeTheme } from '../lib/theme.ts';
 import type { ItemSummary } from '../lib/api.ts';
+import { useKinds } from '../lib/base.ts';
+import type { GraphData } from './graph-data.ts';
 
-export interface GraphData {
-  center: string;
-  nodes: ItemSummary[];
-  edges: Array<{ source: string; target: string; kind: string }>;
-}
+export type { GraphData };
 
 interface N extends SimulationNodeDatum {
   id: string;
   item: ItemSummary;
   r: number;
+  color: Color;
 }
 type L = SimulationLinkDatum<N> & { kind: string };
 
-const COLORS = {
-  note: '--color-ink',
-  source: '--color-lamp',
-  project: '--color-ink',
-};
-function colorFor(type: string) {
-  if (type === 'note') return COLORS.note;
-  if (type === 'project' || type === 'collection') return COLORS.project;
-  return COLORS.source;
+const INKS = ['--color-ink', '--color-ink-soft', '--color-paper', '--color-rule-strong'] as const;
+
+/** The colours as they are now: the text and line tones, and one for each colour a kind can have. */
+function readColors(el: HTMLElement) {
+  const style = getComputedStyle(el);
+  const probe = document.createElement('i');
+  probe.hidden = true;
+  el.parentElement!.append(probe);
+  const kinds = Object.fromEntries(
+    COLORS.map((c) => {
+      probe.className = `c-${c}`;
+      return [c, getComputedStyle(probe).getPropertyValue('--c').trim()];
+    }),
+  ) as Record<Color, string>;
+  probe.remove();
+  return { kinds, ...(Object.fromEntries(INKS.map((t) => [t, style.getPropertyValue(t).trim()])) as Record<(typeof INKS)[number], string>) };
 }
 
 /**
- * Force-directed neighbourhood graph on a canvas. Positions persist across data updates so
- * expanding a node grows the graph outward instead of reshuffling it.
+ * What is connected to what, drawn on a canvas and pulled into place by springs. Each dot has the
+ * colour of its kind. Positions stay across data updates, so opening up a dot grows the graph
+ * outward instead of reshuffling it.
  */
 export function GraphCanvas({
   data,
@@ -38,13 +46,17 @@ export function GraphCanvas({
   onOpen,
   labels = true,
   selected,
+  framed = false,
 }: {
   data: GraphData | undefined;
-  height?: number;
+  /** In pixels, or as tall as what it is in. */
+  height?: number | 'fill';
   onSelect?: (id: string) => void;
   onOpen?: (id: string) => void;
   labels?: boolean;
   selected?: string;
+  /** A heading and the picked dot lie over it, so the graph keeps clear of them while it fits itself. */
+  framed?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const positions = useRef(new Map<string, { x: number; y: number }>());
@@ -52,6 +64,7 @@ export function GraphCanvas({
   const userMoved = useRef(false);
   const cbs = useRef({ onSelect, onOpen });
   cbs.current = { onSelect, onOpen };
+  const kinds = useKinds();
 
   useEffect(() => {
     const el = canvas.current;
@@ -59,10 +72,12 @@ export function GraphCanvas({
     const ctx = el.getContext('2d')!;
     const dpr = window.devicePixelRatio || 1;
     let width = el.clientWidth;
+    let tall = el.clientHeight;
     const resize = () => {
       width = el.clientWidth;
+      tall = el.clientHeight;
       el.width = width * dpr;
-      el.height = height * dpr;
+      el.height = tall * dpr;
     };
     resize();
     const degree = new Map<string, number>();
@@ -75,6 +90,7 @@ export function GraphCanvas({
       return {
         id: item.id,
         item,
+        color: kindOf(item, kinds).color,
         r: item.id === data.center ? 9 : 4.5 + Math.min(5, Math.sqrt(degree.get(item.id) ?? 0) * 1.4),
         x: p?.x ?? (Math.random() - 0.5) * 60,
         y: p?.y ?? (Math.random() - 0.5) * 60,
@@ -88,32 +104,30 @@ export function GraphCanvas({
       centerNode.fy = 0;
     }
     let hover: N | null = null;
-    let fitted = !!userMoved.current;
-    /** Zoom so the whole neighbourhood is visible, once, unless the user already panned/zoomed. */
+    /** Names are drawn for the busiest dots first, where there is room. */
+    const byWeight = [...nodes].sort((a, b) => b.r - a.r);
+    /** Dots keep a size you can hit when the view is far out. */
+    const radius = (n: N) => n.r * Math.max(1, 0.8 / view.current.k);
+    /** Keep everything in view while it settles, until the user moves something. */
     const fit = () => {
-      if (fitted || !nodes.length) return;
-      fitted = true;
+      if (userMoved.current || !nodes.length) return;
       const xs = nodes.map((n) => n.x!);
       const ys = nodes.map((n) => n.y!);
-      const pad = labels ? 90 : 24;
-      const w = Math.max(...xs) - Math.min(...xs) + pad * 2;
-      const h = Math.max(...ys) - Math.min(...ys) + pad * 2;
-      const k = Math.max(0.35, Math.min(1.6, Math.min(width / w, height / h)));
-      view.current = { k, x: -((Math.max(...xs) + Math.min(...xs)) / 2) * k, y: -((Math.max(...ys) + Math.min(...ys)) / 2) * k };
+      const pad = labels ? Math.min(72, width * 0.13) : 24;
+      // On a phone the picked dot's card is as wide as the graph.
+      const [above, below] = framed ? (width < 560 ? [60, 190] : [44, 24]) : [0, 0];
+      const w = Math.max(1, Math.max(...xs) - Math.min(...xs));
+      const h = Math.max(1, Math.max(...ys) - Math.min(...ys));
+      const k = Math.max(0.3, Math.min(1.6, Math.min((width - pad * 2) / w, (tall - above - below - pad * 2) / h)));
+      view.current = { k, x: -((Math.max(...xs) + Math.min(...xs)) / 2) * k, y: (above - below) / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * k };
     };
 
-    const readColors = () => {
-      const style = getComputedStyle(el);
-      return Object.fromEntries(
-        [...new Set([...Object.values(COLORS), '--color-card', '--color-ink-soft'])].map((token) => [token, style.getPropertyValue(token).trim()]),
-      );
-    };
-    let colors = readColors();
+    let colors = readColors(el);
     const draw = () => {
       const { x: tx, y: ty, k } = view.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
-      ctx.translate(width / 2 + tx, height / 2 + ty);
+      ctx.clearRect(0, 0, width, tall);
+      ctx.translate(width / 2 + tx, tall / 2 + ty);
       ctx.scale(k, k);
       for (const l of links) {
         const s = l.source as N;
@@ -121,36 +135,53 @@ export function GraphCanvas({
         ctx.beginPath();
         ctx.moveTo(s.x!, s.y!);
         ctx.lineTo(t.x!, t.y!);
-        ctx.strokeStyle = colors[COLORS.note];
-        ctx.globalAlpha = l.kind === 'material' ? 0.6 : 0.24;
-        ctx.lineWidth = l.kind === 'material' ? 1.4 / k : 1 / k;
+        ctx.strokeStyle = colors['--color-ink'];
+        ctx.globalAlpha = l.kind === 'material' ? 0.42 : 0.18;
+        ctx.lineWidth = 1.2 / k;
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
       for (const n of nodes) {
         ctx.beginPath();
-        ctx.arc(n.x!, n.y!, n.r, 0, Math.PI * 2);
-        const c = colorFor(n.item.type);
-        ctx.fillStyle = n.item.type === 'note' ? colors['--color-card'] : colors[c];
+        ctx.arc(n.x!, n.y!, radius(n), 0, Math.PI * 2);
+        const c = colors.kinds[n.color];
+        // A wash of its colour; the one in the middle is full.
+        ctx.fillStyle = colors['--color-paper'];
         ctx.fill();
-        ctx.lineWidth = (n.id === data.center || n.id === selected ? 2.4 : 1.4) / k;
-        ctx.strokeStyle = colors[n.id === selected ? (c === COLORS.source ? COLORS.note : COLORS.source) : c];
+        ctx.fillStyle = c;
+        ctx.globalAlpha = n.id === data.center ? 1 : 0.22;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1.4 / k;
+        ctx.strokeStyle = c;
         ctx.stroke();
+        if (n.id === selected) {
+          ctx.beginPath();
+          ctx.arc(n.x!, n.y!, radius(n) + 3.5 / k, 0, Math.PI * 2);
+          ctx.lineWidth = 2 / k;
+          ctx.strokeStyle = colors['--color-ink'];
+          ctx.stroke();
+        }
       }
       if (labels) {
-        ctx.font = `${12 / k}px "Newsreader Variable", Georgia, serif`;
         ctx.textAlign = 'center';
-        for (const n of nodes) {
-          const important = n.id === data.center || n === hover || n.id === selected || nodes.length < 40;
-          if (!important && k < 1.2) continue;
+        const marked = (n: N) => n.id === data.center || n === hover || n.id === selected;
+        const taken: Array<[x: number, y: number, w: number]> = [];
+        const line = 15 / k;
+        for (const n of [...byWeight.filter(marked), ...byWeight.filter((n) => !marked(n))]) {
           const label = n.item.title.length > 34 ? n.item.title.slice(0, 32) + '…' : n.item.title;
-          ctx.fillStyle = colors['--color-card'];
-          ctx.globalAlpha = 0.92;
-          const w = ctx.measureText(label).width;
-          ctx.fillRect(n.x! - w / 2 - 2 / k, n.y! + n.r + 3 / k, w + 4 / k, 15 / k);
+          ctx.font = `${n.id === data.center ? 600 : 400} ${11.5 / k}px "Libre Franklin Variable", system-ui, sans-serif`;
+          const w = ctx.measureText(label).width + 4 / k;
+          const x = n.x! - w / 2;
+          const y = n.y! + radius(n) + 3 / k;
+          if (!marked(n) && taken.some(([tx, ty, tw]) => x < tx + tw && tx < x + w && Math.abs(y - ty) < line)) continue;
+          taken.push([x, y, w]);
+          ctx.fillStyle = colors['--color-paper'];
+          ctx.globalAlpha = 0.86;
+          ctx.fillRect(x, y, w, line);
           ctx.globalAlpha = 1;
-          ctx.fillStyle = colors[n.id === data.center ? COLORS.note : '--color-ink-soft'];
-          ctx.fillText(label, n.x!, n.y! + n.r + 14 / k);
+          ctx.fillStyle = colors[marked(n) ? '--color-ink' : '--color-ink-soft'];
+          ctx.fillText(label, n.x!, y + 11 / k);
         }
       }
     };
@@ -163,7 +194,7 @@ export function GraphCanvas({
         if (!n) return null;
         const rect = el.getBoundingClientRect();
         const { x: tx, y: ty, k } = view.current;
-        return { x: rect.left + width / 2 + tx + n.x! * k, y: rect.top + height / 2 + ty + n.y! * k };
+        return { x: rect.left + width / 2 + tx + n.x! * k, y: rect.top + tall / 2 + ty + n.y! * k };
       },
     };
     const sim = forceSimulation<N>(nodes)
@@ -171,13 +202,15 @@ export function GraphCanvas({
       .force('charge', forceManyBody().strength(labels ? (nodes.length > 60 ? -200 : -520) : -160))
       .force('collide', forceCollide<N>().radius((d) => d.r + (labels ? 30 : 8)))
       .force('center', forceCenter(0, 0).strength(0.05))
+      // Dots without any connection would drift away for ever.
+      .force('x', forceX<N>(0).strength(0.06))
+      .force('y', forceY<N>(0).strength(0.09))
       .alpha(positions.current.size ? 0.4 : 1)
       .on('tick', () => {
         for (const n of nodes) positions.current.set(n.id, { x: n.x!, y: n.y! });
-        if (!fitted && sim.alpha() < 0.25) fit();
+        fit();
         draw();
-      })
-      .on('end', () => fit());
+      });
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       sim.stop();
       for (let i = 0; i < 200; i++) sim.tick();
@@ -188,7 +221,7 @@ export function GraphCanvas({
     const toWorld = (ev: { clientX: number; clientY: number }) => {
       const rect = el.getBoundingClientRect();
       const { x: tx, y: ty, k } = view.current;
-      return { x: (ev.clientX - rect.left - width / 2 - tx) / k, y: (ev.clientY - rect.top - height / 2 - ty) / k };
+      return { x: (ev.clientX - rect.left - width / 2 - tx) / k, y: (ev.clientY - rect.top - tall / 2 - ty) / k };
     };
     const hit = (ev: { clientX: number; clientY: number }) => {
       const p = toWorld(ev);
@@ -196,7 +229,7 @@ export function GraphCanvas({
       let bestD = Infinity;
       for (const n of nodes) {
         const d = Math.hypot(n.x! - p.x, n.y! - p.y);
-        if (d < n.r + 6 / view.current.k && d < bestD) {
+        if (d < radius(n) + 6 / view.current.k && d < bestD) {
           best = n;
           bestD = d;
         }
@@ -223,6 +256,8 @@ export function GraphCanvas({
       const dx = ev.clientX - drag.startX;
       const dy = ev.clientY - drag.startY;
       if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      if (!drag.moved) return;
+      userMoved.current = true;
       if (drag.node) {
         const p = toWorld(ev);
         drag.node.fx = p.x;
@@ -231,7 +266,6 @@ export function GraphCanvas({
       } else {
         view.current.x = drag.vx + dx;
         view.current.y = drag.vy + dy;
-        userMoved.current = true;
         draw();
       }
     };
@@ -265,11 +299,12 @@ export function GraphCanvas({
     el.addEventListener('wheel', wheel, { passive: false });
     const ro = new ResizeObserver(() => {
       resize();
+      fit();
       draw();
     });
     ro.observe(el);
     const unsubscribe = subscribeTheme(() => {
-      colors = readColors();
+      colors = readColors(el);
       draw();
     });
     return () => {
@@ -282,12 +317,12 @@ export function GraphCanvas({
       el.removeEventListener('dblclick', dbl);
       el.removeEventListener('wheel', wheel);
     };
-  }, [data, height, labels, selected]);
+  }, [data, height, kinds, labels, selected, framed]);
 
   return (
     <canvas
       ref={canvas}
-      style={{ width: '100%', height, touchAction: 'none', cursor: 'grab' }}
+      style={{ width: '100%', height: height === 'fill' ? '100%' : height, touchAction: 'none', cursor: 'grab' }}
       className="block"
       role="img"
       aria-label={data ? `Graph of ${data.nodes.length} connected items` : 'Graph'}
@@ -296,9 +331,3 @@ export function GraphCanvas({
     />
   );
 }
-
-export const GRAPH_LEGEND = [
-  { label: 'notes', color: COLORS.note, hollow: true },
-  { label: 'sources', color: COLORS.source },
-  { label: 'projects', color: COLORS.project },
-];

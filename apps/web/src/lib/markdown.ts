@@ -1,16 +1,27 @@
-import { Marked, Tokenizer, type TokenizerObject, type Tokens } from 'marked';
+import { Marked, Renderer, Tokenizer, type Token, type TokenizerObject, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
+import { dayTitle, isDay } from '@cabinet/core/days';
+import { COLORS, DAY_KIND, DEFAULT_KINDS, kindOf, shortTitle, type Color, type Kind } from '@cabinet/core/kinds';
+import type { Ref } from '@cabinet/core/layout';
 import { isAttachmentTarget } from '@cabinet/core/links';
 import { folderFromTarget, isFolderTarget } from '@cabinet/core/notes';
+import type { ItemType } from '@cabinet/core/types';
+import { dueLabel, isLate } from '../tasks/TaskRow.tsx';
 import { fileUrl, type ItemDetail, type ItemSummary } from './api.ts';
+import { today } from './base.ts';
 import { mathHtml } from './math.ts';
+import { tileHtml } from './tiles.ts';
 import { playerUrl } from './video.ts';
 
 export type Resolver = (target: string) => { id: string; title: string; item?: ItemSummary } | null;
 
 export interface RenderOptions {
-  /** The owner's own writing: equations, ==highlights== and callouts, and outside links open in a new window. */
+  /** The owner's own writing: equations, ==highlights== and coloured blocks, and outside links open in a new window. */
   note?: boolean;
+  /** The owner's kinds, for the tile in front of a link. */
+  kinds?: Kind[];
+  /** Say on which line of the Markdown each block starts (`data-line`, from 0), and let the checkboxes be pressed. */
+  lines?: boolean;
 }
 
 export function escapeHtml(s: string) {
@@ -62,7 +73,7 @@ function videoHtml(src: string, title: string): string {
 export function embedHtml(parts: LinkParts, found: ReturnType<Resolver>): string {
   const { target, heading, arg } = parts;
   if (isAttachmentTarget(target)) return fileEmbedHtml(target, arg);
-  if (isFolderTarget(target)) return `<a class="wikilink wikilink-folder" data-folder="${escapeHtml(folderFromTarget(target))}" href="#">${escapeHtml(arg ?? folderFromTarget(target))}</a>`;
+  if (isFolderTarget(target)) return linkHtml(parts, null);
   if (!found) return `<span class="embed-missing">${escapeHtml(target)} isn’t in your cabinet yet</span>`;
   const item = found.item;
   if (item?.attachment && ['image', 'pdf', 'audio'].includes(item.type)) return fileEmbedHtml(item.attachment, arg);
@@ -70,7 +81,7 @@ export function embedHtml(parts: LinkParts, found: ReturnType<Resolver>): string
   if (player) return videoHtml(player, found.title);
   if (item?.type === 'note') return `<span class="embed-note" data-embed-note="${escapeHtml(found.id)}"${heading ? ` data-heading="${escapeHtml(heading)}"` : ''}>${escapeHtml(found.title)}</span>`;
   const about = [item?.site, item?.excerpt?.slice(0, 160)].filter(Boolean).join(' · ');
-  return `<a class="embed-card" data-id="${escapeHtml(found.id)}" href="/item/${escapeHtml(found.id)}"><span class="embed-card-title">${escapeHtml(found.title)}</span>${about ? `<span class="embed-card-about">${escapeHtml(about)}</span>` : ''}</a>`;
+  return `<a class="embed-card" data-id="${escapeHtml(found.id)}"${item ? ` data-type="${escapeHtml(item.type)}"` : ''} href="/item/${escapeHtml(found.id)}"><span class="embed-card-title">${escapeHtml(found.title)}</span>${about ? `<span class="embed-card-about">${escapeHtml(about)}</span>` : ''}</a>`;
 }
 
 /** The address a Markdown picture or link points at; a path inside the library is served from `/files`. */
@@ -96,21 +107,199 @@ export function imageHtml(href: string, text: string): string {
   return `<img src="${escapeHtml(mediaUrl(href))}" alt="${escapeHtml(bar >= 0 ? text.slice(0, bar) : text)}"${size} loading="lazy">`;
 }
 
-/** `[!type] Title` at the start of a quote makes it a callout. */
-export const CALLOUT = /^\[!([\w-]+)\][+-]?[ \t]*([^\n]*)/;
-/** The six tones callouts come in; the many names other apps use map onto them. */
-export function calloutTone(type: string): string {
-  const t = type.toLowerCase();
-  if (['tip', 'hint', 'important', 'success', 'check', 'done'].includes(t)) return 'tip';
-  if (['warning', 'caution', 'attention'].includes(t)) return 'warning';
-  if (['danger', 'error', 'bug', 'failure', 'fail', 'missing'].includes(t)) return 'danger';
-  if (['question', 'help', 'faq', 'todo'].includes(t)) return 'question';
-  if (['example', 'quote', 'cite', 'abstract', 'summary', 'tldr'].includes(t)) return 'example';
-  return 'note';
+// ------------------------------------------------------------ links and dates
+
+/** "December 31", with the year when it is another one. */
+export const dayLabel = (day: string) => dayTitle(day).replace(`, ${today().slice(0, 4)}`, '');
+
+/**
+ * A `[[link]]`: the tile of its kind and its name. What it points at is in its data attributes (see `linkTo`).
+ * The editor draws its links with this too.
+ */
+export function linkHtml({ target, heading, arg }: LinkParts, found: ReturnType<Resolver>, kinds: Kind[] = DEFAULT_KINDS): string {
+  const e = escapeHtml;
+  const mention = (attrs: string, label: string, icon?: string, color?: Color) => `<a class="wikilink ui-mention" ${attrs}>${icon ? tileHtml(icon, color) : ''}<u>${e(label)}</u></a>`;
+  if (isAttachmentTarget(target)) return `<a data-file href="${e(fileUrl(target))}" target="_blank" rel="noreferrer">${e(arg ?? fileLabel(target))}</a>`;
+  if (isFolderTarget(target)) {
+    const folder = folderFromTarget(target);
+    return mention(`data-folder="${e(folder)}" href="#"`, arg ?? folder, 'folder');
+  }
+  const item = found?.item;
+  const kind = item && kindOf(item, kinds);
+  const day = isDay(target) ? target : item?.kind === DAY_KIND && isDay(item.slug) ? item.slug : null;
+  const under = heading ? ` › ${heading}` : '';
+  if (day) {
+    const { icon, color } = kind ?? kinds.find((k) => k.id === DAY_KIND) ?? DEFAULT_KINDS.find((k) => k.id === DAY_KIND)!;
+    return mention(`data-day="${day}" data-target="${day}" href="/day/${day}"`, arg ?? dayLabel(day) + under, icon, color);
+  }
+  if (!found) return `<a class="wikilink unresolved" data-target="${e(target)}"${heading ? ` data-heading="${e(heading)}"` : ''} href="#" title="Not in your library yet">${e(arg ?? target + under)}</a>`;
+  const attrs = `data-id="${e(found.id)}"${item ? ` data-type="${escapeHtml(item.type)}"` : ''}${heading ? ` data-heading="${e(heading)}"` : ''} href="/${item?.type === 'note' ? 'notes' : 'item'}/${e(found.id)}"`;
+  return mention(attrs, arg ?? shortTitle(found.title, kind) + under, kind?.icon, kind?.color);
 }
-export function calloutTitle(type: string, title: string): string {
-  return title.trim() || type.charAt(0).toUpperCase() + type.slice(1).toLowerCase();
+
+/** Where a link drawn by `linkHtml` or `embedHtml` goes. Null when there is nothing there yet, or it leads out of Cabinet. */
+export function linkTo({ id, type, day, folder, heading }: DOMStringMap): { ref: Ref; item?: { type: ItemType }; heading?: string } | null {
+  if (day) return { ref: `day:${day}` };
+  if (folder) return { ref: `folder:${folder}` };
+  return id ? { ref: `item:${id}`, item: type ? { type: type as ItemType } : undefined, heading } : null;
 }
+
+/** `due:2026-12-31` in what is left of a task. */
+export const DUE = /^due:(\d{4}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)(?=$|[\s.,;)])/;
+/** When a task is due, in words. */
+export function dueHtml(due: string, done: boolean): string {
+  const now = today();
+  return `<span class="md-due"${isLate({ due, done }, now) ? ' data-late' : ''}>${escapeHtml(dueLabel(due, now))}</span>`;
+}
+
+// ------------------------------------------------------------ coloured blocks
+
+const CALLOUT = /^\[!([\w-]+)((?:\|[\w -]*)*)\][+-]?[ \t]*([^\n]*)/;
+/** Other names for the colours. Anything that is not here or in `COLORS` is blue, like `note`. */
+const TONES: Partial<Record<Color, string[]>> = {
+  green: ['tip', 'hint', 'success', 'check', 'done'],
+  gold: ['yellow', 'todo'],
+  orange: ['warning', 'caution', 'attention'],
+  red: ['danger', 'error', 'bug', 'failure', 'fail', 'missing'],
+  pink: ['important'],
+  purple: ['question', 'help', 'faq'],
+  teal: ['example', 'abstract', 'summary', 'tldr'],
+  gray: ['grey', 'quote', 'cite'],
+};
+
+export interface Callout {
+  color: Color;
+  /** How much of the page it takes, next to others that say the same. */
+  width?: 'half' | 'third';
+  /** What is written after the mark. */
+  written: string;
+  /** What it shows as its title: what is written, or else the name of its type. A colour is not a title. */
+  title: string;
+  /** Characters before the title: `[!green|half] `. */
+  mark: number;
+}
+
+/** `[!green|half] Title` at the start of a quote makes it a coloured block. */
+export function parseCallout(quote: string): Callout | null {
+  const m = CALLOUT.exec(quote);
+  if (!m) return null;
+  const type = m[1].toLowerCase();
+  const plain = COLORS.find((c) => c === type) ?? (type === 'yellow' ? 'gold' : type === 'grey' ? 'gray' : undefined);
+  const width = m[2].split('|').map((w) => w.trim().toLowerCase()).find((w): w is 'half' | 'third' => w === 'half' || w === 'third');
+  const written = m[3].trim();
+  return {
+    color: plain ?? COLORS.find((c) => TONES[c]?.includes(type)) ?? 'blue',
+    width,
+    written,
+    title: written || (plain ? '' : type[0].toUpperCase() + type.slice(1)),
+    mark: m[0].length - m[3].length,
+  };
+}
+
+// ------------------------------------------------------------ blank lines
+
+/** What is next to a blank line. */
+export type Near = 'callout' | 'heading' | 'list' | 'text';
+/**
+ * How tall each of `n` blank lines is, for reading and writing alike: the small space there is between two
+ * blocks (by what is next to it), or a whole line. `null` is the start or the end. The order is such that
+ * the line you are about to type on is a whole one already, so nothing around it moves when you do.
+ */
+export function blankLines(n: number, above: Near | null, below: Near | null): Array<Near | 'full'> {
+  const space = (a: Near | null, b: Near | null): Near => (a === 'callout' || b === 'callout' ? 'callout' : a === 'heading' ? 'heading' : b === 'list' ? 'list' : 'text');
+  const full = (k: number) => Array<'full'>(k).fill('full');
+  if (!above) return full(n);
+  if (!below) return n < 2 ? full(n) : [space(above, null), ...full(n - 1)];
+  if (n < 2) return n === 1 ? [space(above, below)] : [];
+  if (n === 2) return ['full', space(null, below)];
+  return [space(above, null), ...full(n - 2), space(null, below)];
+}
+
+// ------------------------------------------------------------ Markdown
+
+/** A block as `marked` reads it, with what `arrange` adds. */
+type Block = Token & {
+  /** Where it starts. */
+  line?: number;
+  items?: Block[];
+  tokens?: Block[];
+  /** The blank lines after an item of a list. */
+  after?: Array<Near | 'full'>;
+};
+
+const breaks = (s: string) => s.split('\n').length - 1;
+/** Line breaks at the end: blocks take some of the blank lines after them along. */
+const trailing = (raw: string) => breaks(/\s*$/.exec(raw)![0]);
+const calloutOf = (t: Token) => (t.type === 'blockquote' ? parseCallout((t as Tokens.Blockquote).text) : null);
+
+function near(t: Token | undefined): Near | null {
+  if (!t) return null;
+  if (t.type === 'columns' || calloutOf(t)) return 'callout';
+  return t.type === 'heading' || t.type === 'list' ? t.type : 'text';
+}
+/** A list only matters to the line above it: its items have space over them. */
+const nearAbove = (n: Near | null) => (n === 'list' ? 'text' : n);
+
+/** Put callouts that say `half` or `third` together when they follow each other. */
+function inColumns(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  for (let i = 0; i < blocks.length; ) {
+    const width = calloutOf(blocks[i])?.width;
+    let end = i + 1;
+    while (width && end < blocks.length && calloutOf(blocks[end])?.width === width) end++;
+    const run = blocks.slice(i, end);
+    out.push(run.length > 1 ? ({ type: 'columns', raw: run.at(-1)!.raw, width, blocks: run } as unknown as Block) : run[0]);
+    i = end;
+  }
+  return out;
+}
+
+/**
+ * The blocks of a note with the lines they start on, the blank lines between them as blocks of their own,
+ * and callouts put side by side. `above` is what comes before the first one. `open`: the text ends here
+ * without a line break, so blank lines at the end count.
+ */
+function arrange(tokens: Block[], line: number, { above = null, open = false, columns = false }: { above?: Near | null; open?: boolean; columns?: boolean } = {}): Block[] {
+  let at = line;
+  let blank = 0;
+  const gap = new Map<Block, number>();
+  const blocks: Block[] = [];
+  for (const t of tokens) {
+    if (t.type === 'space') blank += breaks(t.raw);
+    else {
+      t.line = at;
+      // The first of them ends the block before.
+      gap.set(t, Math.max(0, blank - (blocks.length ? 1 : 0)));
+      blank = trailing(t.raw);
+      blocks.push(t);
+      if (t.type === 'list') arrangeItems(t);
+      else if (t.type === 'blockquote' && !calloutOf(t)) t.tokens = arrange(t.tokens ?? [], at, { open: true });
+    }
+    at += breaks(t.raw);
+  }
+  const shown = columns ? inColumns(blocks) : blocks;
+  const out: Block[] = [];
+  const space = (gaps: Array<Near | 'full'>) => gaps.length && out.push({ type: 'gaps', raw: '', gaps } as unknown as Block);
+  shown.forEach((t, i) => {
+    const first = t.type === 'columns' ? (t as unknown as { blocks: Block[] }).blocks[0] : t;
+    space(blankLines(gap.get(first)!, i ? nearAbove(near(shown[i - 1])) : above, near(t)));
+    out.push(t);
+  });
+  if (open) space(blankLines(blank + (shown.length ? 0 : 1), shown.length ? nearAbove(near(shown.at(-1))) : above, null));
+  return out;
+}
+
+function arrangeItems(list: Block) {
+  let at = list.line!;
+  list.items!.forEach((item, i) => {
+    item.line = at;
+    at += breaks(item.raw);
+    if (i < list.items!.length - 1) item.after = blankLines(trailing(item.raw) - 1, 'text', 'list');
+    item.tokens = arrange(item.tokens ?? [], item.line);
+  });
+}
+
+const gapHtml = (gaps: Array<Near | 'full'> = []) => gaps.map((by) => `<div class="md-gap" data-by="${by}"></div>`).join('');
 
 /** Columns of space at the start of a line. */
 const indentOf = (line: string) => [.../^[ \t]*/.exec(line)![0]].reduce((n, c) => n + (c === '\t' ? 4 - (n % 4) : 1), 0);
@@ -157,13 +346,23 @@ const plainBlocks: TokenizerObject = {
   },
 };
 
-/** Render Cabinet Markdown (wikilinks, embeds, task lists; in notes also maths and callouts) to safe HTML. */
+/** Render Cabinet Markdown (wikilinks, embeds, task lists; in notes also maths and coloured blocks) to safe HTML. */
 export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOptions = {}): string {
-  // Players, equations and embeds are built here from escaped parts. They wait in slots while the
+  // Players, equations, embeds and tiles are built here from escaped parts. They wait in slots while the
   // rest is sanitized, so the sanitizer can stay strict about everything that comes from the text.
   const slots: string[] = [];
   const slot = (html: string) => `<span data-slot="${slots.push(html) - 1}"></span>`;
+  const at = (t: unknown) => (opts.lines ? ` data-line="${(t as Block).line ?? 0}"` : '');
   const marked = new Marked({ gfm: true, breaks: !!opts.note });
+  /** `order` is its place among others side by side, for when they are on top of each other. */
+  const callout = (parser: { parse(t: Token[]): string; parseInline(t: Token[]): string }, token: Tokens.Blockquote, order?: number): string => {
+    const c = parseCallout(token.text)!;
+    const end = token.text.indexOf('\n');
+    const line = (token as unknown as Block).line ?? 0;
+    const body = end < 0 ? '' : parser.parse(arrange(marked.lexer(token.text.slice(end + 1)) as Block[], line + 1, { above: 'heading', open: true }));
+    const title = c.title && `<p class="callout-title"${at(token)}>${parser.parseInline(marked.Lexer.lexInline(c.title, marked.defaults))}</p>`;
+    return `<div class="callout c-${c.color}"${order === undefined ? '' : ` style="order:${order}"`}${at(token)}>${title}${body}</div>\n`;
+  };
   if (opts.note) marked.use({ tokenizer: plainBlocks });
   marked.use({
     extensions: [
@@ -195,14 +394,29 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
           return m ? { type: 'wikilink', raw: m[0], ...linkParts(m[1]) } : undefined;
         },
         renderer(token: any) {
-          const { target, heading, arg } = token as LinkParts;
-          if (isAttachmentTarget(target)) return `<a href="${escapeHtml(fileUrl(target))}" target="_blank" rel="noreferrer">${escapeHtml(arg ?? fileLabel(target))}</a>`;
-          if (isFolderTarget(target)) return `<a class="wikilink wikilink-folder" data-folder="${escapeHtml(folderFromTarget(target))}" href="#">${escapeHtml(arg ?? folderFromTarget(target))}</a>`;
-          const r = resolve(target);
-          const label = escapeHtml(arg ?? (r?.title ?? target) + (heading ? ` › ${heading}` : ''));
-          return r
-            ? `<a class="wikilink" data-id="${escapeHtml(r.id)}"${heading ? ` data-heading="${escapeHtml(heading)}"` : ''} href="/item/${escapeHtml(r.id)}">${label}</a>`
-            : `<a class="wikilink unresolved" data-target="${escapeHtml(target)}" href="#" title="Not in your library yet">${label}</a>`;
+          const { target } = token as LinkParts;
+          return slot(linkHtml(token as LinkParts, isAttachmentTarget(target) || isFolderTarget(target) ? null : resolve(target), opts.kinds));
+        },
+      },
+      {
+        name: 'due',
+        level: 'inline',
+        start: (src: string) => /(?<=\s)due:\d/.exec(src)?.index,
+        tokenizer(src: string) {
+          const m = DUE.exec(src);
+          return m ? { type: 'due', raw: m[0], due: m[1] } : undefined;
+        },
+        // Only a task has a date (see `listitem`).
+        renderer: (token: any) => (token.task ? dueHtml(token.due, token.done) : escapeHtml(token.raw)),
+      },
+      { name: 'gaps', renderer: (token: any) => gapHtml(token.gaps) },
+      {
+        name: 'columns',
+        renderer(this: any, token: any) {
+          const blocks = token.blocks as Tokens.Blockquote[];
+          const columns: string[] = Array(Math.min(token.width === 'third' ? 3 : 2, blocks.length)).fill('');
+          blocks.forEach((b, i) => (columns[i % columns.length] += callout(this.parser, b, i)));
+          return `<div class="md-cols" data-cols="${columns.length}"><div>${columns.map((c) => `<div>${c}</div>`).join('')}</div></div>\n`;
         },
       },
       ...(opts.note
@@ -215,7 +429,7 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
                 const m = /^ {0,3}\$\$([\s\S]+?)\$\$[ \t]*(?:\n|$)/.exec(src);
                 return m ? { type: 'mathblock', raw: m[0], tex: m[1] } : undefined;
               },
-              renderer: (token: any) => slot(mathHtml(token.tex, true)),
+              renderer: (token: any) => `<div class="md-math"${at(token)}>${slot(mathHtml(token.tex, true))}</div>`,
             },
             {
               name: 'math',
@@ -227,7 +441,7 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
                 const m = INLINE_MATH.exec(src);
                 return m ? { type: 'math', raw: m[0], tex: m[1], display: false } : undefined;
               },
-              renderer: (token: any) => slot(mathHtml(token.tex, token.display)),
+              renderer: (token: any) => (token.display ? `<span class="md-math">${slot(mathHtml(token.tex, true))}</span>` : slot(mathHtml(token.tex, false))),
             },
             {
               name: 'highlight',
@@ -256,20 +470,39 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
               return `<a href="${escapeHtml(url)}"${title ? ` title="${escapeHtml(title)}"` : ''}${outside ? ' target="_blank" rel="noreferrer"' : ''}>${this.parser.parseInline(tokens)}</a>`;
             },
             blockquote(this: any, token: Tokens.Blockquote) {
-              const m = CALLOUT.exec(token.text);
-              if (!m) return `<blockquote>${this.parser.parse(token.tokens)}</blockquote>`;
-              const body = token.text.slice(m[0].length).replace(/^\n+/, '');
-              return `<div class="callout" data-tone="${calloutTone(m[1])}"><p class="callout-title">${escapeHtml(calloutTitle(m[1], m[2]))}</p>${body ? marked.parser(marked.lexer(body)) : ''}</div>`;
+              return calloutOf(token) ? callout(this.parser, token) : `<blockquote${at(token)}>${this.parser.parse(token.tokens)}</blockquote>\n`;
+            },
+            paragraph(this: any, token: Tokens.Paragraph) {
+              return `<p${at(token)}>${this.parser.parseInline(token.tokens)}</p>\n`;
+            },
+            heading(this: any, token: Tokens.Heading) {
+              return `<h${token.depth}${at(token)}>${this.parser.parseInline(token.tokens)}</h${token.depth}>\n`;
+            },
+            code(token: Tokens.Code) {
+              const lang = token.lang?.trim();
+              return `<pre${at(token)}${lang ? ` data-lang="${escapeHtml(lang)}"` : ''}><code>${escapeHtml(token.text)}\n</code></pre>\n`;
+            },
+            table(this: any, token: Tokens.Table) {
+              return Renderer.prototype.table.call(this, token).replace('<table>', `<table${at(token)}>`);
             },
           }
         : {}),
+      listitem(this: any, item: Tokens.ListItem) {
+        const open = item.tokens.filter((t) => t.type !== 'checkbox');
+        // With blank lines in the list the box is in the paragraph; here it always comes before the text.
+        const first = open.find((t): t is Tokens.Paragraph => t.type === 'paragraph');
+        if (item.task && first) first.tokens = first.tokens.filter((t) => t.type !== 'checkbox');
+        for (const t of item.task ? open : []) {
+          if (t.type === 'text' || t.type === 'paragraph') for (const x of (t as Tokens.Text).tokens ?? []) if ((x as Token).type === 'due') Object.assign(x, { task: true, done: item.checked });
+        }
+        const inside = open.map((t) => (item.task && t.type === 'text' ? `<span class="md-text">${this.parser.parse([t])}</span>` : this.parser.parse([t]))).join('');
+        const box = item.task ? `<input type="checkbox" aria-label="${item.checked ? 'Done' : 'To do'}"${item.checked ? ' checked=""' : ''}${opts.lines ? '' : ' disabled=""'}>` : '';
+        return `<li${item.task ? ` class="md-task"${item.checked ? ' data-done=""' : ''}` : ''}${at(item)}>${box}${inside}${gapHtml((item as unknown as Block).after)}</li>\n`;
+      },
     },
   });
-  const html = marked.parse(md, { async: false }) as string;
-  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'data-id', 'data-target', 'data-folder', 'data-heading', 'data-slot', 'data-tone', 'loading'] }).replace(
-    /<span data-slot="(\d+)"><\/span>/g,
-    (_, n) => slots[Number(n)] ?? '',
-  );
+  const html = opts.note ? marked.parser(arrange(marked.lexer(md) as Block[], 0, { columns: true })) : (marked.parse(md, { async: false }) as string);
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'loading'], FORBID_TAGS: ['style'] }).replace(/<span data-slot="(\d+)"><\/span>/g, (_, n) => slots[Number(n)] ?? '');
 }
 
 /**

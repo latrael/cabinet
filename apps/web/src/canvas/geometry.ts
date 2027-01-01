@@ -101,8 +101,10 @@ export const NEW_SIZE = NEW_CARD_SIZE;
 
 /** An image card's picture is never taller than this (world px); wider pictures keep their ratio. */
 export const IMAGE_COVER_MAX = 280;
-/** A saved link shows its cover only when the card is at least this tall. */
-export const LINK_COVER_MIN_HEIGHT = 200;
+/** A card shows its item's cover only when it is at least this tall. */
+export const COVER_MIN_HEIGHT = 200;
+/** Height of a new card whose item has a cover. */
+export const COVER_CARD_HEIGHT = 232;
 
 /** Padding a new group leaves around the cards it wraps. */
 export const GROUP_PADDING = 24;

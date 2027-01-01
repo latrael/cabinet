@@ -44,9 +44,9 @@ root `package.json`).
 | **Choosing a server** | On first launch the app looks for a server on this Mac (ports 4747–4750, then 5173 for the Vite dev server) by calling `GET /api/health`, or takes an address such as `mac-mini.tailnet.ts.net:4747`. The choice is kept in `UserDefaults`. **Cabinet → Change Server…** brings the picker back. |
 | **Signing in** | Remote servers show their passphrase page in the web view. The session cookie (30 days) lives in the default persistent `WKWebsiteDataStore`, so it survives relaunches. |
 | **Device token** | **Cabinet → App Settings…** (⌥⌘,) has a field for the device token from #17. It is stored in the Keychain per server origin (`DeviceTokenStore`), and used for native capture. When both targets are provisioned for sharing, the Share extension uses the same server and token. |
-| **Window** | Hidden title bar with full-size content, a minimum size of 720×520, and a 28pt drag strip along the top edge. |
+| **Window** | No title bar: the page fills the window, with a minimum size of 720×520, and the three window buttons sit in the middle of the page's 42px top bar (`WindowChrome`). The page says where the window can be dragged (see below). On the native screens, on sign-in and with older servers a 28pt strip along the top edge drags it. |
 | **Detecting the app** | The web view's user agent ends in `CabinetMac/<version>`. The web UI (`apps/web/src/lib/platform.ts`) then adds `cabinet-mac` to `<html>` and installs `window.cabinetMac`. |
-| **Menu shortcuts** | ⌘N New Capture, ⇧⌘N New Note, ⌘K Command Palette, ⌘F Search, ⌘, Settings are forwarded to the page through `window.cabinetMac.command(…)`. Older servers without the bridge get a synthetic ⌘K or a plain navigation. Also: ⌘[ / ⌘] and two-finger swipes for back and forward, ⇧⌘H Home, ⌘R Reload, ⌘0 / ⌘+ / ⌘- page zoom. On the Notes page ⌘W closes the tab (the window when no tab is open), and ⌘F searches the note you are typing in. ⌘\ folds the sidebar to its icons and ⇧⌘\ folds the list of notes; the page handles both, in browsers too. |
+| **Menu shortcuts** | ⌘N New Capture, ⇧⌘N New Note, ⌘T New Tab, ⌘W Close Tab (the window when there is nothing to close), ⌘F Find, ⌘K Search, ⇧⌘H Home, ⇧⌘T Today, ⌘\ Toggle Sidebar and ⌘, Settings are forwarded to the page through `window.cabinetMac.command(…)`. Older servers that don't know a command get a synthetic key press or a plain navigation. Also: ⌘[ / ⌘] and two-finger swipes for back and forward, ⌘R Reload, ⌘0 / ⌘+ / ⌘- page zoom. |
 | **Links** | Pages on the connected server stay in the app. Other sites (and `target=_blank` links to them) open in the default browser. `mailto:` and other schemes go to their apps. Embeds in iframes load in place. |
 | **Files** | File inputs use the open panel. Downloads (exports, attachments) go to `~/Downloads`. `alert`/`confirm`/`prompt` show native sheets. |
 | **Server down** | If `/api/health` or a page load fails, a native screen offers **Retry** and **Change Server…** in place of a blank web view. |
@@ -56,8 +56,16 @@ handle trackpad zoom itself.
 
 ### Notes for the web UI
 
-- Under `html.cabinet-mac`, keep the top 28px clear of controls. The traffic lights sit
-  at the top left and the native drag strip covers that band.
+- The page marks the empty parts of its top bar with `data-drag-window`. A mouse down there posts
+  `drag` to the `cabinetDrag` message handler, and a double-click posts `double-click`, which does
+  what System Settings says for title bars. Buttons, tabs, links and fields keep their clicks.
+  The page posts `ready` when its top bar is there and `gone` when it isn't: until then the native
+  strip covers the top 28pt.
+- `html.cabinet-drag` is set when the app has that handler. Without it (`html.cabinet-mac` alone,
+  an older app) keep the top 28px clear of controls.
+- The app calls `window.cabinetMac.window({ fullScreen, zoom })`. In full screen the page gets
+  `html.cabinet-full-screen` and needs no room for the window buttons; `--app-zoom` keeps that
+  room the same size on screen at any page zoom.
 - Web-only chrome, such as a future "install this app" banner, should be hidden under
   `html.cabinet-mac`.
 
@@ -124,8 +132,9 @@ A packaging prototype for Apple silicon ran the relocated Node runtime with Cabi
   for one launch.
 - `open Cabinet.app --args -CabinetDebugSnapshot 6 [-CabinetDebugCommand palette]`
   (Debug only) writes `window.png`, `web.png` and `debug.txt` (user agent, `<html>`
-  class, bridge) to `~/Library/Containers/io.github.latrael.Cabinet/Data/tmp/` after 6
+  class, bridge, where the window buttons are) to `~/Library/Containers/io.github.latrael.Cabinet/Data/tmp/` after 6
   seconds. This lets you check screens from a script without Screen Recording permission.
+  `-CabinetDebugClick 300,20` clicks at a point of the window first.
 - To reset the app: `defaults delete io.github.latrael.Cabinet` (or delete its container)
   and clear website data in `~/Library/Containers/io.github.latrael.Cabinet`.
 

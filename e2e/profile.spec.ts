@@ -136,7 +136,9 @@ test.describe('phone', () => {
   test('the profile fits a phone', async ({ page }) => {
     await page.goto(srv.url + '/profile');
     await expect(page.getByTestId('profile-doc')).toBeVisible();
-    await expect(page.getByTestId('tabbar').getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
+    await page.getByTestId('tabbar').getByRole('button', { name: 'More' }).click();
+    await expect(page.getByTestId('sidebar').getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
+    await page.keyboard.press('Escape');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   });
 });

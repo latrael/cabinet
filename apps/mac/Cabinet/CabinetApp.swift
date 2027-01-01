@@ -45,20 +45,26 @@ struct CabinetCommands: Commands {
             Button("New Note") { model.send(.newNote) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(!model.isConnected)
+            Button("New Tab") { model.send(.newTab) }
+                .keyboardShortcut("t")
+                .disabled(!model.isConnected)
         }
 
         CommandGroup(replacing: .saveItem) {
-            Button("Close") { model.closeTabOrWindow() }
+            Button("Close Tab") { model.closeTabOrWindow() }
                 .keyboardShortcut("w")
         }
 
         CommandGroup(replacing: .textEditing) {
-            Button("Search Library") { model.send(.search) }
+            Button("Find") { model.send(.search) }
                 .keyboardShortcut("f")
                 .disabled(!model.isConnected)
         }
 
         CommandGroup(before: .toolbar) {
+            Button("Toggle Sidebar") { model.send(.toggleSidebar) }
+                .keyboardShortcut("\\")
+                .disabled(!model.isConnected)
             Button("Reload Page") { model.web.reload() }
                 .keyboardShortcut("r")
                 .disabled(!model.isConnected)
@@ -73,15 +79,21 @@ struct CabinetCommands: Commands {
         }
 
         CommandMenu("Go") {
-            Button("Command Palette") { model.send(.palette) }
-                .keyboardShortcut("k")
-            Divider()
-            Button("Back") { model.web.goBack() }
-                .keyboardShortcut("[")
-            Button("Forward") { model.web.goForward() }
-                .keyboardShortcut("]")
-            Button("Home") { model.web.goHome() }
-                .keyboardShortcut("h", modifiers: [.command, .shift])
+            Group {
+                Button("Search") { model.send(.palette) }
+                    .keyboardShortcut("k")
+                Divider()
+                Button("Back") { model.web.goBack() }
+                    .keyboardShortcut("[")
+                Button("Forward") { model.web.goForward() }
+                    .keyboardShortcut("]")
+                Divider()
+                Button("Home") { model.send(.home) }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                Button("Today") { model.send(.today) }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+            }
+            .disabled(!model.isConnected)
         }
     }
 }

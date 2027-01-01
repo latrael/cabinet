@@ -1,0 +1,181 @@
+/* Ask: a question, its answer, and what was asked before. */
+.ask {
+  max-width: 700px;
+  margin: 0 auto;
+}
+/* A conversation fills the sheet, with the question field at its end. */
+.sh-page:has(> .ask[data-talk]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: 14px;
+}
+.ask[data-talk] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+.ask .page-lede a {
+  color: var(--color-lamp);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ask-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.ask-head > h1 {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.ask-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 7px 7px 7px 14px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 13px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.ask[data-talk] > .ask-form {
+  position: sticky;
+  bottom: 14px;
+  margin-top: auto;
+  box-shadow: var(--shadow-float);
+}
+.ask-form:focus-within {
+  border-color: color-mix(in srgb, var(--color-ink) 45%, transparent);
+}
+.ask-form > textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  padding: 4px 0;
+  background: none;
+  font-size: 14.5px;
+  line-height: 22px;
+  outline: 0;
+  resize: none;
+  field-sizing: content;
+}
+
+.ask-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.ask-starters > button {
+  min-height: 29px;
+  padding: 4px 11px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  color: var(--color-ink-soft);
+  font-size: 12.5px;
+}
+.ask-starters > button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.ask-starters > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.ask-past {
+  margin-top: 34px;
+}
+.ask-past > h2 {
+  margin-bottom: 4px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-faded);
+}
+.ask-past a {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0 -8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+.ask-past a:hover {
+  background: var(--hover);
+}
+.ask-past a > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-past time {
+  flex: none;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+
+.ask-log {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-bottom: 26px;
+}
+.ask-question {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: 9px 14px;
+  border-radius: 13px 13px 4px 13px;
+  background: var(--press);
+  font-size: 14.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ask-answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.ask-answer > .prose-cabinet {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ask-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.ask-tools li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ask-tools svg {
+  width: 12px;
+  height: 12px;
+}
+/* The end of the answer stops above the question field, not under it. */
+.ask-end {
+  scroll-margin-bottom: 90px;
+}
+@container sheet (max-width: 720px) {
+  .ask-form > textarea {
+    font-size: 16px; /* smaller, and a phone zooms in when it gets the focus */
+  }
+}

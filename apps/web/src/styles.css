@@ -4,44 +4,39 @@
 @import '@fontsource-variable/libre-franklin/index.css';
 @import '@fontsource-variable/libre-franklin/wght-italic.css';
 
-/* Newsprint: an off-white page, black ink, grey hairlines, and one ink-blue accent
-   reserved for links and the current section. Token names are historical.
+/* A warm white sheet on a slightly darker window, near-black ink, quiet lines. Colour is for meaning:
+   every kind has one (see `.c-green` and friends in ui/ui.css), and blue is for links.
+   Token names are historical.
 
-   Type roles: app outside, book inside.
-   - Chrome is sans (--font-sans, Libre Franklin): the sidebar, toolbars, buttons,
-     fields, chips, labels, kickers, counts, dates and other metadata. It is the
-     default on <html>, so chrome needs no class.
-   - Content is serif (--font-serif, Newsreader): item and project titles, excerpts,
-     the "why", notes and article bodies. Opt in with `font-serif` or `.prose-cabinet`;
-     h1-h3 are serif by default because they are almost always content titles.
-   If a piece of text is something the user saved or wrote, it is serif. If it is the
-   app talking about that thing, it is sans.
+   Type: titles are serif (--font-serif, Newsreader, 600), everything else is sans (--font-sans,
+   Libre Franklin): the app itself and what you read and write. h1-h3 are serif by default.
+   Opt in elsewhere with `font-serif`, for titles only.
 
    `static` keeps every token below on :root even before a component uses it. */
 @theme static {
-  --color-paper: #f6f4ee; /* the page */
-  --color-paper-deep: #eceae2; /* wells, code, image placeholders */
-  --color-card: #fcfbf8; /* floating surfaces: sheets, menus, fields */
-  --color-ink: #161616;
-  --color-ink-hover: #30302c;
+  --color-paper: #fffefc; /* the sheet pages are on */
+  --color-paper-deep: #f3f0e9; /* wells, code, image placeholders */
+  --color-card: #ffffff; /* raised: cards, menus, fields */
+  --color-ink: #1c1b19;
+  --color-ink-hover: #45443e;
   --color-on-ink: #ffffff;
   --color-on-lamp: #ffffff;
   --color-on-alert: #ffffff;
-  --color-ink-soft: #3b3b39;
-  --color-faded: #64635e;
-  --color-rule: #d9d6cd; /* hairline */
-  --color-rule-strong: #aeaba2;
-  --color-lamp: #1d3f6e; /* the accent */
-  --color-lamp-deep: #142d50;
-  --color-lamp-wash: #e4e9f1;
+  --color-ink-soft: #454440;
+  --color-faded: #6f6d66;
+  --color-rule: #eae7df; /* hairline */
+  --color-rule-strong: #d9d5ca;
+  --color-lamp: #1f67b8; /* links, and where the keyboard is */
+  --color-lamp-deep: #174e8c;
+  --color-lamp-wash: #e8f0fa;
   --color-brass: #7b5f1c; /* in-progress states */
-  --color-on-highlight: #161616;
+  --color-on-highlight: #1c1b19;
   --color-highlight: #f6e7a1;
   --color-alert: #a3271b;
   --color-alert-wash: #f6e2de;
 
-  --color-sidebar: #eceae2; /* the sidebar surface; same value as paper-deep */
-  --color-canvas-dot: #c9c5ba; /* the canvas dot grid */
+  --color-sidebar: #f7f5f0; /* the window around the sheet: sidebar, tabs, tools */
+  --color-canvas-dot: #dcd8cd; /* the canvas dot grid */
   /* The six JSON Canvas colour presets (1 red … 6 purple) in Cabinet's tones; see canvas/colors.ts. */
   --color-canvas-1: #a3271b;
   --color-canvas-2: #a8561a;
@@ -67,10 +62,11 @@
 
   --radius-sm: 6px; /* buttons, fields, thumbnails */
   --radius-card: 10px; /* cards and panels */
+  --radius-sheet: 11px; /* the sheet, and the one beside it */
   --radius-pill: 9999px; /* chips, counts, floating switchers */
 
-  --shadow-card: none;
-  --shadow-lift: 0 8px 24px -10px rgba(0, 0, 0, 0.28);
+  --shadow-card: 0 1px 2px rgba(70, 58, 30, 0.05), 0 1px 6px rgba(70, 58, 30, 0.04);
+  --shadow-lift: 0 1px 2px rgba(60, 48, 20, 0.08), 0 12px 36px rgba(60, 48, 20, 0.16);
   --shadow-sheet: 0 24px 60px -24px rgba(0, 0, 0, 0.4);
   --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 18px -6px rgba(0, 0, 0, 0.18); /* floating controls, e.g. the view switcher */
 
@@ -84,21 +80,29 @@
 @layer base {
   :root {
     color-scheme: light;
+    --hover: rgb(50 42 20 / 5%); /* a row under the pointer */
+    --press: rgb(50 42 20 / 8.5%); /* the row that is open, a tool that is on */
+    --dark: #35342f; /* the one dark button, a ticked box */
+    --on-dark: #ffffff;
   }
   :root[data-theme='dark'], :root[data-theme='catalogue'] {
     color-scheme: dark;
-    --color-paper: #22211e;
-    --color-paper-deep: #302d28;
-    --color-card: #292722;
-    --color-ink: #f6eddf;
+    --hover: rgb(255 240 215 / 5.5%);
+    --press: rgb(255 240 215 / 10%);
+    --dark: #efe5d6;
+    --on-dark: #211f1c;
+    --color-paper: #292723;
+    --color-paper-deep: #34312c;
+    --color-card: #332f2a;
+    --color-ink: #f4ebdd;
     --color-ink-hover: #fdf8ee;
-    --color-ink-soft: #e0d4c4;
-    --color-faded: #bcb0a0;
-    --color-rule: #554d43;
-    --color-rule-strong: #9a8b76;
-    --color-lamp: #b1c9f1;
-    --color-lamp-deep: #d2e1fc;
-    --color-lamp-wash: #37445a;
+    --color-ink-soft: #ddd2c2;
+    --color-faded: #b0a595;
+    --color-rule: #3c3933;
+    --color-rule-strong: #57514a;
+    --color-lamp: #8fbdf3;
+    --color-lamp-deep: #b9d6fb;
+    --color-lamp-wash: #2f3d50;
     --color-brass: #e5c887;
     --color-highlight: #f2d587;
     --color-alert: #ffb4a6;
@@ -107,8 +111,8 @@
     --color-on-lamp: #162339;
     --color-on-alert: #38201b;
     --color-on-highlight: #211d18;
-    --color-sidebar: #27241f;
-    --color-canvas-dot: #4d473e;
+    --color-sidebar: #211f1c;
+    --color-canvas-dot: #403c35;
     --color-canvas-1: #f0a196;
     --color-canvas-2: #eba872;
     --color-canvas-3: #dcc06a;
@@ -132,8 +136,9 @@
     --color-paper: #291f19;
     --color-paper-deep: #3c2c21;
     --color-card: #36271e;
-    --color-sidebar: #2f2118;
-    --color-rule: #654d3a;
+    --color-sidebar: #221810;
+    --color-rule: #4a382b;
+    --color-rule-strong: #6e5541;
     --color-lamp: #f1d39c;
     --color-lamp-deep: #f9e7c3;
     --color-lamp-wash: #59442d;
@@ -145,7 +150,7 @@
     --catalogue-accent: #9b3c32;
   }
   html {
-    background: var(--color-paper);
+    background: var(--color-sidebar);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 15px;
@@ -167,7 +172,7 @@
   h2,
   h3 {
     font-family: var(--font-serif);
-    font-weight: 500;
+    font-weight: 600;
     letter-spacing: -0.012em;
     text-wrap: balance;
   }
@@ -198,41 +203,34 @@
     background: var(--color-card);
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
   }
-  /* Small uppercase label: item type, section, byline. */
+  /* Small label: item type, section, byline. */
   .kicker,
   .tab {
     font-family: var(--font-sans);
-    font-size: 10.5px;
+    font-size: 12px;
     line-height: 1.3;
-    font-weight: 650;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
+    font-weight: 500;
     color: var(--color-faded);
   }
   /* ------------------------------------------------------------ page heads */
-  /* A page's title and the one sentence under it (Today, Library, Profile). */
+  /* A page's title and the one sentence under it (Library, Profile, Settings). */
   .page-title {
     margin: 0 0 4px;
     font-family: var(--font-serif);
-    font-size: 36px;
-    font-weight: 400;
+    font-size: 27px;
+    font-weight: 600;
     line-height: 1.15;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.016em;
     color: var(--color-ink);
   }
   .page-lede {
-    margin: 0 0 24px;
-    font-size: 15px;
+    margin: 0 0 20px;
+    font-size: 13.5px;
     line-height: 1.5;
     color: var(--color-faded);
   }
-  @media (max-width: 760px) {
-    .page-title {
-      font-size: 30px;
-    }
-  }
-
   /* ------------------------------------------------------------ controls */
   .btn {
     display: inline-flex;
@@ -245,7 +243,7 @@
     font-weight: 550;
     border: 1px solid var(--color-rule-strong);
     border-radius: var(--radius-sm);
-    background: transparent;
+    background: var(--color-card);
     color: var(--color-ink);
     white-space: nowrap;
     transition: background var(--motion-fast) ease;
@@ -258,12 +256,12 @@
     cursor: default;
   }
   .btn-primary {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
-    color: var(--color-on-ink);
+    background: var(--dark);
+    border-color: var(--dark);
+    color: var(--on-dark);
   }
   .btn-primary:hover {
-    background: var(--color-ink-hover);
+    background: color-mix(in srgb, var(--dark) 88%, var(--color-paper));
   }
   .btn-quiet {
     border-color: transparent;
@@ -277,9 +275,6 @@
     height: 26px;
     padding: 0 8px;
     font-size: 12.5px;
-  }
-  .btn-danger {
-    color: var(--color-alert);
   }
   /* Sans by default; content fields (titles, notes) add `font-serif`. */
   .field {
@@ -312,11 +307,6 @@
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-pill);
   }
-  .chip-active {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
-    color: var(--color-on-ink);
-  }
   .label {
     font-family: var(--font-sans);
     font-size: 12.5px;
@@ -332,30 +322,45 @@
   }
 
   /* ------------------------------------------------------------ reading */
+  /* Markdown as it is read. What only notes have, and how the editor looks the same, is in lib/embeds.css. */
   .prose-cabinet {
-    font-family: var(--font-serif);
-    font-size: 17px;
-    line-height: 1.68;
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: 1.62;
     color: var(--color-ink);
-    max-width: 68ch;
-    font-variation-settings: 'opsz' 14;
+    max-width: 76ch;
+    overflow-wrap: anywhere;
   }
-  .prose-cabinet > * + * {
-    margin-top: 0.85em;
+  .prose-cabinet :is(p, ul, ol, blockquote, pre, table) {
+    margin-bottom: 0.62em;
+  }
+  .prose-cabinet :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.2em 0 0.32em;
+    font-family: var(--font-serif);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.012em;
   }
   .prose-cabinet h1 {
     font-size: 1.6em;
-    line-height: 1.25;
-    margin-top: 1.4em;
   }
   .prose-cabinet h2 {
-    font-size: 1.3em;
-    line-height: 1.3;
-    margin-top: 1.5em;
+    font-size: 1.38em;
   }
   .prose-cabinet h3 {
-    font-size: 1.1em;
-    margin-top: 1.3em;
+    font-size: 1.207em;
+  }
+  .prose-cabinet :is(h4, h5, h6) {
+    font-size: 1.07em;
+  }
+  .prose-cabinet > :first-child {
+    margin-top: 0;
+  }
+  .prose-cabinet :is(&, li, blockquote) > :last-child {
+    margin-bottom: 0;
+  }
+  .prose-cabinet :is(b, strong) {
+    font-weight: 650;
   }
   .prose-cabinet a {
     color: var(--color-lamp);
@@ -364,69 +369,79 @@
     text-underline-offset: 3px;
     text-decoration-color: color-mix(in srgb, var(--color-lamp) 40%, transparent);
   }
-  .prose-cabinet a.wikilink {
-    text-decoration-style: dotted;
-  }
-  .prose-cabinet a.wikilink.unresolved {
-    color: var(--color-faded);
-  }
   .prose-cabinet blockquote {
-    border-left: 2px solid var(--color-ink);
-    padding-left: 1em;
-    font-style: italic;
+    border-left: 3px solid var(--color-rule-strong);
+    padding-left: 13px;
     color: var(--color-ink-soft);
   }
-  .prose-cabinet ul {
-    list-style: disc;
-    padding-left: 1.3em;
+  .prose-cabinet :is(ul, ol) {
+    list-style: none;
+    padding-left: 1.6em;
   }
   .prose-cabinet ol {
     list-style: decimal;
-    padding-left: 1.3em;
   }
-  .prose-cabinet li + li {
-    margin-top: 0.25em;
+  .prose-cabinet li {
+    position: relative;
+    padding-top: 0.2em;
+  }
+  .prose-cabinet li::marker {
+    color: var(--color-faded);
+    font-variant-numeric: tabular-nums;
   }
   .prose-cabinet img {
     max-width: 100%;
   }
   .prose-cabinet code {
-    font-size: 0.86em;
-    background: var(--color-paper-deep);
     padding: 1px 4px;
-    border-radius: 2px;
+    border-radius: 4px;
+    background: var(--hover);
+    font-size: 0.83em;
   }
   .prose-cabinet pre {
-    background: var(--color-paper-deep);
-    padding: 12px 14px;
-    border-radius: 3px;
+    position: relative;
+    padding: 14px;
     overflow-x: auto;
-    font-size: 0.85em;
+    border-radius: 8px;
+    background: var(--color-paper-deep);
+    font-size: 0.86em;
+    line-height: 1.6;
+  }
+  .prose-cabinet pre code {
+    padding: 0;
+    background: none;
+    font-size: 1em;
   }
   .prose-cabinet table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
     border-collapse: collapse;
-    font-size: 0.92em;
+    font-size: 0.93em;
+    line-height: 1.5;
   }
   .prose-cabinet th,
   .prose-cabinet td {
     border-bottom: 1px solid var(--color-rule);
-    padding: 4px 12px 4px 0;
+    padding: 5px 16px 5px 0;
     text-align: left;
+    vertical-align: top;
+  }
+  .prose-cabinet th {
+    border-color: var(--color-rule-strong);
+    font-weight: 600;
   }
   .prose-cabinet hr {
+    margin: 20px 0;
     border: none;
-    border-top: 1px solid var(--color-rule);
-  }
-  .prose-cabinet input[type='checkbox'] {
-    accent-color: var(--color-lamp);
-    margin-right: 6px;
+    border-top: 1px solid var(--color-rule-strong);
   }
 }
 
 /* CodeMirror theme overrides */
 .cm-editor {
-  font-family: var(--font-serif);
-  font-size: 16.5px;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
   background: transparent;
 }
 .cm-editor .cm-selectionLayer .cm-selectionBackground,
@@ -442,10 +457,9 @@
   outline: none;
 }
 .cm-content {
-  line-height: 1.7;
+  line-height: 1.62;
   padding: 6px 0;
   caret-color: var(--color-lamp);
-  font-variation-settings: 'opsz' 14;
 }
 .cm-line {
   padding: 0;
@@ -453,49 +467,29 @@
 .cm-scroller {
   font-family: inherit;
 }
-.cm-tooltip.cm-tooltip-autocomplete {
-  background: var(--color-card);
-  border: 1px solid var(--color-rule-strong);
-  box-shadow: var(--shadow-lift);
-  font-family: var(--font-sans);
-  font-size: 13px;
-}
-.cm-tooltip-autocomplete ul li[aria-selected] {
-  background: var(--color-lamp) !important;
-  color: var(--color-on-lamp) !important;
-}
-.cm-completionDetail {
-  color: var(--color-faded);
-  font-style: normal;
-  margin-left: 8px;
-}
 .cm-placeholder {
   color: var(--color-faded);
-  font-style: italic;
 }
+/* A link whose Markdown is showing. */
 .cm-wikilink {
   color: var(--color-lamp);
-  text-decoration: underline dotted color-mix(in srgb, var(--color-lamp) 50%, transparent);
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 .cm-md-mark {
   color: color-mix(in srgb, var(--color-faded) 60%, transparent);
 }
-.cm-md-h1 {
-  font-size: 1.5em;
+.cm-md-h1,
+.cm-md-h2,
+.cm-md-h3 {
+  font-family: var(--font-serif);
+  font-size: 1.38em;
   font-weight: 600;
-}
-.cm-md-h2 {
-  font-size: 1.25em;
-  font-weight: 600;
+  letter-spacing: -0.012em;
 }
 .cm-md-h3 {
-  font-size: 1.08em;
-  font-weight: 600;
+  font-size: 1.207em;
 }
 .cm-md-quote {
-  font-style: italic;
   color: var(--color-ink-soft);
 }
 .cm-md-strong {

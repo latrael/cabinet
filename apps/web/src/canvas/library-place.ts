@@ -11,7 +11,7 @@ import type { CanvasDocument, CanvasFileNode } from '@cabinet/core/canvas';
 import { cardSize, gridBoxes, groupAt, placeInFreeSpot } from '@cabinet/core/canvas-place';
 import type { ItemType } from '@cabinet/core/types';
 import { newId, nodeBox } from './doc-ops.ts';
-import { GRID, snap, unionBoxes, type Box, type Point } from './geometry.ts';
+import { GRID, snap, unionBoxes, type Box, type Point, type Size } from './geometry.ts';
 
 // Card sizes, grid layout, the free-spot search and the group under a point live in core so the
 // MCP `add_to_canvas` tool places cards exactly as the drawer does.
@@ -20,6 +20,8 @@ export { cardSize, freeSpot, gridBoxes, groupAt, PLACE_GAP } from '@cabinet/core
 export interface PlaceEntry {
   path: string;
   type: ItemType;
+  /** Instead of the usual size for its type (see `newCardSize`). */
+  size?: Size;
 }
 
 /** Room a group keeps around the cards dropped into it (more at the top, for its name tab). */
@@ -64,7 +66,7 @@ export interface PlacePlan {
  */
 export function planPlacement(doc: CanvasDocument, entries: readonly PlaceEntry[], opts: { at?: Point; centre: Point }, makeId: () => string = newId): PlacePlan | null {
   if (!entries.length) return null;
-  const sizes = entries.map((e) => cardSize(e.type));
+  const sizes = entries.map((e) => e.size ?? cardSize(e.type));
   let boxes: Box[];
   let group: PlacePlan['group'] = null;
   if (opts.at) {

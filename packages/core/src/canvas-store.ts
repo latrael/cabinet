@@ -65,6 +65,9 @@ export interface CanvasStoreHost {
    * that link notes (#48). Paths that are not items are ignored.
    */
   syncCanvasLinks?(paths: string[], author: Author): void;
+  /** A canvas has another slug now. */
+  renamed?(from: string, to: string, author: Author): void;
+  deleted?(slug: string, author: Author): void;
 }
 
 /** An arrow mirrored into notes, with the name of the canvas it is on. */
@@ -312,6 +315,7 @@ export class CanvasStore {
         id: s.id,
         slug: s.slug,
         type: s.type,
+        kind: s.kind,
         title: s.title,
         status: s.status,
         updated: s.updated,
@@ -456,6 +460,7 @@ export class CanvasStore {
     this.host.git()?.track(canvasPath(slug), author);
     this.host.git()?.track(canvasPath(next), author, `rename canvas “${oldName}” → “${clean}”`);
     this.announce({ change: 'renamed', slug: next, oldSlug: slug }, author);
+    this.host.renamed?.(slug, next, author);
     this.syncLinks(author);
     return this.get(next);
   }
@@ -501,6 +506,7 @@ export class CanvasStore {
     this.unindex(slug);
     this.host.git()?.track(canvasPath(slug), author, `delete canvas “${name}”`);
     this.announce({ change: 'deleted', slug }, author);
+    this.host.deleted?.(slug, author);
     this.syncLinks(author);
   }
 

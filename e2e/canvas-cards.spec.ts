@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { CanvasDocument, CanvasNode } from '../packages/core/src/canvas.ts';
+import { expectOpened } from './fixtures/canvas.ts';
 import { cardsCanvasDoc, foreignCanvasDoc } from './fixtures/canvas-cards.ts';
 import { blockInternet, pasteText, ROOT, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
@@ -44,6 +45,9 @@ test.beforeEach(async ({ page }) => {
 const file = (slug = 'main'): CanvasDocument => JSON.parse(readFileSync(join(lib.dir, 'canvases', `${slug}.canvas`), 'utf8'));
 const nodeIn = (id: string, slug = 'main'): CanvasNode | undefined => file(slug).nodes.find((n) => n.id === id);
 const card = (page: Page, id: string) => page.locator(`[data-node-id="${id}"]`);
+/** The colour a card was given, as it is drawn: the whole card takes a wash of it. */
+const tone = (page: Page, id: string) => card(page, id).evaluate((el) => getComputedStyle(el).getPropertyValue('--node-color-shown').trim());
+const background = (page: Page, id: string) => card(page, id).evaluate((el) => getComputedStyle(el).backgroundColor);
 const scale = async (page: Page) => Number((await page.getByTestId('zoom-level').textContent())!.replace('%', '')) / 100;
 
 async function open(page: Page, slug = 'main') {
@@ -69,32 +73,39 @@ async function toWorld(page: Page, p: { x: number; y: number }): Promise<[number
   }, p);
 }
 
-test('every item type renders from the library: type, source, title, the why line and covers', async ({ page }) => {
+test('every item renders from the library: its kind, where it is from, title, the why line and covers', async ({ page }) => {
   await open(page);
   const expectCard = async (id: string, kicker: RegExp, title: string, context?: RegExp) => {
     await expect(card(page, id).locator('.cv-kicker')).toHaveText(kicker);
     await expect(card(page, id).locator('.cv-title')).toHaveText(title);
     if (context) await expect(card(page, id).locator('.cv-why')).toHaveText(context);
   };
-  await expectCard('c-article', /Article\s*\/ The Quiet Journal/i, 'Japanese listening rooms', /^The low warm light is exactly the feeling I want for the reading corner\.$/);
-  await expectCard('c-link', /Link\s*\/ /i, 'Choosing bulb colour temperature');
-  await expectCard('c-pdf', /PDF/i, 'A primer on small-room acoustics', /dampening/);
-  await expectCard('c-video', /Video/i, 'How a lacquer master is cut', /groove spacing/);
-  await expectCard('c-quote', /Quote/i, 'Useful or beautiful');
-  await expectCard('c-text', /Text/i, 'Notes from the September record fair');
+  await expectCard('c-article', /^\s*Reading\s*The Quiet Journal$/, 'Japanese listening rooms', /^The low warm light is exactly the feeling I want for the reading corner\.$/);
+  await expectCard('c-link', /^\s*Reading\s*Home Example$/, 'Choosing bulb colour temperature');
+  await expectCard('c-pdf', /^\s*Reading\s*PDF$/, 'A primer on small-room acoustics', /dampening/);
+  await expectCard('c-video', /^\s*Reading\s*YouTube$/, 'How a lacquer master is cut', /groove spacing/);
+  await expectCard('c-quote', /^\s*Reading\s*Quote$/, 'Useful or beautiful');
+  await expectCard('c-text', /^\s*(Note|Reading)\s*Text$/, 'Notes from the September record fair');
   // No why: the first line of the excerpt, in the same style.
-  await expectCard('c-note', /Note/i, 'What makes a room calm', /Three things keep coming up/);
+  await expectCard('c-note', /^\s*Note$/, 'What makes a room calm', /Three things keep coming up/);
 
   // The image card leads with its picture, which keeps its ratio (object-fit: cover, never stretched).
   const img = card(page, 'c-image').locator('.cv-cover img');
   await expect(img).toHaveJSProperty('complete', true);
   expect(await img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   expect(await img.evaluate((el) => getComputedStyle(el).objectFit)).toBe('cover');
-  await expect(card(page, 'c-image').locator('.cv-kicker')).toHaveText(/Image/i);
+  // Its name is under it, on one line.
+  await expect(card(page, 'c-image').locator('.cv-kicker')).toHaveText('Paper lamp in a dim room');
 
-  // No tags, no date, and a shadow instead of a hairline.
+  // No tags, no date.
   await expect(card(page, 'c-article')).not.toContainText('#');
-  expect(await card(page, 'c-article').evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+
+  // A taller card shows the cover.
+  await expect(card(page, 'c-article').locator('.cv-cover')).toHaveCount(0);
+  await card(page, 'c-article').click();
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Alt+ArrowDown');
+  await expect.poll(() => nodeIn('c-article')!.height).toBeGreaterThanOrEqual(200);
+  await expect(card(page, 'c-article').locator('.cv-cover img')).toBeVisible();
 });
 
 test('editing the item elsewhere updates its card without reopening the canvas', async ({ page }) => {
@@ -116,20 +127,20 @@ test('click selects; double-click, Enter and Open open the item; Back and Esc re
   await expect(page).toHaveURL(/\/canvases\/main$/);
 
   await page.locator('[data-action="open"]').click();
-  await expect(page.getByTestId('item-title')).toHaveValue('Japanese listening rooms');
+  await expectOpened(page, 'Japanese listening rooms');
   await page.goBack();
   await expect(page.getByTestId('canvas-plane')).toHaveAttribute('style', sameView);
   await expect(card(page, 'c-article')).toHaveAttribute('aria-pressed', 'true');
   await expect(card(page, 'c-article')).toBeFocused();
 
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('item-title')).toHaveValue('Japanese listening rooms');
+  await expectOpened(page, 'Japanese listening rooms');
   await page.keyboard.press('Escape'); // Esc on the item page goes back to the canvas
   await expect(page).toHaveURL(/\/canvases\/main$/);
   await expect(page.getByTestId('canvas-plane')).toHaveAttribute('style', sameView);
 
   await card(page, 'c-pdf').dblclick();
-  await expect(page.getByTestId('item-title')).toHaveValue('A primer on small-room acoustics');
+  await expectOpened(page, 'A primer on small-room acoustics');
 });
 
 test('text cards edit in place, render Markdown, grow to fit and save', async ({ page }) => {
@@ -164,7 +175,7 @@ test('text cards edit in place, render Markdown, grow to fit and save', async ({
   await page.mouse.click(1300, 860);
   await expect.poll(() => nodeIn('t-free')!.text).toBe('Quiet, *or* calm?');
   await expect(card(page, 't-free').locator('em')).toHaveText('or');
-  expect(await card(page, 't-free').locator('.cv-plain').evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontStyle])).toEqual(['26px', 'italic']);
+  expect(await card(page, 't-free').locator('.cv-plain').evaluate((el) => [getComputedStyle(el).fontSize, getComputedStyle(el).fontWeight])).toEqual(['24px', '600']);
   expect(nodeIn('t-free')!.cabinetStyle).toBe('plain');
 
   // T then a click: new free text, open for typing at once.
@@ -188,7 +199,7 @@ test('a [[link]] in a text card shows the item title, opens the item and Back re
   await expect(card(page, 't-card').locator('a')).toHaveText('Japanese listening rooms');
   await expect(card(page, 't-card').locator('a')).toHaveAttribute('data-id', /.+/);
   await card(page, 't-card').locator('a').click();
-  await expect(page.getByTestId('item-title')).toHaveValue('Japanese listening rooms');
+  await expectOpened(page, 'Japanese listening rooms');
   await page.goBack();
   await expect(card(page, 't-card')).toBeVisible();
 });
@@ -196,7 +207,7 @@ test('a [[link]] in a text card shows the item title, opens the item and Back re
 test('groups wrap the selection, move their members, resize and rename in place', async ({ page }) => {
   await open(page);
   await card(page, 'c-pdf').click();
-  await card(page, 'c-video').click({ modifiers: ['Shift'] });
+  await card(page, 'c-video').click({ modifiers: ['ControlOrMeta'] });
   await page.keyboard.press('g');
   await expect.poll(() => file().nodes.filter((n) => n.type === 'group').length).toBe(2);
   const group = file().nodes.find((n) => n.type === 'group' && n.id !== 'g-lighting')!;
@@ -235,6 +246,7 @@ test('groups wrap the selection, move their members, resize and rename in place'
 
 test('colours: the six presets on cards and groups, stored as JSON Canvas presets; hex colours are respected', async ({ page }) => {
   await open(page);
+  const plain = await background(page, 'c-article');
   await card(page, 'c-article').click();
   await page.locator('[data-action="colour"]').click();
   const picker = page.getByTestId('canvas-color-picker');
@@ -242,25 +254,27 @@ test('colours: the six presets on cards and groups, stored as JSON Canvas preset
   await picker.getByRole('button', { name: 'Red' }).click();
   await expect.poll(() => nodeIn('c-article')!.color).toBe('1');
   await expect(card(page, 'c-article')).toHaveAttribute('data-color', '1');
-  expect(await card(page, 'c-article').evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe('rgb(163, 39, 27)');
+  expect(await tone(page, 'c-article')).toBe('#a3271b');
+  expect(await background(page, 'c-article')).not.toBe(plain);
 
   // Every preset keeps its number, so Obsidian shows the same hue.
   const presets: Array<[string, string, string]> = [
-    ['Orange', '2', 'rgb(168, 86, 26)'],
-    ['Yellow', '3', 'rgb(131, 104, 0)'],
-    ['Green', '4', 'rgb(47, 107, 74)'],
-    ['Cyan', '5', 'rgb(31, 111, 120)'],
-    ['Purple', '6', 'rgb(91, 63, 122)'],
+    ['Orange', '2', '#a8561a'],
+    ['Yellow', '3', '#836800'],
+    ['Green', '4', '#2f6b4a'],
+    ['Cyan', '5', '#1f6f78'],
+    ['Purple', '6', '#5b3f7a'],
   ];
-  for (const [name, id, rgb] of presets) {
+  for (const [name, id, hex] of presets) {
     await page.locator('[data-action="colour"]').click();
     await picker.getByRole('button', { name }).click();
     await expect.poll(() => nodeIn('c-article')!.color).toBe(id);
-    expect(await card(page, 'c-article').evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe(rgb);
+    expect(await tone(page, 'c-article')).toBe(hex);
   }
   await page.locator('[data-action="colour"]').click();
   await picker.getByRole('button', { name: 'No colour' }).click();
   await expect.poll(() => 'color' in nodeIn('c-article')!).toBe(false);
+  expect(await background(page, 'c-article')).toBe(plain);
 
   // A group's frame takes the colour.
   await card(page, 'g-lighting').locator('.cv-group-label').click();
@@ -268,10 +282,11 @@ test('colours: the six presets on cards and groups, stored as JSON Canvas preset
   await picker.getByRole('button', { name: 'Green' }).click();
   await expect.poll(() => nodeIn('g-lighting')!.color).toBe('4');
   await page.keyboard.press('Escape');
-  expect(await card(page, 'g-lighting').locator('.cv-group').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(47, 107, 74)');
+  expect(await tone(page, 'g-lighting')).toBe('#2f6b4a');
+  expect(await card(page, 'g-lighting').locator('.cv-group-label').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(47, 107, 74)');
 
   // A hex colour from another tool is shown as given.
-  expect(await card(page, 'c-video').evaluate((el) => getComputedStyle(el, '::before').backgroundColor)).toBe('rgb(255, 136, 0)');
+  expect(await tone(page, 'c-video')).toBe('#ff8800');
   // Undo covers colour changes.
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => nodeIn('g-lighting')!.color).toBeUndefined();
@@ -339,7 +354,7 @@ test('a pasted link is saved to the inbox and placed at the pointer, as a link c
   expect([placed.type, placed.width, placed.height]).toEqual(['file', 250, 130]);
   expect(Math.abs(placed.x + 125 - world[0])).toBeLessThanOrEqual(8);
   expect(Math.abs(placed.y + 65 - world[1])).toBeLessThanOrEqual(8);
-  await expect(card(page, placed.id).locator('.cv-kicker')).toContainText(/Link/i);
+  await expect(card(page, placed.id).locator('.cv-kicker')).toHaveText(/^\s*Reading\s*example.com$/);
   const inbox = await api('/api/items?status=inbox');
   expect(inbox.items.some((i: { url?: string }) => i.url === 'https://example.com/cards-paste')).toBe(true);
 });
@@ -354,7 +369,7 @@ test('a canvas from another tool renders sensibly and keeps what Cabinet does no
   await expect(card(page, 'f-file').locator('img')).toBeVisible();
   await expect(card(page, 'f-shape')).toHaveAttribute('data-kind', 'unknown');
   await expect(card(page, 'f-shape')).toContainText('A shape from a newer tool');
-  expect(await card(page, 'f-group').locator('.cv-group').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgb(31, 111, 120)');
+  expect(await tone(page, 'f-group')).toBe('#1f6f78');
 
   // Edit something; the unknown node and the hex arrow colour survive the save untouched.
   await card(page, 'f-text').click();

@@ -1,34 +1,35 @@
-import { Link } from '@tanstack/react-router';
 import type { ItemSummary } from '../lib/api.ts';
-import { writeLibraryItemDrag } from '../lib/library-drag.ts';
-import { host, relTime, TYPE_ICON } from '../lib/meta.ts';
+import { useKinds } from '../lib/base.ts';
+import { itemInfo, RefLink } from '../lib/go.tsx';
+import { host, relTime } from '../lib/meta.ts';
+import { RightClick } from '../ui/menus.tsx';
+import { useRefMenu } from '../ui/refmenu.tsx';
+import { Face, Tag } from '../ui/ui.tsx';
 
-/** A dense catalogue row for list views. */
-export function ItemRow({ item, right, onClick, draggable }: { item: ItemSummary; right?: React.ReactNode; onClick?: () => void; draggable?: boolean }) {
-  const Icon = TYPE_ICON[item.type];
+/** One item on a line: its face, name, what it is about, tags and when it was saved. */
+export function ItemRow({ item }: { item: ItemSummary }) {
+  const info = itemInfo(item, useKinds());
+  const menu = useRefMenu()(info);
+  const about = item.why ?? item.excerpt ?? item.site ?? host(item.url);
   return (
-    <div
-      className="group flex items-center gap-3 border-b border-rule py-2.5 pr-2"
-      data-item={item.slug}
-      draggable={draggable}
-      onDragStart={draggable ? (e) => writeLibraryItemDrag(e.dataTransfer, item) : undefined}
-    >
-      <Icon size={15} strokeWidth={1.7} className="shrink-0 text-faded" aria-hidden />
-      <Link to="/item/$id" params={{ id: item.id }} className="min-w-0 flex-1" onClick={onClick} draggable={draggable ? false : undefined}>
-        <div className="truncate font-serif text-[15.5px] text-ink">{item.title}</div>
-        <div className="truncate text-[12.5px] text-faded">
-          {item.why ?? item.excerpt ?? item.site ?? host(item.url) ?? ''}
-        </div>
-      </Link>
-      <div className="hidden shrink-0 gap-1 md:flex">
-        {item.tags.slice(0, 3).map((t) => (
-          <span key={t} className="text-[11.5px] text-faded">
-            #{t}
+    <RightClick entries={menu}>
+      <div className="library-row" data-item={item.slug}>
+        <RefLink to={info.ref} item={item}>
+          <Face info={info} size="lg" />
+          <span className="library-row-text">
+            <b>{item.title}</b>
+            {about && <span>{about}</span>}
           </span>
-        ))}
+          {item.tags.length > 0 && (
+            <span className="library-row-tags">
+              {item.tags.slice(0, 3).map((t) => (
+                <Tag key={t} tag={t} plain />
+              ))}
+            </span>
+          )}
+          <time dateTime={item.created}>{relTime(item.created)}</time>
+        </RefLink>
       </div>
-      <span className="w-20 shrink-0 text-right text-[12px] text-faded">{relTime(item.created)}</span>
-      {right}
-    </div>
+    </RightClick>
   );
 }

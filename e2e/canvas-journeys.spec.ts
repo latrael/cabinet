@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { serializeCanvas, type CanvasDocument, type CanvasNode } from '../packages/core/src/canvas.ts';
 import { sampleCanvas } from '../packages/core/src/sample.ts';
+import { drawerSettled, expectOpened } from './fixtures/canvas.ts';
 import { blockInternet, shot, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -127,7 +128,7 @@ async function expectScreenMatchesFile(page: Page, slug: string) {
 // Real screenshots for the README (14 to 16), from the synthetic sample library.
 
 test('screenshots: the canvas, the library drawer and the list, from the sample library', async ({ page }) => {
-  // Two more canvases so the sidebar and the list look lived in, as in mockups 01 and 03.
+  // Two more canvases so the sidebar and the list look lived in.
   await api('/api/canvases', 'POST', {
     name: 'Listening room',
     doc: {
@@ -158,7 +159,7 @@ test('screenshots: the canvas, the library drawer and the list, from the sample 
       ],
     },
   });
-  // Edited times as in mockup 03: Main just now, the others days ago (the list sorts by file time).
+  // Edited times: Main just now, the others days ago (the list sorts by file time).
   const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
   utimesSync(canvasFile('main'), new Date(), new Date());
   utimesSync(canvasFile('listening-room'), ago(3), ago(3));
@@ -174,11 +175,11 @@ test('screenshots: the canvas, the library drawer and the list, from the sample 
   await page.mouse.move(1300, 860); // the pointer off every card
   await shot(page, '14-canvas.png', { keepStatus: true }); // keep "Saved" in the name chip
 
-  // The drawer, open over the canvas, mid-drag (mockup 02).
+  // The drawer, open over the canvas, mid-drag.
   await page.keyboard.press('Escape');
   await page.getByTestId('canvas-library-button').click();
   await expect(row(page, 'Add Vinyl care')).toBeVisible();
-  await expect.poll(async () => Math.round((await drawer(page).boundingBox())!.x)).toBe(1440 - 330);
+  await drawerSettled(page);
   const source = row(page, 'Add Listening bar counter');
   const b = (await source.boundingBox())!;
   await page.mouse.move(b.x + 40, b.y + b.height / 2);
@@ -220,7 +221,7 @@ test('journey: create a canvas, add three items from the drawer, move, connect a
   await expect(filter).toBeFocused();
   await filter.fill('vinyl care');
   await expect(row(page, 'Add Vinyl care')).toBeVisible();
-  await expect.poll(async () => Math.round((await drawer(page).boundingBox())!.x)).toBe(1440 - 330);
+  await drawerSettled(page);
   const vp = (await region(page, 'Reading corner plan').boundingBox())!;
   await dragRow(page, row(page, 'Add Vinyl care'), vp.x + 220, vp.y + 260);
   await expect.poll(() => file('reading-corner-plan').nodes.length).toBe(1);
@@ -276,7 +277,7 @@ test('journey: create a canvas, add three items from the drawer, move, connect a
   expect(readFileSync(canvasFile('reading-corner-plan'), 'utf8')).toBe(before); // opening never rewrites it
   // The list counts it.
   await page.goto(srv.url + '/canvases');
-  await expect(page.getByTestId('canvas-list').locator('[data-canvas="reading-corner-plan"]')).toContainText('3 items · 1 arrow');
+  await expect(page.getByTestId('canvas-list').locator('[data-canvas="reading-corner-plan"]')).toContainText('3 items, 1 arrow');
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -366,7 +367,7 @@ test('an item renamed in the library keeps its card working; a deleted one shows
   await expect(page.locator('[data-edge-id="r-e"]')).toHaveCount(1);
   await expect(card(page, 'r-note').locator('a')).toHaveText('One thing at a time');
   await card(page, 'r-single').dblclick();
-  await expect(page.getByTestId('item-title')).toHaveValue('One thing at a time');
+  await expectOpened(page, 'One thing at a time');
   await page.goBack();
   await expect(card(page, 'r-single')).toBeVisible();
 
@@ -394,6 +395,7 @@ test('keyboard only: create a canvas, place two cards, connect and label them', 
   await expect(page.getByTestId('sidebar')).toBeVisible();
   // ⌘K, "New canvas", Enter; type a name, Enter.
   await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog').locator('input').first()).toBeFocused();
   await page.keyboard.type('New canvas');
   const chosen = page.getByRole('option', { selected: true });
   await expect(page.getByRole('option', { name: 'New canvas', exact: true })).toBeVisible();
@@ -466,13 +468,17 @@ test.describe('phone', () => {
     await putCanvas('main', sampleCanvas());
     await open(page);
     const vp = page.locator('[data-canvas-viewport]');
-    // Mockup 08: the toolbar at the bottom above the zoom control and the Library button.
+    // The tools at the bottom, with the library among them, and zoom above them.
     const toolbar = (await page.getByRole('toolbar', { name: 'Canvas tools' }).boundingBox())!;
     const zoom = (await page.getByRole('group', { name: 'Zoom' }).boundingBox())!;
     const library = (await page.getByTestId('canvas-library-button').boundingBox())!;
-    expect(toolbar.y + toolbar.height).toBeLessThan(zoom.y);
-    expect(Math.abs(zoom.y - library.y)).toBeLessThan(12);
-    expect(library.x + library.width).toBeGreaterThan(390 - 30);
+    const tabbar = (await page.getByTestId('tabbar').boundingBox())!;
+    expect(zoom.y + zoom.height).toBeLessThan(toolbar.y);
+    expect(toolbar.y + toolbar.height).toBeLessThan(tabbar.y);
+    expect(toolbar.x).toBeGreaterThanOrEqual(0);
+    expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(390);
+    expect(library.y).toBeGreaterThanOrEqual(toolbar.y);
+    expect(library.y + library.height).toBeLessThanOrEqual(toolbar.y + toolbar.height);
 
     const fire = (type: string, id: number, x: number, y: number) =>
       vp.dispatchEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true });
@@ -552,7 +558,7 @@ test('the drag image is the real card, complete at dragstart', async ({ page }) 
   await open(page);
   await page.getByTestId('canvas-library-button').click();
   await expect(row(page, 'Add Listening bar counter')).toBeVisible();
-  await expect.poll(async () => Math.round((await drawer(page).boundingBox())!.x)).toBe(1440 - 330);
+  await drawerSettled(page);
   // Record the drag image element as the browser sees it when the drag starts.
   await page.evaluate(() => {
     const w = window as unknown as { __ghost?: { title: string; images: number; loaded: number; width: number; height: number } };
@@ -628,7 +634,7 @@ test('screen-reader names on the list, the canvas region, a card, the toolbar an
 
   await rooms.click();
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Read', 'Connect', 'Colour', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Beside', 'Connect', 'Colour', 'Remove']);
 
   await page.keyboard.press('Escape');
   await page.getByTestId('canvas-library-button').click();
@@ -727,7 +733,8 @@ test('reduced motion: the drawer does not slide and a dragged card does not tilt
   expect(await d.evaluate((el) => getComputedStyle(el).transitionDuration.split(',').every((t) => parseFloat(t) < 0.001))).toBe(true);
   await page.getByTestId('canvas-library-button').click();
   await expect(d).toBeVisible();
-  expect(Math.round((await d.boundingBox())!.x)).toBe(1440 - 330); // already in place: no slide
+  const area = (await page.getByTestId('canvas').boundingBox())!;
+  expect(Math.round((await d.boundingBox())!.x)).toBe(Math.round(area.x + area.width) - 330); // already in place: no slide
   await page.getByTestId('canvas-library-button').click();
   await expect(d).toBeHidden();
   // Lifted while dragging, but not rotated.

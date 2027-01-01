@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { PanelRight } from 'lucide-react';
 import { isKnownCanvasNode, type CanvasDetail, type CanvasFileRef, type CanvasItemRef, type CanvasNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
 import { applyTidyPlan, tidyCanvas, type TidyPlan } from '@cabinet/core/canvas-tidy';
@@ -9,8 +8,10 @@ import { localCameraStorage, unionBoxes, visibleWorld, worldToScreen, type Camer
 import { onCanvasEvent, onLibraryEvent } from '../lib/events.ts';
 import { onCapturePlaced, openCanvasDialog, provideCapturePlacement, toast } from '../lib/store.ts';
 import { useBoardCamera } from '../lib/useBoardCamera.ts';
+import { useKinds } from '../lib/base.ts';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { useCanvasActions } from './actions.ts';
+import { CanvasMenu } from './CanvasMenu.tsx';
 import { ArrowEditorHost } from './ArrowEditor.tsx';
 import { ArrowOverlay } from './ArrowOverlay.tsx';
 import { useCanvasAutosave } from './autosave.ts';
@@ -20,6 +21,7 @@ import { EdgeLayer } from './EdgeLayer.tsx';
 import { arrowDescriptions } from './edges.ts';
 import { EmptyHint } from './EmptyHint.tsx';
 import { displayNode, DOT_SPACING, grow, IMAGE_COVER_MAX, intersects, sizeFix, snap, VIRTUALIZE_ABOVE, type Box, type Point } from './geometry.ts';
+import { CanvasKindsContext, newCardSize } from './kinds.ts';
 import { LinkTitlesContext, useCanvasLinkTitles } from './link-titles.ts';
 import { NameChip } from './NameChip.tsx';
 import { NodeEventsContext, NodeView, type NodeEvents } from './NodeView.tsx';
@@ -59,6 +61,9 @@ function takeReturn(slug: string): string[] {
   }
 }
 
+/** The canvas's name lies over its top and the tools over its bottom. */
+const OVER = { top: 36, bottom: 24 };
+
 /** Label of the undo step that places a library card (see `placeItem`); an image's fitted height is folded into it. */
 const PLACE_LABEL = 'Add card';
 
@@ -72,13 +77,13 @@ export interface CanvasEditorSlots {
   selectionActions?: SelectionAction[];
   /** Screen-space decorations around the single selected node, e.g. connection dots (#35). */
   selectionDecorations?: (node: CanvasNode) => ReactNode;
-  /** Side panels beside the canvas area, which shrinks to make room: the reader (#43) and Ask (#44). */
+  /** What sits beside the canvas area, which shrinks to make room: Ask (#44), and the page opened beside. */
   panels?: (props: PanelsProps) => ReactNode;
 }
 
 /** What the side panels may do on the canvas. */
 export interface PanelCommands {
-  /** Open a library card's item in the reader. */
+  /** Open a library card's item beside. */
   read?: (nodeId: string) => void;
 }
 
@@ -95,8 +100,8 @@ export interface PanelsProps {
   focusCard: (id: string) => void;
   /** The middle of what is visible, in world coordinates. */
   viewCentre: () => Point;
-  /** Open an item's full page; Back returns to this canvas and these cards. */
-  openItem: (itemId: string, nodeIds?: string[]) => void;
+  /** Coming back to this canvas later selects these cards. */
+  remember: (nodeIds: string[]) => void;
   libraryOpen: boolean;
   setLibraryOpen: (open: boolean) => void;
   /** The canvas area's element (`.cv-root`), for keyboard scope. */
@@ -110,7 +115,7 @@ export interface PanelsProps {
 
 /** A library item as the canvas needs it; the optional fields fill in the card before the next save. */
 export type LibraryItemInput = Pick<Item, 'path' | 'type' | 'id' | 'title' | 'slug' | 'status' | 'updated' | 'why'> &
-  Partial<Pick<CanvasItemRef, 'excerpt' | 'cover' | 'attachment' | 'url' | 'site'>>;
+  Partial<Pick<CanvasItemRef, 'kind' | 'excerpt' | 'cover' | 'attachment' | 'url' | 'site'>>;
 
 export interface DrawerProps {
   open: boolean;
@@ -131,8 +136,8 @@ export interface DrawerProps {
 }
 
 export function itemRef(item: LibraryItemInput): CanvasFileRef {
-  const { path, id, slug, type, title, status, updated, why, excerpt, cover, attachment, url, site } = item;
-  return { path, missing: false, id, slug, type, title, status, updated, why, excerpt, cover, attachment, url, site };
+  const { path, id, slug, type, kind, title, status, updated, why, excerpt, cover, attachment, url, site } = item;
+  return { path, missing: false, id, slug, type, kind, title, status, updated, why, excerpt, cover, attachment, url, site };
 }
 
 /** The library drawer stays open or closed for the browser session. */
@@ -155,6 +160,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
   const slug = detail.slug;
   const navigate = useNavigate();
   const actions = useCanvasActions();
+  const kinds = useKinds();
   const [store] = useState(() => new CanvasStore(detail.doc));
   const [drag] = useState(() => new Signal<Point>([0, 0]));
   const doc = useCanvas(store, (s) => s.doc);
@@ -211,7 +217,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
   const boxes = useMemo(() => doc.nodes.map(nodeBox), [doc.nodes]);
   const itemFor = useCallback((n: CanvasNode) => (isKnownCanvasNode(n) && n.type === 'file' ? items[n.file] : undefined), [items]);
 
-  const { camera, setCamera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom, zoomTo } = useBoardCamera(slug, boxes, { storage: cameraStorage, step: 'quarter' });
+  const { camera, setCamera, viewport, center, clientToWorld, fit, pan, reveal, world, zoom, zoomTo } = useBoardCamera(slug, boxes, { storage: cameraStorage, step: 'quarter', over: OVER });
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
 
@@ -363,11 +369,11 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     (item, at) => {
       registerItems([item]);
       const point = at ?? world(center());
-      const id = placeItem(store, item, point);
+      const id = placeItem(store, item, point, item.type === 'link' && !item.cover ? undefined : newCardSize(item, kinds));
       if (item.type === 'image') pendingFit.current.add(id);
       announce(`Added ${item.title}`);
     },
-    [announce, center, registerItems, store, world],
+    [announce, center, kinds, registerItems, store, world],
   );
 
   /** A link pasted on the canvas is saved to the inbox at once and placed where the pointer is. */
@@ -400,6 +406,11 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     setMarquee,
     place,
     open,
+    besideOf: (id) => {
+      const node = store.doc.nodes.find((n) => n.id === id);
+      const { read } = panelCommands.current;
+      return read && node && openTarget(node, itemFor(node))?.kind === 'item' ? () => read(id) : null;
+    },
     announce,
   });
 
@@ -654,7 +665,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     remove: removeSelected,
     announce,
     connect: (n) => arrows.startConnect(n.id),
-    read: slots.panels ? (n) => panelCommands.current.read?.(n.id) : undefined,
+    beside: slots.panels ? (n) => panelCommands.current.read?.(n.id) : undefined,
   };
 
   const cursor = spaceHeld || tool === 'pan' ? 'grab' : tool === 'select' ? undefined : 'crosshair';
@@ -665,130 +676,134 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
 
   const canvasArea = (
     <NodeEventsContext.Provider value={nodeEvents}>
-      <LinkTitlesContext.Provider value={linkTitles}>
-        <div ref={root} className="cv-root" data-testid="canvas" data-tool={tool} data-gesture={moving ? 'move' : resize ? 'resize' : marquee ? 'marquee' : undefined}>
-          <div
-            ref={viewport}
-            className="cv-viewport"
-            role="region"
-            aria-label={`Canvas ${name}`}
-            aria-describedby={instructions}
-            tabIndex={0}
-            data-canvas-viewport
-            data-cursor={cursor}
-            style={{ cursor }}
-            {...gestures.handlers}
-          >
-            <div
-              className="cv-dots"
-              aria-hidden
-              style={{ opacity: dotOpacity, ['--dot-r' as string]: `${dotRadius}px`, backgroundSize: `${dotGap}px ${dotGap}px`, backgroundPosition: `${camera.x - dotGap / 2}px ${camera.y - dotGap / 2}px` }}
-            />
-            <div ref={plane} className="cv-plane" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }} data-testid="canvas-plane">
-              <div className="cv-layer cv-layer-back">
-                {shownNodes.filter(isBackLayer).map((n) => (
-                  <NodeView key={n.id} node={n} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} arrows={arrowText.get(n.id)} />
-                ))}
+      <CanvasKindsContext.Provider value={kinds}>
+        <LinkTitlesContext.Provider value={linkTitles}>
+          <div ref={root} className="cv-root" data-testid="canvas" data-tool={tool} data-gesture={moving ? 'move' : resize ? 'resize' : marquee ? 'marquee' : undefined}>
+            <CanvasMenu
+              store={store}
+              itemFor={itemFor}
+              clientToWorld={clientToWorld}
+              open={open}
+              connect={arrows.startConnect}
+              remove={removeSelected}
+              place={place}
+              group={() => chooseTool('group', true)}
+              openLibrary={() => setLibraryOpen(true)}
+              tidy={() => void tidy()}
+              fit={fit}
+            >
+              <div
+                ref={viewport}
+                className="cv-viewport"
+                role="region"
+                aria-label={`Canvas ${name}`}
+                aria-describedby={instructions}
+                tabIndex={0}
+                data-canvas-viewport
+                data-cursor={cursor}
+                style={{ cursor }}
+                {...gestures.handlers}
+              >
+                <div
+                  className="cv-dots"
+                  aria-hidden
+                  style={{ opacity: dotOpacity, ['--dot-r' as string]: `${dotRadius}px`, backgroundSize: `${dotGap}px ${dotGap}px`, backgroundPosition: `${camera.x - dotGap / 2}px ${camera.y - dotGap / 2}px` }}
+                />
+                <div ref={plane} className="cv-plane" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }} data-testid="canvas-plane">
+                  <div className="cv-layer cv-layer-back">
+                    {shownNodes.filter(isBackLayer).map((n) => (
+                      <NodeView key={n.id} node={n} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} arrows={arrowText.get(n.id)} />
+                    ))}
+                  </div>
+                  <EdgeLayer edges={shownEdges} nodes={nodeById} selected={edgeSelection} moving={moving} drag={drag} hidden={hiddenEdge} />
+                  <div className="cv-layer cv-layer-front">
+                    {shownNodes
+                      .filter((n) => !isBackLayer(n))
+                      .map((n) => (
+                        <NodeView key={n.id} node={n} item={itemFor(n)} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} arrows={arrowText.get(n.id)} />
+                      ))}
+                  </div>
+                </div>
+                <SelectionOverlay handlesFor={single ? { id: single.id, box: toScreen(single) } : null} marquee={marquee ? toScreen(marquee) : null}>
+                  {single && slots.selectionDecorations?.(single)}
+                </SelectionOverlay>
+                <ArrowOverlay
+                  controller={arrows.controller}
+                  camera={camera}
+                  nodes={nodeById}
+                  edges={doc.edges}
+                  selection={selection}
+                  edgeSelection={edgeSelection}
+                  busy={!!moving || !!resize || !!marquee || spaceHeld || tool !== 'select'}
+                  onDotDown={arrows.beginDotDrag}
+                  onEndDown={arrows.beginEndDrag}
+                />
               </div>
-              <EdgeLayer edges={shownEdges} nodes={nodeById} selected={edgeSelection} moving={moving} drag={drag} hidden={hiddenEdge} />
-              <div className="cv-layer cv-layer-front">
-                {shownNodes
-                  .filter((n) => !isBackLayer(n))
-                  .map((n) => (
-                    <NodeView key={n.id} node={n} item={itemFor(n)} selected={selection.has(n.id)} moving={!!moving?.has(n.id)} editing={editingId === n.id} describedBy={instructions} arrows={arrowText.get(n.id)} />
-                  ))}
-              </div>
+            </CanvasMenu>
+
+            {doc.nodes.length === 0 && <EmptyHint />}
+
+            <div className="cv-top-left">
+              <NameChip
+                name={name}
+                status={autosave.status}
+                onRetry={() => void autosave.retry()}
+                onRename={async (next) => {
+                  await autosave.flush();
+                  try {
+                    const renamed = await actions.rename(slug, next);
+                    setName(renamed.name);
+                    announce(`Renamed to ${renamed.name}`);
+                  } catch (e) {
+                    toast(e instanceof Error ? e.message : 'Could not rename the canvas', { tone: 'error' });
+                  }
+                }}
+                onDuplicate={async () => {
+                  await autosave.flush();
+                  await actions.duplicate(slug).catch((e) => toast(e instanceof Error ? e.message : 'Could not duplicate', { tone: 'error' }));
+                }}
+                onDelete={() => openCanvasDialog({ kind: 'delete', slug, name, leave: true })}
+                exportSource={() => ({ name, doc: store.doc, selection: store.selection, items, linkTitles, kinds })}
+                linkNotes={doc.cabinetLinkNotes === true}
+                onLinkNotes={async (on) => {
+                  await autosave.flush();
+                  try {
+                    await setCanvasLinkNotes(slug, on);
+                    await autosave.check();
+                    toast(on ? 'Arrows between notes now link them' : 'Arrows no longer link notes; the links they added are gone', { tone: 'ok' });
+                  } catch (e) {
+                    toast(e instanceof Error ? e.message : 'Could not change the setting', { tone: 'error' });
+                  }
+                }}
+              />
             </div>
-            <SelectionOverlay handlesFor={single ? { id: single.id, box: toScreen(single) } : null} marquee={marquee ? toScreen(marquee) : null}>
-              {single && slots.selectionDecorations?.(single)}
-            </SelectionOverlay>
-            <ArrowOverlay
+            <Toolbar tool={tool} spacePan={spaceHeld} libraryOpen={libraryOpen} onChoose={chooseTool} onTidy={() => void tidy()} tidying={tidying} extra={slots.toolbarExtra} />
+            <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} minimap={{ nodes, camera, viewport: size, setCamera }} />
+            {selectionBox && selectedNodes.length > 0 && <SelectionBar box={barBox(toScreen(selectionBox), selectionBox, selectedNodes)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
+            <ArrowEditorHost
               controller={arrows.controller}
-              camera={camera}
-              nodes={nodeById}
+              store={store}
               edges={doc.edges}
-              selection={selection}
-              edgeSelection={edgeSelection}
-              busy={!!moving || !!resize || !!marquee || spaceHeld || tool !== 'select'}
-              onDotDown={arrows.beginDotDrag}
-              onEndDown={arrows.beginEndDrag}
+              nodes={nodeById}
+              camera={camera}
+              viewport={size}
+              onClose={() => arrows.closeEditor()}
+              announce={announce}
             />
-          </div>
+            {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, registerItems, clientToWorld, viewport, camera, setCamera, announce })}
 
-          {doc.nodes.length === 0 && <EmptyHint />}
-
-          <div className="cv-top-left">
-            <NameChip
-              name={name}
-              status={autosave.status}
-              onRetry={() => void autosave.retry()}
-              onRename={async (next) => {
-                await autosave.flush();
-                try {
-                  const renamed = await actions.rename(slug, next);
-                  setName(renamed.name);
-                  announce(`Renamed to ${renamed.name}`);
-                } catch (e) {
-                  toast(e instanceof Error ? e.message : 'Could not rename the canvas', { tone: 'error' });
-                }
-              }}
-              onDuplicate={async () => {
-                await autosave.flush();
-                await actions.duplicate(slug).catch((e) => toast(e instanceof Error ? e.message : 'Could not duplicate', { tone: 'error' }));
-              }}
-              onDelete={() => openCanvasDialog({ kind: 'delete', slug, name, leave: true })}
-              exportSource={() => ({ name, doc: store.doc, selection: store.selection, items, linkTitles })}
-              linkNotes={doc.cabinetLinkNotes === true}
-              onLinkNotes={async (on) => {
-                await autosave.flush();
-                try {
-                  await setCanvasLinkNotes(slug, on);
-                  await autosave.check();
-                  toast(on ? 'Arrows between notes now link them' : 'Arrows no longer link notes; the links they added are gone', { tone: 'ok' });
-                } catch (e) {
-                  toast(e instanceof Error ? e.message : 'Could not change the setting', { tone: 'error' });
-                }
-              }}
-            />
+            <p id={instructions} className="sr-only">
+              Arrow keys move the selected card. Enter opens it. On a text card or a group name, Enter edits it in place. Alt with an arrow key resizes it. Delete removes it from the canvas. C connects it to
+              another card with an arrow. Enter on a selected arrow edits its label.
+              {` This canvas has ${plural(doc.nodes.length, 'card')} and ${plural(doc.edges.length, 'arrow')}.`}
+            </p>
+            <div className="sr-only" aria-live="polite" data-testid="canvas-announcer">
+              {message}
+            </div>
+            <ConflictDialog conflict={autosave.conflict ? { current: { title: name } } : null} onResolve={(c) => void autosave.resolve(c)} theirsLabel="Use theirs" />
           </div>
-          <Toolbar tool={tool} spacePan={spaceHeld} libraryOpen={libraryOpen} onChoose={chooseTool} onTidy={() => void tidy()} tidying={tidying} extra={slots.toolbarExtra} />
-          <button
-            type="button"
-            className="cv-float cv-library-btn"
-            aria-pressed={libraryOpen}
-            aria-keyshortcuts="L"
-            title="Library (L)"
-            data-canvas-control
-            data-testid="canvas-library-button"
-            onClick={() => setLibraryOpen((o) => !o)}
-          >
-            <PanelRight size={18} strokeWidth={1.7} aria-hidden /> <span>Library</span>
-          </button>
-          <ZoomControl scale={camera.scale} onZoom={zoom} onZoomTo={(s) => zoomTo(s)} onFit={fit} minimap={{ nodes, camera, viewport: size, setCamera }} />
-          {selectionBox && selectedNodes.length > 0 && <SelectionBar box={barBox(toScreen(selectionBox), selectionBox, selectedNodes)} viewport={size} ctx={selectionCtx} actions={slots.selectionActions} />}
-          <ArrowEditorHost
-            controller={arrows.controller}
-            store={store}
-            edges={doc.edges}
-            nodes={nodeById}
-            camera={camera}
-            viewport={size}
-            onClose={() => arrows.closeEditor()}
-            announce={announce}
-          />
-          {slots.drawer?.({ open: libraryOpen, close: () => setLibraryOpen(false), store, placed: placedPaths, addItem, registerItems, clientToWorld, viewport, camera, setCamera, announce })}
-
-          <p id={instructions} className="sr-only">
-            Arrow keys move the selected card. Enter opens it. On a text card or a group name, Enter edits it in place. Alt with an arrow key resizes it. Delete removes it from the canvas. C connects it to
-            another card with an arrow. Enter on a selected arrow edits its label.
-            {` This canvas has ${plural(doc.nodes.length, 'card')} and ${plural(doc.edges.length, 'arrow')}.`}
-          </p>
-          <div className="sr-only" aria-live="polite" data-testid="canvas-announcer">
-            {message}
-          </div>
-          <ConflictDialog conflict={autosave.conflict ? { current: { title: name } } : null} onResolve={(c) => void autosave.resolve(c)} theirsLabel="Use theirs" />
-        </div>
-      </LinkTitlesContext.Provider>
+        </LinkTitlesContext.Provider>
+      </CanvasKindsContext.Provider>
     </NodeEventsContext.Provider>
   );
   if (!slots.panels) return canvasArea;
@@ -806,7 +821,7 @@ export function CanvasEditor({ detail, slots = {}, revealItem }: { detail: Canva
     },
     focusCard: focusQuietly,
     viewCentre: () => world(center()),
-    openItem,
+    remember: (ids) => rememberReturn(slug, ids),
     libraryOpen,
     setLibraryOpen,
     root,

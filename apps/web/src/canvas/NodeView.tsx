@@ -71,7 +71,8 @@ export const NodeView = memo(function NodeView({ node, item, selected, moving, e
   const arrowsId = arrows ? `cv-arrows-${node.id.replace(/[^\w-]/g, '_')}` : undefined;
   return (
     <div
-      className="cv-node"
+      // A text card is a yellow slip until it is given a colour.
+      className={kind === 'text' && !color ? 'cv-node c-gold' : 'cv-node'}
       data-node-id={node.id}
       data-kind={kind}
       data-chrome={renderer.chrome}

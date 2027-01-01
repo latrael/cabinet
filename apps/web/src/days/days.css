@@ -1,0 +1,818 @@
+/* The days: a day, a week, a month, the small month and the day's note. */
+
+.dy {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------ the bar on top */
+.dy-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+.dy-bar-title {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+  padding-left: 2px;
+  white-space: nowrap;
+}
+.dy-bar-title > h1 {
+  overflow: hidden;
+  font-size: 22px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+}
+.dy-bar-title > span {
+  color: var(--color-faded);
+}
+.dy-bar-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.dy-bar-end > .ui-button {
+  width: 30px;
+  padding: 0;
+}
+.dy-now {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-weight: 500;
+}
+.dy-now:hover {
+  background: var(--hover);
+}
+.dy-pick {
+  width: 262px;
+  padding: 10px 12px 12px;
+}
+.dy-pick > form {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-rule);
+}
+.dy-pick .field {
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------ a day */
+.dy-day {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.dy-main {
+  flex: 1;
+  min-width: 0;
+}
+.dy-page {
+  display: flex;
+  flex-direction: column;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 36px 50px;
+}
+.dy-weekday {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 1px;
+  color: var(--c);
+  font-size: 14px;
+  font-weight: 500;
+}
+.dy-weekday > span {
+  color: var(--c);
+}
+.dy-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  margin-bottom: 12px;
+}
+.dy-date > h1 {
+  font-size: 31px;
+  line-height: 1.1;
+  letter-spacing: -0.018em;
+}
+.dy-date > span {
+  color: var(--color-faded);
+  font-size: 13px;
+}
+.dy-make {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dy-make > button {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 27px;
+  padding: 0 9px 0 5px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.dy-make > button:hover {
+  border-color: var(--color-rule-strong);
+}
+.dy-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 14px 0 12px;
+}
+
+/* A small title over a list. */
+.dy-head {
+  margin: 16px 0 3px;
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.dy-tasks > .dy-head:first-child,
+section:first-child > .dy-head {
+  margin-top: 2px;
+}
+.dy-nothing {
+  padding: 6px 0;
+  color: var(--color-faded);
+}
+.dy-quiet {
+  flex: none;
+  padding: 2px 0;
+  color: var(--color-faded);
+  font-size: 12px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 3px;
+}
+.dy-quiet:hover {
+  color: var(--color-ink);
+}
+.dy-quiet:disabled {
+  opacity: 0.5;
+}
+.dy-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 31px;
+  margin: 0 -7px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.dy-row:hover {
+  background: var(--hover);
+}
+.dy-row > .ui-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dy-row > small {
+  flex: none;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.dy-row > small:last-child {
+  min-width: 56px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* What to do next and what was worked on, next to each other. */
+.dy-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-top: 18px;
+}
+.dy-card {
+  padding: 13px 15px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--h) 10%, var(--color-paper));
+  color: color-mix(in srgb, var(--h) 22%, var(--color-ink));
+  font-size: 14px;
+}
+.dy-card > h2 {
+  margin-bottom: 7px;
+  color: color-mix(in srgb, var(--h) 42%, var(--color-ink));
+  font-size: 17px;
+  line-height: 1.25;
+}
+.dy-card > div {
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--h) 38%, var(--color-paper));
+}
+.dy-card p + p {
+  margin-top: 6px;
+}
+.dy-card-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 3px 0;
+  line-height: 1.42;
+}
+.dy-card-task > .ui-check {
+  margin-top: 2px;
+}
+.dy-card-task > a:hover {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+}
+.dy-card-task[data-done] > a {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+/* On the right: the month and what is around the day. */
+.dy-side {
+  flex: none;
+  width: 246px;
+  padding: 12px 14px 20px;
+  overflow-y: auto;
+  border-left: 1px solid var(--color-rule-strong);
+  scrollbar-width: thin;
+}
+.dy-side > section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-rule);
+}
+.dy-side h2 {
+  margin-bottom: 4px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.dy-side p {
+  color: var(--color-faded);
+}
+.dy-up {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 9px;
+  margin: 0 -5px;
+  padding: 6px 5px;
+  border-radius: 6px;
+}
+.dy-up:hover,
+.dy-last:hover {
+  background: var(--hover);
+}
+.dy-up > i {
+  height: 100%;
+  min-height: 20px;
+  border-radius: 2px;
+  background: var(--h);
+}
+.dy-up > small {
+  color: var(--color-faded);
+  font-size: 11.5px;
+}
+.dy-last {
+  display: block;
+  margin: 0 -5px;
+  padding: 5px;
+  border-radius: 6px;
+}
+.dy-last > b {
+  display: block;
+  font-weight: 500;
+}
+.dy-last > span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 12px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* A day's note in the panel beside a page. */
+.dy-beside {
+  padding: 2px 4px;
+}
+.dy-beside > h2 {
+  margin-bottom: 8px;
+  font-family: var(--font-serif);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+}
+.dy-beside .dy-note .cm-editor .cm-content {
+  min-height: 160px;
+}
+
+/* ------------------------------------------------------------ the note */
+.dy-note .cm-editor .cm-content {
+  padding: 2px 0;
+}
+.dy-page .dy-note .cm-editor .cm-content {
+  min-height: 74px;
+}
+.dy-wait {
+  min-height: 74px;
+}
+.dy-offline {
+  margin-top: 8px;
+  color: var(--color-brass);
+  font-size: 12.5px;
+}
+.dy-still {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, #e3bd1f 14%, var(--color-paper));
+  font-size: 12.5px;
+}
+.dy-still > p {
+  flex: 1 1 200px;
+}
+.dy-still-bar {
+  flex: none;
+  padding: 0 14px;
+}
+.dy-links {
+  margin-top: 18px;
+}
+
+/* Tasks of the days before. */
+.dy-left {
+  margin-bottom: 8px;
+}
+.dy-left-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  margin-left: -4px;
+  padding: 0 7px 0 3px;
+  border-radius: 6px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.dy-left-line:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.dy-left-line > svg {
+  width: 13px;
+  height: 13px;
+  transition: transform var(--motion-fast);
+}
+.dy-left-line[aria-expanded='true'] > svg {
+  transform: rotate(90deg);
+}
+.dy-left-task {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dy-left-task > .tk-row {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------ the small month */
+.dy-month-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.dy-month-head > span {
+  flex: 1;
+  text-align: center;
+}
+.dy-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.dy-month-grid > span {
+  height: 25px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+  line-height: 25px;
+}
+.dy-month-grid > [data-day] {
+  position: relative;
+  height: 27px;
+  border-radius: 7px;
+  line-height: 27px;
+}
+.dy-month-grid > [data-day]:hover {
+  background: var(--hover);
+}
+.dy-month-grid > [data-out] {
+  color: var(--color-faded);
+  font-weight: 400;
+}
+.dy-month-grid > [data-today] {
+  color: #c0305c;
+  font-weight: 700;
+}
+:is([data-theme='dark'], [data-theme='catalogue']) .dy-month-grid > [data-today] {
+  color: #f093b0;
+}
+.dy-month-grid > [data-busy]::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #8c5fe0;
+}
+.dy-month-grid > [data-out][data-busy]::after {
+  opacity: 0.5;
+}
+.dy-month-grid > [data-on],
+.dy-month-grid > [data-on]:hover,
+:is([data-theme='dark'], [data-theme='catalogue']) .dy-month-grid > [data-on] {
+  background: var(--dark);
+  color: var(--on-dark);
+}
+.dy-month-grid > [data-on][data-busy]::after {
+  background: var(--on-dark);
+}
+
+/* ------------------------------------------------------------ a line for a thing, in its colour */
+.dy-line {
+  position: relative;
+  z-index: 1;
+  display: block;
+  flex: none;
+  height: 19px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--c) 12%, var(--color-paper));
+  color: color-mix(in srgb, var(--c) 75%, var(--color-ink));
+  font-size: 11.5px;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dy-line:hover {
+  background: color-mix(in srgb, var(--c) 22%, var(--color-paper));
+}
+.dy-line > svg {
+  display: inline;
+  width: 11px;
+  height: 11px;
+  margin: -2px 4px 0 0;
+  vertical-align: middle;
+}
+.dy-line[data-done] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* ------------------------------------------------------------ a month */
+.dy-weeks {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--color-rule);
+}
+.dy-weeks-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 26px repeat(var(--weeks), minmax(84px, 1fr));
+  height: 100%;
+}
+.dy-weeks-grid > span {
+  padding: 5px 8px;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.dy-weeks-grid > section {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px;
+  overflow: hidden;
+  border-top: 1px solid var(--color-rule);
+  border-right: 1px solid var(--color-rule);
+}
+.dy-weeks-grid > section:nth-child(7n) {
+  border-right: 0;
+}
+.dy-weeks-grid > section:hover,
+.dy-week > section:hover {
+  background: var(--hover);
+}
+.dy-weeks-day {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* All of the square opens the day, except where something lies on it. */
+.dy-weeks-day::after,
+.dy-week-day::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+:is(.dy-weeks-day, .dy-week-day):focus-visible {
+  outline: 0;
+}
+:is(.dy-weeks-day, .dy-week-day):focus-visible::after {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+[data-out] > .dy-weeks-day {
+  color: color-mix(in srgb, var(--color-faded) 66%, transparent);
+}
+[data-today] > .dy-weeks-day {
+  background: #c0305c;
+  color: #fff;
+}
+.dy-weeks-grid small,
+.dy-week small {
+  padding-left: 6px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+}
+
+/* ------------------------------------------------------------ a week */
+.dy-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--color-rule);
+}
+.dy-week > section {
+  position: relative;
+  min-width: 0;
+  padding: 10px 7px;
+  overflow-y: auto;
+  border-right: 1px solid var(--color-rule);
+  scrollbar-width: none;
+}
+.dy-week-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.dy-week > section:last-child {
+  border-right: 0;
+}
+.dy-week-day {
+  display: block;
+  margin-bottom: 11px;
+  padding-left: 3px;
+}
+.dy-week-day > span {
+  color: var(--color-faded);
+}
+.dy-week-day > b {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+[data-today] > .dy-week-day > b {
+  color: #c0305c;
+}
+:is([data-theme='dark'], [data-theme='catalogue']) [data-today] > .dy-week-day > b {
+  color: #f093b0;
+}
+.dy-week .dy-line {
+  height: auto;
+  padding: 4px 7px;
+  line-height: 1.3;
+  white-space: normal;
+}
+.dy-week .dy-line-note {
+  display: -webkit-box;
+  flex: none;
+  padding: 0 7px;
+  border-block: 4px solid transparent;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+/* ------------------------------------------------------------ beside the page */
+.dy-panel > section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-rule);
+}
+.dy-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.dy-panel h3 {
+  font-size: 17px;
+}
+.dy-panel header > .ui-button {
+  height: 27px;
+}
+.dy-panel-note {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+.dy-panel-note:hover {
+  color: var(--color-ink-hover);
+}
+
+/* ------------------------------------------------------------ narrower sheets */
+@container sheet (max-width: 960px) {
+  .dy-side {
+    display: none;
+  }
+  .dy-page {
+    padding-inline: 30px;
+  }
+}
+@container sheet (max-width: 780px) {
+  .dy-page {
+    padding-inline: 22px;
+  }
+  .dy-date > h1 {
+    font-size: 26px;
+  }
+  .dy-bar-title > h1 {
+    font-size: 18px;
+  }
+  .dy-bar-title > span {
+    display: none;
+  }
+}
+/* Too narrow for seven columns with words in them: a week is a list, and a month shows colours. */
+@container sheet (max-width: 620px) {
+  .dy-bar {
+    grid-template-columns: auto 1fr;
+    padding-top: 8px;
+  }
+  .dy-bar-title {
+    grid-column: 1 / -1;
+    padding-left: 4px;
+  }
+  .dy-bar-title:empty {
+    display: none;
+  }
+  .dy-page {
+    padding: 8px 18px 40px;
+  }
+  .dy-day .dy-page > .dy-make {
+    order: 1;
+    flex-wrap: nowrap;
+    margin: 20px -18px 0;
+    padding: 2px 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .dy-week {
+    display: block;
+    overflow-y: auto;
+  }
+  .dy-week > section {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: start;
+    min-height: 58px;
+    padding: 9px 14px;
+    overflow: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .dy-week-day {
+    margin: 0;
+    padding: 0;
+  }
+  .dy-weeks-grid > section {
+    gap: 2px;
+    padding: 4px 3px;
+  }
+  .dy-weeks-grid .dy-line {
+    height: 5px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--c) 55%, var(--color-paper));
+    font-size: 0;
+    pointer-events: none;
+  }
+  .dy-weeks-grid .dy-line > svg,
+  .dy-weeks-grid small {
+    display: none;
+  }
+}
+
+/* Room for a thumb. */
+@media (max-width: 760px) {
+  .dy {
+    font-size: 14px;
+  }
+  .dy-bar .ui-seg,
+  .dy-bar .ui-group,
+  .dy-bar .ui-button {
+    height: 38px;
+  }
+  .dy-bar .ui-seg > button {
+    padding-inline: 12px;
+    font-size: 13.5px;
+  }
+  .dy-bar .ui-button {
+    width: 38px;
+  }
+  .dy-bar .ui-group .ui-icon,
+  .dy-now {
+    height: 34px;
+  }
+  .dy-bar .ui-group .ui-icon {
+    width: 30px;
+  }
+  .dy-now {
+    padding-inline: 4px;
+    font-size: 13.5px;
+  }
+  .dy-tabs > .ui-vtab {
+    height: 36px;
+    font-size: 14px;
+  }
+  .dy-make > button {
+    height: 38px;
+    padding-inline: 9px 13px;
+  }
+  .dy-note .cm-editor {
+    font-size: 16px;
+  }
+  .dy-left-line {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .dy-row {
+    min-height: 42px;
+    font-size: 15px;
+  }
+  .dy-pick {
+    width: min(330px, calc(100vw - 24px));
+  }
+  .dy-pick .dy-month-grid > [data-day] {
+    height: 40px;
+    font-size: 15px;
+    line-height: 40px;
+  }
+  .dy-pick .field {
+    height: 38px;
+    font-size: 16px;
+  }
+}

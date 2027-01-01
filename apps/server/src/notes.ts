@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { ConflictError, folderKey, folderOfPath, isFolderTarget, folderFromTarget, NotFoundError, parentFolder, type ItemSummary } from '@cabinet/core';
+import { ConflictError, groupField, NOTE_KIND, folderKey, folderOfPath, isFolderTarget, folderFromTarget, NotFoundError, parentFolder, type ItemSummary } from '@cabinet/core';
 import { itemDetail } from './app.ts';
 import type { ServerContext, Vars } from './context.ts';
 
@@ -22,9 +22,15 @@ export function notesRoutes(ctx: ServerContext) {
 
   app.post('/', async (c) => {
     try {
-      const b = await c.req.json<{ title?: string; folder?: string; body?: string; tags?: string[] }>();
+      const b = await c.req.json<{ title?: string; folder?: string; body?: string; tags?: string[]; kind?: string; fields?: Record<string, unknown> }>();
       const author = c.get('author');
-      const item = ctx.lib.create({ type: 'note', title: b.title, folder: b.folder, body: b.body ?? '', tags: b.tags }, author);
+      const kind = b.kind ? ctx.lib.kinds().find((k) => k.id === b.kind) : undefined;
+      if (b.kind && !kind) throw new Error(`There is no kind called “${b.kind}”`);
+      // A new project starts out active: the first of the choices it is grouped by.
+      const group = groupField(kind);
+      const first = group?.options?.[0] ? { [group.id]: group.options[0].name } : {};
+      const frontmatter = { ...(kind && kind.id !== NOTE_KIND && { kind: kind.id, ...first }), ...b.fields } as never;
+      const item = ctx.lib.create({ type: 'note', title: b.title, folder: b.folder ?? kind?.folder, body: b.body ?? '', tags: b.tags, frontmatter }, author);
       ctx.ai?.onItemChanged(item.id, author);
       return c.json(itemDetail(ctx, item), 201);
     } catch (e) {

@@ -1,3 +1,4 @@
+import { DEFAULT_KINDS, type Kind } from '@cabinet/core/kinds';
 import { api, type ItemDetail, type ItemSummary } from '../lib/api.ts';
 import { onLibraryEvent } from '../lib/events.ts';
 
@@ -8,6 +9,9 @@ export type ResolvedRef = { kind: 'item'; item: ItemSummary } | { kind: 'folder'
  * and checked again when the library changes.
  */
 class LinkResolver {
+  /** The owner's kinds, for the tile in front of a link. */
+  kinds: Kind[] = DEFAULT_KINDS;
+  private day = '';
   private known = new Map<string, ResolvedRef>();
   private wanted = new Set<string>();
   private notes = new Map<string, Promise<ItemDetail | null>>();
@@ -39,6 +43,14 @@ class LinkResolver {
       this.notes.set(id, p);
     }
     return p;
+  }
+
+  /** Keep up with the kinds and with what day it is: links and dates look different then. */
+  follow(kinds: Kind[], day: string) {
+    if (kinds === this.kinds && day === this.day) return;
+    this.kinds = kinds;
+    this.day = day;
+    this.notify();
   }
 
   subscribe(fn: () => void) {
@@ -96,7 +108,7 @@ class LinkResolver {
 
 function signature(r: ResolvedRef | undefined): string {
   if (!r) return '';
-  return r.kind === 'folder' ? `f:${r.path}` : [r.item.id, r.item.title, r.item.type, r.item.updated].join('|');
+  return r.kind === 'folder' ? `f:${r.path}` : [r.item.id, r.item.title, r.item.type, r.item.kind, r.item.updated].join('|');
 }
 
 export const linkResolver = new LinkResolver();

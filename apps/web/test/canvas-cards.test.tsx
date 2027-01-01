@@ -3,14 +3,16 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import type { CanvasDocument, CanvasFileRef, CanvasNode } from '@cabinet/core/canvas';
+import type { CanvasDocument, CanvasFileRef, CanvasItemRef, CanvasNode } from '@cabinet/core/canvas';
+import { DEFAULT_KINDS } from '@cabinet/core/kinds';
 import { colorSelection, editText, groupSelection, placeItem, renameGroup } from '../src/canvas/commands.ts';
 import { CANVAS_COLOR_PRESETS, canvasColorName, resolveCanvasColor } from '../src/canvas/colors.ts';
 import { ColorPicker } from '../src/canvas/ColorPicker.tsx';
+import { CanvasKindsContext, cardSource, newCardSize } from '../src/canvas/kinds.ts';
 import { NodeView } from '../src/canvas/NodeView.tsx';
 import { contextLine, plainLinks } from '../src/canvas/nodes/FileCard.tsx';
 import { wikiTargets } from '../src/canvas/link-titles.ts';
-import { renderCanvasMarkdown } from '../src/canvas/nodes/TextCard.tsx';
+import { isShortText, renderCanvasMarkdown } from '../src/canvas/nodes/TextCard.tsx';
 import { CanvasStore } from '../src/canvas/store.ts';
 
 // DOMPurify needs a browser DOM; the e2e tests cover sanitising in a real page.
@@ -34,25 +36,66 @@ const render = (node: CanvasNode, ref?: CanvasFileRef, opts: { selected?: boolea
   renderToStaticMarkup(<NodeView node={node} item={ref} selected={!!opts.selected} moving={!!opts.moving} editing={opts.editing} describedBy="help" />);
 
 describe('library cards', () => {
-  test('a note-like card: type, source, title and the why line, no tags or date', () => {
+  test('a card: its kind, where it is from, title and the why line, no tags or date', () => {
     const html = render(fileNode(), item());
     expect(html).toContain('data-kind="file"');
     expect(html).toContain('data-chrome="card"');
-    expect(html).toContain('<span class="cv-kicker-type">article</span>');
-    expect(html).toContain('The Quiet Journal</span>');
+    expect(html).toContain('<span class="ui-tile c-blue" data-size="xs"');
+    expect(html).toContain('<span class="cv-kicker-type">Reading</span>');
+    expect(html).toContain('<span class="cv-kicker-source">The Quiet Journal</span>');
     expect(html).toContain('<div class="cv-title">Japanese listening rooms</div>');
     expect(html).toContain('the feeling I want for the reading corner.');
     expect(html).not.toContain('cv-cover');
     expect(html).toContain('aria-label="Open Japanese listening rooms"');
   });
 
-  test.each(['note', 'article', 'pdf', 'video', 'text', 'quote'] as const)('a %s card has its type label and no cover', (type) => {
+  test.each(['note', 'article', 'pdf', 'video', 'text', 'quote'] as const)('a %s card shows its cover only when it is tall enough', (type) => {
     const html = render(fileNode(), item({ type, cover: 'attachments/x.png' }));
     expect(html).toContain(`data-type="${type}"`);
     expect(html).not.toContain('cv-cover');
+    expect(render(fileNode({ height: 232 }), item({ type, cover: 'attachments/x.png' }))).toContain('/thumbs?src=attachments%2Fx.png');
   });
 
-  test('an image card leads with its picture', () => {
+  test('the kind is the one the item names, and a kind with covers has a picture of its own', () => {
+    const over = { type: 'note', kind: 'project', title: 'Project: Reading corner', site: undefined } as const;
+    const project = item(over);
+    const html = render(fileNode({ height: 232 }), project);
+    expect(html).toContain('<span class="cv-kicker-type">Project</span>');
+    expect(html).toContain('ui-tile c-green');
+    expect(html).toMatch(/src="\/prints\/[a-z]+-small\.webp"/);
+    // The kind isn't said twice, but the card keeps its full name for screen readers.
+    expect(html).toContain('<div class="cv-title">Reading corner</div>');
+    expect(html).toContain('aria-label="Open Project: Reading corner"');
+    expect(render(fileNode({ height: 232 }), item({ ...over, cover: 'none' }))).not.toContain('cv-cover');
+  });
+
+  test('your own kinds count too', () => {
+    const html = renderToStaticMarkup(
+      <CanvasKindsContext.Provider value={[{ id: 'recipe', name: 'Recipe', plural: 'Recipes', icon: 'sparkles', color: 'orange', fields: [] }, ...DEFAULT_KINDS]}>
+        <NodeView node={fileNode()} item={item({ type: 'note', kind: 'recipe', site: undefined })} selected={false} moving={false} describedBy="help" />
+      </CanvasKindsContext.Provider>,
+    );
+    expect(html).toContain('<span class="cv-kicker-type">Recipe</span>');
+    expect(html).toContain('ui-tile c-orange');
+  });
+
+  test('a new card is taller when it has a picture to show', () => {
+    const at = (over: Parameters<typeof item>[0]) => newCardSize(item(over) as CanvasItemRef, DEFAULT_KINDS);
+    expect(at({ type: 'article' })).toEqual({ width: 250, height: 150 });
+    expect(at({ type: 'article', cover: 'attachments/x.png' })).toEqual({ width: 250, height: 232 });
+    expect(at({ type: 'note', kind: 'project' })).toEqual({ width: 250, height: 232 });
+    expect(at({ type: 'note', kind: 'project', cover: 'none' })).toEqual({ width: 250, height: 150 });
+    expect(at({ type: 'image', attachment: 'attachments/a.png' })).toEqual({ width: 240, height: 264 });
+  });
+
+  test('what a card says after its kind', () => {
+    expect(cardSource({ type: 'article', site: 'The Quiet Journal', url: 'https://example.com/a' })).toBe('The Quiet Journal');
+    expect(cardSource({ type: 'link', url: 'https://www.example.com/a' })).toBe('example.com');
+    expect(cardSource({ type: 'pdf' })).toBe('PDF');
+    expect(cardSource({ type: 'note' })).toBeUndefined();
+  });
+
+  test('an image card leads with its picture and has its name under it', () => {
     const html = render(fileNode({ width: 240, height: 264 }), item({ type: 'image', attachment: 'attachments/lamp.png', why: 'reference for the glow' }));
     expect(html.indexOf('cv-cover')).toBeLessThan(html.indexOf('cv-card-body'));
     expect(html).toContain('/thumbs?src=attachments%2Flamp.png');
@@ -62,7 +105,7 @@ describe('library cards', () => {
     const link = item({ type: 'link', url: 'https://www.example.com/bulbs', site: undefined, cover: 'attachments/og.png' });
     expect(render(fileNode({ height: 130 }), link)).not.toContain('cv-cover');
     expect(render(fileNode({ height: 240 }), link)).toContain('cv-cover');
-    expect(render(fileNode({ height: 130 }), link)).toMatch(/\/ (<!-- -->)?example.com/);
+    expect(render(fileNode({ height: 130 }), link)).toContain('<span class="cv-kicker-source">example.com</span>');
   });
 
   test('the context line falls back to the first line of the excerpt', () => {
@@ -111,6 +154,14 @@ describe('text, free text, links, groups and unknown nodes', () => {
     expect(free).toContain('cv-plain');
   });
 
+  test('a few words on a card are set like a title, and a card without a colour is a gold slip', () => {
+    expect(isShortText('One lamp per corner is enough')).toBe(true);
+    for (const text of ['Two\nlines', '- a list', '# A heading', '1. First', 'A sentence that goes on for long enough that it reads as text and not as a title']) expect(isShortText(text)).toBe(false);
+    const card = { id: 't', type: 'text', text: 'One lamp', x: 0, y: 0, width: 260, height: 140 } as const;
+    expect(render(card)).toMatch(/class="cv-node c-gold".*data-short="true"/);
+    expect(render({ ...card, color: '1' })).not.toContain('c-gold');
+  });
+
   test('editing shows a textarea with the Markdown source and lets the card grow', () => {
     const html = render({ id: 't', type: 'text', text: '# Hi', x: 0, y: 0, width: 260, height: 140 }, undefined, { editing: true, selected: true });
     expect(html).toContain('<textarea');
@@ -126,8 +177,8 @@ describe('text, free text, links, groups and unknown nodes', () => {
   test('resolved wikilinks show the item title and open it by id; aliases win; unknown ones stay words', () => {
     const resolve = (t: string) => (t === 'reading-corner' ? { id: 'r1', title: 'Reading corner | v2' } : null);
     const html = renderCanvasMarkdown('see [[reading-corner]], [[reading-corner#Light|the corner]] and [[old-idea]]', resolve);
-    expect(html).toContain('<a class="wikilink" data-id="r1" href="/item/r1">Reading corner | v2</a>');
-    expect(html).toContain('data-id="r1" data-heading="Light" href="/item/r1">the corner</a>');
+    expect(html).toContain('<a class="wikilink ui-mention" data-id="r1" href="/item/r1"><u>Reading corner | v2</u></a>');
+    expect(html).toContain('data-id="r1" data-heading="Light" href="/item/r1"><u>the corner</u></a>');
     expect(html).toMatch(/data-target="old-idea"[^>]*>old idea<\/a>/);
     expect(wikiTargets('[[a]] ![[pic.png]] [[b#h|x]] [[ ]]')).toEqual(['a', 'b']);
   });
@@ -140,7 +191,7 @@ describe('text, free text, links, groups and unknown nodes', () => {
 
   test('a bare link node and an unknown node render as plain cards', () => {
     const link = render({ id: 'l', type: 'link', url: 'https://www.example.com/a/b/', x: 0, y: 0, width: 250, height: 130 });
-    expect(link).toMatch(/\/ (<!-- -->)?example.com/);
+    expect(link).toContain('<span class="cv-kicker-source">example.com</span>');
     expect(link).toContain('a/b');
     const unknown = render({ id: 'u', type: 'shape', text: 'From a newer tool', x: 0, y: 0, width: 200, height: 120 });
     expect(unknown).toContain('data-kind="unknown"');

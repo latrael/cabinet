@@ -1,6 +1,6 @@
 /**
- * Edits the server doesn't have yet, kept in the browser. Each open page writes its own, so two
- * tabs on one note can't overwrite each other's.
+ * Edits the server doesn't have yet, kept in the browser. Each place a note is open in writes its
+ * own (`view`), so two windows, or Home and the day's page, can't overwrite each other's.
  */
 export interface Draft {
   text: string;
@@ -21,7 +21,19 @@ export const toEdit = (body: string) => body.replace(/\n+$/, '');
 
 const PREFIX = 'cabinet.draft.';
 const PAGE = Math.random().toString(36).slice(2, 10);
-const mine = (id: string) => `${PREFIX}${id}~${PAGE}`;
+const mine = (id: string, view: string) => `${PREFIX}${id}~${PAGE}${view}`;
+let views = 0;
+export const newView = () => `.${++views}`;
+const open = new Set<string>();
+/** Say that a view is on screen, until the function it returns is called. */
+export function holdView(view: string): () => void {
+  open.add(view);
+  return () => void open.delete(view);
+}
+const isOpen = (key: string) => {
+  const [page, view] = key.slice(key.lastIndexOf('~') + 1).split('.');
+  return page === PAGE && open.has(`.${view}`);
+};
 
 function parse(json: string | null): Draft | null {
   try {
@@ -31,6 +43,9 @@ function parse(json: string | null): Draft | null {
     return null;
   }
 }
+
+/** The drafts nobody on this page is writing any more. */
+export const leftDrafts = (id: string) => readDrafts(id).filter((d) => !isOpen(d.key));
 
 /** Every draft of a note, the newest first. */
 export function readDrafts(id: string): Array<Draft & { key: string }> {
@@ -47,20 +62,20 @@ export function readDrafts(id: string): Array<Draft & { key: string }> {
   }
 }
 
-/** Keep this page's draft, or drop it (`null`). False when the browser has no room for it. */
-export function writeDraft(id: string, draft: Omit<Draft, 'at'> | null): boolean {
+/** Keep this view's draft, or drop it (`null`). False when the browser has no room for it. */
+export function writeDraft(id: string, draft: Omit<Draft, 'at'> | null, view = ''): boolean {
   try {
-    if (draft) localStorage.setItem(mine(id), JSON.stringify({ ...draft, at: Date.now() } satisfies Draft));
-    else localStorage.removeItem(mine(id));
+    if (draft) localStorage.setItem(mine(id, view), JSON.stringify({ ...draft, at: Date.now() } satisfies Draft));
+    else localStorage.removeItem(mine(id, view));
     return true;
   } catch {
     return false;
   }
 }
 
-/** Drop drafts that were taken over or are no longer needed. This page's own is kept. */
-export function dropDrafts(id: string, keys: string[]) {
-  for (const k of keys) if (k !== mine(id)) localStorage.removeItem(k);
+/** Drop drafts that were taken over or are no longer needed. This view's own is kept. */
+export function dropDrafts(id: string, keys: string[], view = '') {
+  for (const k of keys) if (k !== mine(id, view)) localStorage.removeItem(k);
 }
 
 /** Drop every draft of a note, or only the ones that say this. */

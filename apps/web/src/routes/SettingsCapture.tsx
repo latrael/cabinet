@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, Loader2, Mail, MessageCircle, Mic, RefreshCw, Share, Smartphone, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Bookmark, ChevronRight, Loader2, RefreshCw, Smartphone, TriangleAlert } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import { api } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
-import { Block, CopyValue, Field, SecretField, Snippet, Toggle, type SettingsData } from './settings-ui.tsx';
+import { Button, Tile } from '../ui/ui.tsx';
+import { Block, CopyValue, Field, SaveButton, SecretField, Snippet, Status, Toggle, type SettingsData } from './settings-ui.tsx';
 
 const BASE_KEY = 'cabinet:captureBase';
 /** Format Date → Custom. Gives a UUID-shaped, digits-only key, unique to the millisecond. */
@@ -38,7 +39,7 @@ function isLoopback(base: string) {
 }
 
 /** A QR code as an SVG, drawn dark-on-white in every theme so phone cameras can read it. */
-function QrCode({ text, size = 168 }: { text: string; size?: number }) {
+function QrCode({ text }: { text: string }) {
   const { path, n } = useMemo(() => {
     const qr = qrcode(0, 'M');
     qr.addData(text);
@@ -49,7 +50,7 @@ function QrCode({ text, size = 168 }: { text: string; size?: number }) {
     return { path: d, n: count + 8 };
   }, [text]);
   return (
-    <svg viewBox={`0 0 ${n} ${n}`} width={size} height={size} role="img" aria-label={`QR code for ${text}`} data-testid="capture-qr" shapeRendering="crispEdges" className="shrink-0 rounded-[var(--radius-sm)]">
+    <svg viewBox={`0 0 ${n} ${n}`} role="img" aria-label={`QR code for ${text}`} data-testid="capture-qr" shapeRendering="crispEdges">
       <rect width={n} height={n} fill="#ffffff" />
       <path d={path} fill="#161616" />
     </svg>
@@ -58,24 +59,21 @@ function QrCode({ text, size = 168 }: { text: string; size?: number }) {
 
 /** A Shortcuts action name, as it appears in the action search. */
 function Act({ children }: { children: React.ReactNode }) {
-  return <strong className="font-semibold text-ink">{children}</strong>;
+  return <strong>{children}</strong>;
 }
 
-function Steps({ children }: { children: React.ReactNode }) {
-  return <ol className="flex list-decimal flex-col gap-2.5 pl-5 text-[14px] leading-relaxed text-ink-soft marker:text-faded">{children}</ol>;
-}
-
-function Recipe({ icon: Icon, title, desc, children, testId }: { icon: typeof Share; title: string; desc: React.ReactNode; children: React.ReactNode; testId: string }) {
+function Recipe({ icon, title, desc, children, testId }: { icon: string; title: string; desc: React.ReactNode; children: React.ReactNode; testId: string }) {
   return (
-    <details className="group card p-4 open:pb-5" data-testid={testId} open>
-      <summary className="flex cursor-pointer list-none items-start gap-3">
-        <Icon size={18} className="mt-0.5 shrink-0 text-lamp" />
-        <span className="min-w-0">
-          <span className="block font-serif text-[17px] leading-snug">{title}</span>
-          <span className="block text-[13px] text-faded">{desc}</span>
+    <details className="set-recipe" data-testid={testId} open>
+      <summary>
+        <Tile icon={icon} color="blue" size="md" />
+        <span>
+          <h3>{title}</h3>
+          <small>{desc}</small>
         </span>
+        <ChevronRight aria-hidden />
       </summary>
-      <div className="mt-4">{children}</div>
+      <ol>{children}</ol>
     </details>
   );
 }
@@ -141,16 +139,12 @@ curl -X POST ${url} \\
       }
     >
       {!token && (
-        <p className="flex items-start gap-2 border border-brass/50 bg-highlight/30 px-3 py-2 text-[13.5px]" data-testid="shortcuts-need-token">
-          <TriangleAlert size={15} className="mt-0.5 shrink-0 text-brass" />
-          <span>
-            Add a device above (for example “iPhone”) and its token fills in below. Until then the steps show <code>&lt;device token&gt;</code>.
-          </span>
+        <p className="set-note c-gold" data-testid="shortcuts-need-token">
+          Add a device above (for example “iPhone”) and its token fills in below. Until then the steps show <code>&lt;device token&gt;</code>.
         </p>
       )}
-      <div className="flex flex-col gap-3" data-testid="shortcut-steps">
-        <Recipe icon={Share} title="Save to Cabinet" desc="From the Share Sheet: links, YouTube videos, text, screenshots, photos, PDFs and files. One item at a time." testId="recipe-share">
-          <Steps>
+      <div data-testid="shortcut-steps">
+        <Recipe icon="link" title="Save to Cabinet" desc="From the Share Sheet: links, YouTube videos, text, screenshots, photos, PDFs and files. One item at a time." testId="recipe-share">
             <li>
               Name it <CopyValue value="Save to Cabinet" />. Tap the <Act>ⓘ</Act> button and turn on <Act>Show in Share Sheet</Act>. The first action becomes <Act>Receive … input from Share Sheet</Act>: tap the input types and choose{' '}
               <Act>Images, Media, PDFs, Files, Text, URLs</Act> (leave <em>Safari web pages</em> off, so Safari passes the link). Set <Act>If there’s no input</Act> to <Act>Get Clipboard</Act>.
@@ -174,16 +168,14 @@ curl -X POST ${url} \\
               <Act>End If</Act> actions where they are.
             </li>
             <NotifySteps result="If Result" />
-          </Steps>
         </Recipe>
 
         <Recipe
-          icon={MessageCircle}
+          icon="message-circle"
           title="Cabinet thought"
           desc="Dictate a thought. Put it on the Action Button, ask Siri (“Cabinet thought”), or add it to the Home Screen."
           testId="recipe-thought"
         >
-          <Steps>
             <li>
               Name it <CopyValue value="Cabinet thought" />.
             </li>
@@ -199,11 +191,9 @@ curl -X POST ${url} \\
             <li>
               Action Button: <Act>Settings → Action Button</Act>, swipe to <Act>Shortcut</Act>, choose <Act>Cabinet thought</Act>. Home Screen: in Shortcuts, touch and hold it, <Act>Share</Act>, <Act>Add to Home Screen</Act>.
             </li>
-          </Steps>
         </Recipe>
 
-        <Recipe icon={Mic} title="Cabinet voice memo" desc="Record a longer ramble. Cabinet transcribes it on the box with whisper." testId="recipe-voice">
-          <Steps>
+        <Recipe icon="mic" title="Cabinet voice memo" desc="Record a longer ramble. Cabinet transcribes it on the box with whisper." testId="recipe-voice">
             <li>
               Name it <CopyValue value="Cabinet voice memo" />.
             </li>
@@ -215,12 +205,11 @@ curl -X POST ${url} \\
               <Act>Get Contents of URL</Act>. <PostSetup url={url} auth={auth} /> Request Body: <Act>Form</Act>. Add a <Act>File</Act> field: key <CopyValue value="file" />, value <Act>Recorded Audio</Act>.
             </li>
             <NotifySteps result="Contents of URL" />
-          </Steps>
         </Recipe>
       </div>
       <div>
-        <span className="label mb-1 block">Test it from a computer</span>
-        <p className="mb-1.5 text-[13px] text-faded">If this saves, the address and token are right, and any problem is in the Shortcut.</p>
+        <span className="set-label">Test it from a computer</span>
+        <p className="set-hint mb-1.5">If this saves, the address and token are right, and any problem is in the Shortcut.</p>
         <Snippet text={curl} />
       </div>
     </Block>
@@ -233,20 +222,20 @@ function DevicesSection({ devices, created, onCreated }: { devices: NonNullable<
   return (
     <Block id="devices" title="Devices" desc="One token per device (your iPhone, an iPad). A device token can only save to Cabinet. Revoke it if you lose the device.">
       <div data-testid="devices">
-        <span className="label mb-1 block">Device tokens</span>
-        {devices.length === 0 && <p className="text-[13.5px] text-faded">No devices yet.</p>}
-        <ul className="flex flex-col">
+        <span className="set-label">Device tokens</span>
+        {devices.length === 0 && <p className="set-hint">No devices yet.</p>}
+        <ul className="set-list">
           {devices.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2 text-[14px]" data-testid="device-row">
-              <Smartphone size={14} className="text-faded" />
-              <span className="font-semibold">{t.name}</span>
-              <span className="text-[12.5px] text-faded">
+            <li key={t.id} data-testid="device-row">
+              <Smartphone aria-hidden />
+              <b>{t.name}</b>
+              <small>
                 created {relTime(t.created)}
                 {t.lastUsed ? `, last used ${relTime(t.lastUsed)}` : ', never used'}
-              </span>
+              </small>
               <button
                 type="button"
-                className="btn btn-sm btn-quiet btn-danger ml-auto"
+                className="set-drop"
                 onClick={async () => {
                   if (!confirm(`Revoke the token for ${t.name}? The device will stop being able to save.`)) return;
                   try {
@@ -263,7 +252,7 @@ function DevicesSection({ devices, created, onCreated }: { devices: NonNullable<
           ))}
         </ul>
         <form
-          className="mt-3 flex flex-wrap items-center gap-3"
+          className="set-line mt-3"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
@@ -276,11 +265,11 @@ function DevicesSection({ devices, created, onCreated }: { devices: NonNullable<
             }
           }}
         >
-          <input className="field !w-60 max-w-full" placeholder="Device name, e.g. iPhone" aria-label="Device name" value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="btn">Add device</button>
+          <input className="field" placeholder="Device name, e.g. iPhone" aria-label="Device name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Button type="submit">Add device</Button>
         </form>
         {created && (
-          <div className="mt-3 border border-brass/50 bg-highlight/30 p-3 text-[13.5px]" data-testid="new-device-token">
+          <div className="set-note c-gold mt-3" data-testid="new-device-token">
             Token for <strong>{created.name}</strong>. It’s filled into the Shortcut steps below until you leave this page, and won’t be shown again.
             <Snippet text={created.token} />
           </div>
@@ -290,20 +279,22 @@ function DevicesSection({ devices, created, onCreated }: { devices: NonNullable<
   );
 }
 
+const formOf = (cfg: any) => ({
+  enabled: !!cfg.enabled,
+  address: (cfg.address ?? '') as string,
+  host: (cfg.host ?? 'imap.gmail.com') as string,
+  port: (cfg.port ?? 993) as number,
+  secure: (cfg.secure ?? true) as boolean,
+  user: (cfg.user ?? '') as string,
+  mailbox: (cfg.mailbox ?? 'INBOX') as string,
+  intervalMinutes: (cfg.intervalMinutes ?? 5) as number,
+});
+
 function EmailSection({ d, saveConfig, saveSecret }: { d: SettingsData; saveConfig: (patch: any) => Promise<void>; saveSecret: (key: string) => (v: string | null) => Promise<void> }) {
   const qc = useQueryClient();
   const cfg = d.config.email ?? {};
   // Initialised once, so saving another setting (Telegram) doesn't wipe edits in progress.
-  const [form, setForm] = useState(() => ({
-    enabled: !!cfg.enabled,
-    address: cfg.address ?? '',
-    host: cfg.host ?? 'imap.gmail.com',
-    port: cfg.port ?? 993,
-    secure: cfg.secure ?? true,
-    user: cfg.user ?? '',
-    mailbox: cfg.mailbox ?? 'INBOX',
-    intervalMinutes: cfg.intervalMinutes ?? 5,
-  }));
+  const [form, setForm] = useState(() => formOf(cfg));
   const [polling, setPolling] = useState(false);
   const st = d.email;
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
@@ -315,26 +306,23 @@ function EmailSection({ d, saveConfig, saveSecret }: { d: SettingsData; saveConf
       desc="Forward anything to a dedicated address: newsletters, links you mailed yourself. Cabinet checks the mailbox over IMAP, files each email (subject as title, links pulled out, attachments as files), marks it read and leaves it in place."
     >
       {forwardTo && (
-        <div className="text-[14px]">
-          <span className="label mb-1 block">Forward to</span>
+        <div>
+          <span className="set-label">Forward to</span>
           <CopyValue value={forwardTo} label="email address" />
         </div>
       )}
-      <div className="bg-card px-3 py-2 text-[13.5px] shadow-[var(--shadow-card)]" data-testid="email-status">
+      <Status ok={!!st?.running} data-testid="email-status">
         {!st ? (
-          <span className="text-faded">Email status unavailable.</span>
+          'Email status unavailable.'
         ) : (
           <>
-            {st.running ? <span className="text-lamp">Checking every {st.intervalMinutes} min.</span> : <span className="text-faded">{st.enabled ? 'Enabled, not running.' : 'Off.'}</span>}{' '}
-            <span className="text-faded">
-              {st.lastPoll ? `Last checked ${relTime(st.lastPoll)}` : 'Never checked'}, {st.imported} imported.
-            </span>
-            {st.lastError && <div className="mt-1 text-[12.5px] text-alert">Last error: {st.lastError}</div>}
+            {st.running ? `Checking every ${st.intervalMinutes} min.` : st.enabled ? 'On, but not running.' : 'Off.'} {st.lastPoll ? `Last checked ${relTime(st.lastPoll)}` : 'Never checked'}, {st.imported} imported.
+            {st.lastError && <p className="text-alert">Last error: {st.lastError}</p>}
           </>
         )}
-      </div>
+      </Status>
       <Toggle checked={form.enabled} onChange={(v) => set({ enabled: v })} label="Check this mailbox for new email" />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="set-pair">
         <Field label="Forwarding address" hint="Where you forward email to, shown above. Leave empty to use the email address.">
           <input className="field" type="email" value={form.address} onChange={(e) => set({ address: e.target.value })} placeholder="you+cabinet@gmail.com" />
         </Field>
@@ -344,11 +332,11 @@ function EmailSection({ d, saveConfig, saveSecret }: { d: SettingsData; saveConf
         <Field label="IMAP server">
           <input className="field" value={form.host} onChange={(e) => set({ host: e.target.value })} />
         </Field>
-        <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+        <div>
           <Field label="Port">
             <input className="field" type="number" value={form.port} onChange={(e) => set({ port: Number(e.target.value) })} />
           </Field>
-          <div className="pb-2.5">
+          <div className="mt-2">
             <Toggle checked={form.secure} onChange={(v) => set({ secure: v })} label="TLS" />
           </div>
         </div>
@@ -360,13 +348,11 @@ function EmailSection({ d, saveConfig, saveSecret }: { d: SettingsData; saveConf
         </Field>
       </div>
       <SecretField label="App password" isSet={!!d.secrets.imapPassword} onSave={saveSecret('imapPassword')} placeholder="For Gmail, an app password" />
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn btn-primary" onClick={() => saveConfig({ email: { ...form, address: form.address.trim() || undefined } })}>
+      <div className="set-acts">
+        <SaveButton changed={JSON.stringify(form) !== JSON.stringify(formOf(cfg))} onSave={() => void saveConfig({ email: { ...form, address: form.address.trim() || undefined } })}>
           Save email settings
-        </button>
-        <button
-          type="button"
-          className="btn"
+        </SaveButton>
+        <Button
           disabled={polling}
           onClick={async () => {
             setPolling(true);
@@ -382,10 +368,10 @@ function EmailSection({ d, saveConfig, saveSecret }: { d: SettingsData; saveConf
             }
           }}
         >
-          {polling ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Check now
-        </button>
+          {polling ? <Loader2 className="animate-spin" /> : <RefreshCw strokeWidth={1.8} />} Check now
+        </Button>
       </div>
-      <p className="text-[12.5px] text-faded">
+      <p className="set-hint">
         Gmail: turn on 2-Step Verification, create an app password at myaccount.google.com/apppasswords, and use imap.gmail.com, port 993, TLS on. A plus address (you+cabinet@gmail.com) plus a Gmail filter keeps it to one label. Full
         setup is in docs/EMAIL.md.
       </p>
@@ -400,37 +386,35 @@ function TelegramSection({ d, saveConfig, saveSecret }: { d: SettingsData; saveC
   const tg = telegram.data ?? { ...d.telegram, allowedChats: d.config.telegram.allowedChats as number[] };
   return (
     <Block id="telegram" title="Telegram" desc="Send links, photos, PDFs, text and voice notes to your cabinet from a Telegram bot. Voice notes are transcribed on the box.">
-      <div className="text-[13.5px]" data-testid="telegram-status">
-        {tg.running ? <span className="text-lamp">Bot running{tg.username ? ` as @${tg.username}` : ''}.</span> : <span className="text-faded">Bot not running{tg.error ? `: ${tg.error}` : ''}.</span>}{' '}
-        <span className="text-faded">Transcription: {d.transcription.ok ? 'ready (whisper.cpp)' : `unavailable${d.transcription.reason ? ` (${d.transcription.reason})` : ''}`}.</span>
-      </div>
+      <Status ok={tg.running} data-testid="telegram-status">
+        {tg.running ? `Bot running${tg.username ? ` as @${tg.username}` : ''}.` : `Bot not running${tg.error ? `: ${tg.error}` : ''}.`}
+        <p>Transcription: {d.transcription.ok ? 'ready (whisper.cpp)' : `unavailable${d.transcription.reason ? ` (${d.transcription.reason})` : ''}`}.</p>
+      </Status>
       <SecretField label="Bot token from @BotFather" isSet={d.secrets.telegramToken} onSave={saveSecret('telegramToken')} placeholder="123456:ABC…" />
       <Toggle checked={!!d.config.telegram.enabled} onChange={(v) => saveConfig({ telegram: { enabled: v } })} label="Enable the bot" />
       <div>
-        <button
-          type="button"
-          className="btn"
+        <Button
           onClick={async () => {
             const r = await api<{ code: string }>('/api/settings/telegram/pair', { method: 'POST' });
             setPairing(r.code);
           }}
         >
           Pair a chat
-        </button>
+        </Button>
         {pairing && (
-          <p className="mt-2 text-[14px]">
-            Send <code className="rounded bg-paper-deep px-1.5 py-0.5 font-semibold">/pair {pairing}</code> to your bot in a private chat within 10 minutes.
+          <p className="mt-2">
+            Send <code>/pair {pairing}</code> to your bot in a private chat within 10 minutes.
           </p>
         )}
       </div>
       {tg.allowedChats.length > 0 && (
-        <ul className="text-[14px]">
+        <ul className="set-list">
           {tg.allowedChats.map((c: number) => (
-            <li key={c} className="flex items-center gap-2 border-b border-rule py-1.5">
+            <li key={c}>
               Chat {c}
               <button
                 type="button"
-                className="btn btn-sm btn-quiet btn-danger ml-auto"
+                className="set-drop"
                 onClick={async () => {
                   qc.setQueryData(['settings'], await api(`/api/settings/telegram/chats/${c}`, { method: 'DELETE' }));
                   qc.invalidateQueries({ queryKey: ['telegram-status'] });
@@ -454,24 +438,24 @@ function BookmarkletSection({ base }: { base: string }) {
   const code = bookmarkletCode(base);
   return (
     <Block id="bookmarklet" title="Bookmarklet" desc="Save the page you’re reading on a computer, in one click. It opens a small Cabinet window that saves the page and closes itself.">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="set-acts items-center">
         {/* React blocks javascript: URLs in href, so the link gets its href directly. */}
         <a
           ref={(el) => el?.setAttribute('href', code)}
-          className="btn btn-primary cursor-grab"
+          className="ui-button cursor-grab"
           data-testid="bookmarklet"
           onClick={(e) => {
             e.preventDefault();
             toast('Drag this to your bookmarks bar');
           }}
         >
-          <Bookmark size={14} /> Save to Cabinet
+          <Bookmark strokeWidth={1.8} /> Save to Cabinet
         </a>
-        <span className="text-[13px] text-faded">Drag the button to your bookmarks bar. Use it while signed in to Cabinet in that browser.</span>
+        <span className="set-hint !mt-0">Drag the button to your bookmarks bar. Use it while signed in to Cabinet in that browser.</span>
       </div>
-      <details className="text-[13px] text-faded">
-        <summary className="cursor-pointer">Or add it by hand</summary>
-        <p className="my-1.5">Make a new bookmark named “Save to Cabinet” and paste this as its address:</p>
+      <details className="set-more">
+        <summary>Or add it by hand</summary>
+        <p>Make a new bookmark named “Save to Cabinet” and paste this as its address:</p>
         <Snippet text={code} />
       </details>
     </Block>
@@ -516,13 +500,13 @@ export function SettingsCapturePage() {
   };
 
   return (
-    <div className="max-w-4xl" data-testid="settings-capture">
-      <Link to="/settings" className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-faded hover:text-ink">
-        <ArrowLeft size={13} /> Settings
+    <div className="set" data-testid="settings-capture">
+      <Link to="/settings" className="set-back">
+        <ArrowLeft aria-hidden /> Settings
       </Link>
-      <h1 className="font-serif text-[30px] leading-tight">Capture</h1>
-      <p className="mb-3 text-[14px] text-faded">Every way into Cabinet: your iPhone’s Share Sheet, your voice, email, Telegram and a bookmarklet. Everything saves first and gets filed later.</p>
-      <nav className="mb-4 flex flex-wrap gap-1.5 text-[13px]" aria-label="On this page">
+      <h1 className="page-title">Capture</h1>
+      <p className="page-lede">Every way into Cabinet: your iPhone’s Share Sheet, your voice, email, Telegram and a bookmarklet. Everything saves first and gets filed later.</p>
+      <nav className="set-jump" aria-label="On this page">
         {[
           ['#devices', 'Devices'],
           ['#shortcuts', 'iPhone Shortcuts'],
@@ -530,28 +514,28 @@ export function SettingsCapturePage() {
           ['#telegram', 'Telegram'],
           ['#bookmarklet', 'Bookmarklet'],
         ].map(([href, label]) => (
-          <a key={href} href={href} className="chip">
+          <a key={href} href={href} className="ui-vtab">
             {label}
           </a>
         ))}
       </nav>
 
       <Block id="address" title="Server address" desc="The address your phone uses to reach Cabinet. Every step on this page uses it.">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <div className="min-w-0 flex-1">
+        <div className="set-address">
+          <div>
             <Field label="Cabinet address" hint={<>Use your box’s Tailscale address, e.g. https://cabinet.&lt;tailnet&gt;.ts.net. Remembered in this browser.</>}>
-              <input className="field font-mono text-[13px]" value={baseInput} onChange={(e) => saveBase(e.target.value)} spellCheck={false} autoCapitalize="off" aria-label="Cabinet address" />
+              <input className="field font-mono" value={baseInput} onChange={(e) => saveBase(e.target.value)} spellCheck={false} autoCapitalize="off" aria-label="Cabinet address" />
             </Field>
             {isLoopback(base) && (
-              <p className="mt-2 flex items-start gap-2 text-[13px] text-brass" data-testid="loopback-warning">
-                <TriangleAlert size={14} className="mt-0.5 shrink-0" /> Your phone can’t reach {new URL(base).host}. Enter the address it can reach, such as the Tailscale name.
+              <p className="set-warn" data-testid="loopback-warning">
+                <TriangleAlert aria-hidden /> Your phone can’t reach {new URL(base).host}. Enter the address it can reach, such as the Tailscale name.
               </p>
             )}
-            {base.startsWith('http://') && !isLoopback(base) && <p className="mt-2 text-[12.5px] text-faded">Shortcuts work best over HTTPS. <code>tailscale serve</code> gives the box an HTTPS address.</p>}
+            {base.startsWith('http://') && !isLoopback(base) && <p className="set-hint">Shortcuts work best over HTTPS. <code>tailscale serve</code> gives the box an HTTPS address.</p>}
           </div>
-          <div className="hidden flex-col items-center gap-1.5 sm:flex">
+          <div className="set-qr">
             <QrCode text={pageUrl} />
-            <span className="max-w-[180px] text-center text-[12px] text-faded">Scan with your iPhone camera to open this page there.</span>
+            Scan with your iPhone camera to open this page there.
           </div>
         </div>
       </Block>
@@ -561,8 +545,8 @@ export function SettingsCapturePage() {
       <EmailSection d={d} saveConfig={saveConfig} saveSecret={saveSecret} />
       <TelegramSection d={d} saveConfig={saveConfig} saveSecret={saveSecret} />
       <BookmarkletSection base={base} />
-      <p className="flex items-center gap-2 border-t border-rule pt-5 text-[13px] text-faded">
-        <Mail size={13} /> The same recipes, for reading away from Cabinet, are in docs/IPHONE.md and docs/EMAIL.md.
+      <p className="set-hint border-t border-rule pt-5">
+        The same recipes, for reading away from Cabinet, are in docs/IPHONE.md and docs/EMAIL.md.
       </p>
     </div>
   );

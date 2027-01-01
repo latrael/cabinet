@@ -1,0 +1,512 @@
+/* The search: over everything (⌘K), beside the page, and as a page. */
+
+/* ------------------------------------------------------------ over everything */
+.fd-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: color-mix(in srgb, color-mix(in srgb, var(--color-sidebar) 45%, rgb(40 34 20 / 22%)) 78%, transparent);
+}
+:is([data-theme='dark'], [data-theme='catalogue']) .fd-veil {
+  background: rgb(12 10 7 / 55%);
+}
+.fd-box {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: min(820px, calc(100vw - 32px));
+  height: min(560px, calc(100dvh - 86px));
+  overflow: hidden;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 14px;
+  outline: none;
+  background: var(--color-paper);
+  box-shadow: var(--shadow-lift);
+  font-size: 12.5px;
+  transform: translateX(-50%);
+}
+.fd-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.86fr);
+  min-height: 0;
+  border-top: 1px solid var(--color-rule);
+}
+
+/* ------------------------------------------------------------ the field */
+.fd-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fd-field > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-faded);
+}
+.fd-typed {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.fd-typed > input {
+  flex: 1;
+  min-width: 90px;
+  background: none;
+  outline: 0;
+}
+.fd-typed > input::placeholder {
+  color: var(--color-faded);
+  opacity: 1;
+}
+.fd-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  max-width: 100%;
+  height: 23px;
+  padding: 0 5px 0 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--h) 17%, var(--color-paper));
+  color: color-mix(in srgb, var(--h) 38%, var(--color-ink));
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fd-filter:hover {
+  background: color-mix(in srgb, var(--h) 28%, var(--color-paper));
+}
+.fd-filter svg {
+  width: 11px;
+  height: 11px;
+  opacity: 0.6;
+}
+.fd-box > .fd-field {
+  flex: none;
+  min-height: 50px;
+  padding: 0 12px 0 16px;
+}
+.fd-box > .fd-field > svg {
+  width: 17px;
+  height: 17px;
+}
+.fd-box .fd-typed {
+  padding: 8px 0;
+}
+.fd-box .fd-typed > input {
+  height: 30px;
+  font-size: 16px;
+}
+
+/* ------------------------------------------------------------ kinds */
+.fd-chips {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding-right: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Where it goes on past the edge. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+.fd-box > .fd-chips {
+  padding: 0 18px 11px 14px;
+}
+.fd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 25px;
+  padding: 0 7px;
+  border: 1px solid var(--color-rule);
+  border-radius: 7px;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fd-chip svg {
+  width: 13px;
+  height: 13px;
+  color: var(--c);
+}
+.fd-chip small {
+  color: var(--color-faded);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.fd-chip:hover {
+  border-color: var(--color-rule-strong);
+}
+.fd-chip[data-none]:not([aria-pressed='true']) {
+  border-style: dashed;
+  color: var(--color-faded);
+}
+.fd-chip[data-none]:not([aria-pressed='true']) > svg {
+  opacity: 0.5;
+}
+.fd-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--c) 45%, var(--color-paper));
+  background: color-mix(in srgb, var(--c) 10%, var(--color-paper));
+  color: var(--c);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------ results */
+.fd-body > .fd-list {
+  padding: 7px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fd-group + .fd-group {
+  margin-top: 6px;
+}
+.fd-group > h3 {
+  display: flex;
+  gap: 6px;
+  padding: 8px 9px 4px;
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+.fd-group > h3 > small {
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.fd-hit {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 0 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: var(--color-ink);
+  text-align: left;
+}
+.fd-hit > .ui-tile {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+.fd-hit > .ui-tile svg {
+  width: 14px;
+  height: 14px;
+}
+.fd-hit:has(> .fd-line) > .ui-tile {
+  grid-row: span 2;
+  align-self: start;
+  margin-top: 1px;
+}
+.fd-hit > b {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-hit[data-done] > b {
+  color: var(--color-faded);
+  text-decoration: line-through;
+}
+.fd-what {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.fd-what > time {
+  min-width: 42px;
+  text-align: right;
+}
+.fd-line {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 12px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.fd-box, .fd-panel, .fd-page) mark {
+  padding: 0 1px;
+  margin: 0 -1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, #e3bd1f 42%, var(--color-paper));
+  color: inherit;
+}
+:is([data-theme='dark'], [data-theme='catalogue']) :is(.fd-box, .fd-panel, .fd-page) mark {
+  background: color-mix(in srgb, #e3bd1f 34%, var(--color-paper));
+}
+.fd-hit:hover {
+  background: var(--hover);
+}
+.fd-box .fd-hit[aria-selected='true'],
+:is(.fd-panel, .fd-page):has(input:focus) .fd-hit[aria-selected='true'] {
+  background: var(--press);
+}
+.fd-none {
+  padding: 30px 20px 22px;
+  color: var(--color-faded);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------ up close */
+.fd-preview {
+  min-width: 0;
+  border-left: 1px solid var(--color-rule);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fd-cover {
+  height: 112px;
+  border-radius: 0;
+}
+.fd-about {
+  padding: 14px 16px 18px;
+}
+.fd-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fd-about h2 {
+  margin: 8px 0 7px;
+  font-size: 19px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.fd-site {
+  margin-bottom: 7px;
+  color: var(--color-faded);
+  line-height: 1.5;
+}
+.fd-plain {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fd-about .cv-tile-preview {
+  margin-bottom: 4px;
+}
+.fd-about dl {
+  margin-top: 10px;
+  line-height: 1.45;
+}
+.fd-about dl > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 0;
+}
+.fd-about dt {
+  color: var(--color-faded);
+}
+.fd-about dd {
+  overflow-wrap: anywhere;
+}
+.fd-text {
+  margin-top: 10px;
+  color: var(--color-ink-soft);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.fd-text > p + p {
+  margin-top: 6px;
+}
+.fd-near {
+  margin-top: 12px;
+}
+
+/* ------------------------------------------------------------ the keys */
+.fd-foot {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 15px;
+  height: 36px;
+  padding: 0 15px;
+  border-top: 1px solid var(--color-rule);
+  color: var(--color-faded);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fd-foot kbd {
+  color: var(--color-ink-soft);
+  font-family: inherit;
+}
+.fd-foot > em {
+  margin-left: auto;
+  font-style: normal;
+}
+.fd-foot > a {
+  margin-left: auto;
+}
+.fd-foot > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.fd-foot > :is(a, button):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fd-foot svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ------------------------------------------------------------ beside the page */
+.fd-panel {
+  font-size: 12.5px;
+}
+.fd-panel > .fd-field,
+.fd-page > .fd-field {
+  min-height: 31px;
+  padding: 2px 3px 2px 9px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 8px;
+  background: var(--color-card);
+}
+.fd-panel > .fd-field {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+:is(.fd-panel, .fd-page) > .fd-field:has(input:focus) {
+  border-color: var(--color-ink-soft);
+}
+:is(.fd-panel, .fd-page) > .fd-field .ui-icon {
+  width: 24px;
+  height: 24px;
+}
+.fd-panel .fd-list {
+  margin: 0 -7px;
+}
+.fd-panel .fd-hit {
+  padding: 6px 7px;
+}
+.fd-panel .fd-group > h3 {
+  padding-inline: 7px;
+}
+
+/* ------------------------------------------------------------ as a page */
+.fd-page {
+  font-size: 12.5px;
+}
+.fd-count {
+  margin-bottom: 16px;
+  color: var(--color-faded);
+}
+.fd-page > .fd-field {
+  min-height: 38px;
+  padding: 3px 6px 3px 12px;
+  border-radius: 10px;
+}
+.fd-page > .fd-field input {
+  height: 28px;
+  font-size: 14px;
+}
+.fd-page > .fd-chips {
+  margin: 10px 0 14px;
+}
+.fd-page .fd-list {
+  margin: 0 -9px;
+}
+.fd-page .fd-group + .fd-group {
+  margin-top: 14px;
+}
+.fd-examples {
+  margin-top: 22px;
+}
+.fd-examples > li {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 0;
+  border-top: 1px solid var(--color-rule);
+}
+.fd-examples > li:first-child {
+  border-top: 0;
+}
+.fd-examples button {
+  justify-self: start;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--color-paper-deep);
+}
+.fd-examples button:hover {
+  background: var(--press);
+}
+.fd-examples span {
+  color: var(--color-faded);
+}
+
+/* ------------------------------------------------------------ small windows */
+@media (max-width: 700px) {
+  .fd-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .fd-veil {
+    background: var(--color-paper);
+  }
+  .fd-box {
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+  .fd-box > .fd-field {
+    min-height: 54px;
+    padding-top: env(safe-area-inset-top);
+  }
+  .fd-chip {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  .fd-hit {
+    min-height: 46px;
+    padding: 8px 9px;
+  }
+  .fd-hit > b {
+    font-size: 15px;
+  }
+  .fd-line {
+    font-size: 13px;
+  }
+  .fd-foot > span,
+  .fd-foot > em,
+  .fd-foot:has(> em) {
+    display: none;
+  }
+  .fd-page > .fd-field input,
+  .fd-panel > .fd-field input {
+    font-size: 16px;
+  }
+}

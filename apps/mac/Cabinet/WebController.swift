@@ -13,6 +13,11 @@ final class WebController: NSObject {
 
     /// Called when the server can't be reached while loading a page.
     var onLoadFailure: ((Error) -> Void)?
+    /// The page started, or stopped, saying where the window can be dragged.
+    var onPageDrags: ((Bool) -> Void)?
+    var onZoom: ((CGFloat) -> Void)?
+    /// The click the page may ask to drag the window with.
+    private var lastMouseDown: NSEvent?
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -23,7 +28,7 @@ final class WebController: NSObject {
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
 
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = PageView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
         // Pinch goes to the page (the project board zooms itself), not to page magnification.
         webView.allowsMagnification = false
@@ -33,6 +38,11 @@ final class WebController: NSObject {
         super.init()
         webView.navigationDelegate = self
         webView.uiDelegate = self
+        config.userContentController.add(self, name: WebCommand.dragHandler)
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.lastMouseDown = event
+            return event
+        }
     }
 
     /// Loads the server's web UI, or reloads when it is already showing.
@@ -58,23 +68,65 @@ final class WebController: NSObject {
     func goForward() { webView.goForward() }
     func reload() { webView.reload() }
 
-    func goHome() {
-        guard let server else { return }
-        webView.load(URLRequest(url: server))
-    }
-
     func zoom(by step: CGFloat?) {
         let command = step.map { $0 > 0 ? "in" : "out" } ?? "reset"
         let script = "window.dispatchEvent(new CustomEvent('cabinet:board-zoom', { detail: '\(command)', cancelable: true }))"
         webView.evaluateJavaScript(script) { [weak self] result, _ in
             guard let self, (result as? Bool) != false else { return }
-            guard let step else { self.webView.pageZoom = 1; return }
-            self.webView.pageZoom = min(3, max(0.5, self.webView.pageZoom + step))
+            self.webView.pageZoom = step.map { min(3, max(0.5, self.webView.pageZoom + $0)) } ?? 1
+            self.onZoom?(self.webView.pageZoom)
         }
+    }
+
+    /// Older pages have no `window` in their bridge and keep their own margins.
+    func describeWindow(fullScreen: Bool, zoom: CGFloat) {
+        webView.evaluateJavaScript("window.cabinetMac?.window?.({ fullScreen: \(fullScreen), zoom: \(zoom) }); true")
     }
 
     private func openExternally(_ url: URL) {
         NSWorkspace.shared.open(url)
+    }
+}
+
+// MARK: - The page's top bar
+
+/// The web view, which also takes the click that brings the window forward when it lands on the
+/// page's top bar, so a window in the background can be dragged like any other.
+private final class PageView: WKWebView {
+    var hasTopBar = false
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        guard hasTopBar, let event else { return super.acceptsFirstMouse(for: event) }
+        let point = convert(event.locationInWindow, from: nil)
+        let fromTop = isFlipped ? point.y : bounds.height - point.y
+        return fromTop <= WindowChrome.barHeight * pageZoom || super.acceptsFirstMouse(for: event)
+    }
+}
+
+extension WebController: WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        // Embedded players have no say over the window.
+        guard message.frameInfo.isMainFrame else { return }
+        switch message.body as? String {
+        case "ready": pageDrags(true)
+        case "gone": pageDrags(false)
+        case "drag":
+            // The page answers a moment later: by then the button may be up again.
+            guard let event = lastMouseDown, let window = webView.window, event.window === window, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+            window.performDrag(with: event)
+        case "double-click": webView.window?.doubleClickTitleBar()
+        default: break
+        }
+    }
+
+    private func pageDrags(_ on: Bool) {
+        (webView as? PageView)?.hasTopBar = on
+        onPageDrags?(on)
+    }
+
+    /// Another page: the native strip is back until this one says it has a top bar.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        pageDrags(false)
     }
 }
 
@@ -126,6 +178,7 @@ extension WebController: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageDrags(false)
         webView.reload()
     }
 

@@ -1,0 +1,634 @@
+/* The list of a kind: its head, the filters, and the cards, the board or the table under them. */
+.kd {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: 12.5px;
+}
+.kd-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding: 13px 16px 12px;
+}
+.kd-head > h1 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 21px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-head > .ui-icon {
+  margin: 0 auto 0 -6px;
+}
+.kd-head > .ui-icon:not(:hover, :focus-visible, [data-state='open']) {
+  color: var(--color-faded);
+}
+.kd-head > .ui-button {
+  padding-right: 12px;
+}
+.kd-short {
+  display: none;
+}
+.kd-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  margin: 0 16px;
+  padding: 9px 0 11px;
+  border-top: 1px solid var(--color-rule);
+}
+.kd-tabs {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kd-tabs > .ui-vtab {
+  flex: none;
+}
+.kd-count {
+  color: var(--color-faded);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.kd-tagged {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 8px;
+}
+.kd-tagged > .ui-icon {
+  width: 22px;
+  height: 22px;
+}
+.kd-tagged svg {
+  width: 12px;
+  height: 12px;
+}
+.kd-sort {
+  color: var(--color-ink-soft);
+  font-weight: 400;
+}
+.kd-sort svg {
+  width: 13px;
+  height: 13px;
+}
+.kd-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 0 4.5px;
+  border-radius: 50%;
+  background: var(--h, transparent);
+}
+.sh-scroll.kd-body {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------ cards */
+.kd-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(188px, 1fr));
+  gap: 12px;
+  padding: 1px 16px 24px;
+}
+.kd-cards > .kd-card {
+  height: 248px;
+  padding-bottom: 0;
+  overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 248px;
+}
+.kd-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  margin-bottom: 6px;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.kd-line > small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.kd-line > .ui-pill {
+  flex: none;
+  margin-left: auto;
+}
+.kd-name {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.22;
+  letter-spacing: -0.012em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+/* The whole card is its link. What can be pressed on it lies on top. */
+.kd-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+}
+.kd-name:focus-visible {
+  outline: none;
+}
+.kd-name:focus-visible::after {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: -2px;
+}
+.kd-next {
+  display: -webkit-box;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--color-faded);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.kd-tags {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  min-height: 21px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, #000 82%, transparent);
+}
+.kd-card > .kd-tags {
+  margin: 7px 0 9px;
+}
+.kd-tags > .ui-tag {
+  position: relative;
+  z-index: 1;
+}
+.kd-done {
+  margin-bottom: 8px;
+  color: var(--color-faded);
+  font-size: 11.5px;
+}
+.kd-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.kd-progress > i {
+  width: 52px;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--color-ink-soft) calc(var(--part) * 100%), var(--press) 0);
+}
+.kd-cards > .kd-card > .kd-picture {
+  flex: 1;
+  width: auto;
+  min-height: 60px;
+  margin: 0 -5px 6px;
+  border-radius: 7px;
+}
+.kd-lines {
+  flex: 1;
+  overflow: hidden;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-rule);
+  color: var(--color-ink-soft);
+  line-height: 1.5;
+  mask-image: linear-gradient(#000 68%, transparent 98%);
+}
+.kd-name + .kd-lines {
+  margin-top: 9px;
+}
+.kd-name + .kd-picture {
+  margin-top: 9px !important;
+}
+.kd-more {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  border: 1px solid var(--color-rule);
+  border-radius: 7px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink-soft);
+  opacity: 0;
+}
+.kd-more svg {
+  width: 14px;
+  height: 14px;
+}
+.kd-more:hover {
+  border-color: var(--color-rule-strong);
+  color: var(--color-ink);
+}
+.kd-card:is(:hover, :focus-within) > .kd-more,
+.kd-table tr:is(:hover, :focus-within) .kd-more {
+  opacity: 1;
+}
+.kd-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 1px dashed var(--color-rule-strong);
+  border-radius: 10px;
+  color: var(--color-faded);
+}
+.kd-add:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.kd-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ------------------------------------------------------------ board */
+.kd-body[data-view='board'] {
+  overflow-x: auto;
+}
+.kd-board {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  min-width: max-content;
+  padding: 0 16px 24px;
+}
+.kd-column {
+  width: 232px;
+  min-height: 260px;
+  border-radius: 10px;
+}
+.kd-column[data-over] {
+  background: var(--hover);
+  box-shadow: 0 0 0 6px var(--hover);
+}
+.kd-column > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-bottom: 6px;
+  background: var(--color-paper);
+  color: var(--color-faded);
+}
+.kd-column[data-over] > header {
+  background: none;
+}
+.kd-column > header > .ui-icon {
+  margin-left: auto;
+  opacity: 0;
+}
+.kd-column:is(:hover, :focus-within) > header > .ui-icon {
+  opacity: 1;
+}
+.kd-column .kd-card {
+  margin-bottom: 9px;
+}
+.kd-column .kd-card > .kd-tags {
+  margin: 8px 0 0;
+}
+.kd-column .kd-done {
+  margin: 8px 0 0;
+}
+.kd-column .kd-picture {
+  width: auto;
+  height: 74px;
+  margin: 8px -5px -4px;
+  border-radius: 7px;
+}
+
+/* ------------------------------------------------------------ table */
+.kd-body[data-view='table'] {
+  overflow-x: auto;
+}
+.kd-table {
+  width: calc(100% - 32px);
+  margin: 0 16px 24px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.kd-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 30px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--color-rule-strong);
+  background: var(--color-paper);
+  color: var(--color-faded);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.kd-table th > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: inherit;
+}
+.kd-table th > button:hover,
+.kd-table th[aria-sort] > button {
+  color: var(--color-ink);
+}
+.kd-table th svg {
+  width: 11px;
+  height: 11px;
+}
+.kd-table td {
+  height: 37px;
+  max-width: 240px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-faded);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-table tbody tr {
+  cursor: pointer;
+}
+.kd-table tbody tr:is(:hover, :focus-within) > td {
+  background: var(--hover);
+}
+.kd-table td:first-child {
+  width: 34%;
+  min-width: 210px;
+  max-width: 420px;
+  color: var(--color-ink);
+}
+.kd-table td:first-child > div {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.kd-row-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.kd-table .kd-more {
+  right: 0;
+  bottom: auto;
+}
+.kd-table td[data-is='lines'] {
+  width: 46%;
+  max-width: 320px;
+}
+.kd-table td[data-is='number'],
+.kd-table td[data-is='updated'] {
+  font-variant-numeric: tabular-nums;
+}
+.kd-choice {
+  display: inline-flex;
+  gap: 4px;
+  border-radius: 99px;
+}
+.kd-choice:hover > .ui-pill {
+  border-color: color-mix(in srgb, var(--h) 60%, var(--color-paper));
+}
+.kd-unset {
+  padding: 0 7px;
+  border-radius: 99px;
+  color: var(--color-faded);
+  line-height: 19px;
+  opacity: 0;
+}
+.kd-table tr:is(:hover, :focus-within) .kd-unset {
+  opacity: 1;
+}
+.kd-choice:hover > .kd-unset {
+  background: var(--press);
+}
+.kd-links {
+  display: flex;
+  gap: 5px;
+}
+.kd-url:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ------------------------------------------------------------ what looks like one of these */
+.kd-hint {
+  margin: 1px 16px 12px;
+  border: 1px solid color-mix(in srgb, var(--c) 20%, var(--color-paper));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 4%, var(--color-paper));
+}
+.kd-hint-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px 0 9px;
+  border-radius: 9px;
+  text-align: left;
+}
+.kd-hint-head > small {
+  margin-left: auto;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.kd-hint-head:hover > small {
+  color: var(--color-ink);
+}
+.kd-hint-head > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-faded);
+}
+.kd-hint[data-open] .kd-hint-head > svg {
+  transform: rotate(180deg);
+}
+.kd-hint > ul {
+  max-height: 46vh;
+  padding: 0 4px;
+  overflow-y: auto;
+  border-top: 1px solid color-mix(in srgb, var(--c) 14%, var(--color-paper));
+}
+.kd-hint li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 0 4px 0 6px;
+  border-radius: 7px;
+}
+.kd-hint li:hover {
+  background: var(--hover);
+}
+.kd-hint li > a {
+  flex: 0 1 auto;
+  max-width: 50%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-hint li > a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 3px;
+}
+.kd-hint li[data-off] > a {
+  color: var(--color-faded);
+  font-weight: 400;
+}
+.kd-hint li > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-faded);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-hint li > small {
+  flex: none;
+  max-width: 26%;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kd-hint li > .ui-icon {
+  color: var(--color-faded);
+}
+.kd-hint li svg {
+  width: 13px;
+  height: 13px;
+}
+.kd-hint li > .ui-check svg {
+  width: 11px;
+  height: 11px;
+}
+.kd-hint > footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--c) 14%, var(--color-paper));
+}
+.kd-hint > footer > span {
+  margin-left: auto;
+  color: var(--color-faded);
+}
+.kd-quiet {
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  color: var(--color-ink-soft);
+}
+.kd-quiet:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+
+/* ------------------------------------------------------------ nothing there */
+.kd-empty-acts {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+  color: var(--color-ink);
+}
+.kd-none {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  max-width: 380px;
+  margin: 0 auto;
+  padding: 72px 20px;
+  text-align: center;
+}
+.kd-none > h2 {
+  margin: 12px 0 5px;
+  font-size: 18px;
+}
+.kd-none > p {
+  margin-bottom: 16px;
+  color: var(--color-faded);
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+/* ------------------------------------------------------------ narrow sheets and phones */
+@container sheet (max-width: 620px) {
+  .kd-long,
+  .kd-sort > span {
+    display: none;
+  }
+  .kd-short {
+    display: inline;
+  }
+  .kd-hint li > span {
+    visibility: hidden;
+  }
+  .kd-hint li > a {
+    max-width: 70%;
+  }
+}
+@container sheet (max-width: 460px) {
+  .kd-head {
+    flex-wrap: wrap;
+  }
+  .kd-head > .kd-find {
+    order: 5;
+    flex: 1 1 100%;
+    height: 36px;
+  }
+  .kd-find > input {
+    flex: 1;
+    width: auto;
+    /* Smaller text in a field makes a phone zoom in. */
+    font-size: 16px;
+  }
+  .kd-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kd-line > small,
+  .kd-hint li > small {
+    display: none;
+  }
+}
+/* Nothing to hover with: what shows then is always there. */
+@media (hover: none) {
+  .kd-column > header > .ui-icon {
+    opacity: 1;
+  }
+  .kd-unset {
+    opacity: 1;
+  }
+}

@@ -191,10 +191,10 @@ export class AutoCommitter {
     }
   }
 
-  /** Markdown files that differ from the last commit: edited, added or deleted while Cabinet was closed. */
-  async changedMarkdown(): Promise<string[]> {
+  /** Markdown files, and these other ones, that differ from the last commit: edited, added or deleted while Cabinet was closed. */
+  async changedFiles(others: string[] = []): Promise<string[]> {
     try {
-      const out = (await this.git.raw(['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', '--', ':(glob)**/*.md'])).split('\0');
+      const out = (await this.git.raw(['status', '--porcelain', '-z', '--untracked-files=all', '--no-renames', '--', ':(glob)**/*.md', ...others])).split('\0');
       return out.filter(Boolean).map((l) => l.slice(3));
     } catch {
       return [];

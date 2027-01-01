@@ -30,10 +30,16 @@ const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, name) });
 };
 
+/** The folders on the left: the buttons over them, and the tree. */
+const folders = (page: Page) => page.getByRole('region', { name: 'Folders and notes' });
 const tree = (page: Page) => page.getByTestId('notes-tree');
-/** Open the notes page with every folder unfolded (each test starts in a fresh browser). */
+const tabs = (page: Page) => page.getByTestId('tabs').getByRole('tab');
+/** Open the folders with every one unfolded (each test starts in a fresh browser). */
 const notes = async (page: Page) => {
   await page.goto(srv.url + '/notes');
+  await unfold(page);
+};
+const unfold = async (page: Page) => {
   await expect(tree(page).getByRole('treeitem').first()).toBeVisible();
   const closed = tree(page).locator('[role="treeitem"][aria-expanded="false"]');
   while (await closed.count()) await closed.first().click();
@@ -44,6 +50,11 @@ const pane = (page: Page) => page.locator('.nt-pane:not([hidden])');
 const editor = (page: Page) => pane(page).getByTestId('notes-editor').locator('.cm-content');
 const title = (page: Page) => pane(page).getByTestId('item-title');
 const saved = (page: Page) => expect(pane(page).getByText('Saved', { exact: true })).toBeVisible();
+/** From the "…" menu of the open page. */
+const pageMenu = async (page: Page, entry: string | RegExp) => {
+  await pane(page).getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: entry }).click();
+};
 /** A new note opens with its title ready to type; Enter goes on to the text. */
 const nameNote = async (page: Page, name: string) => {
   await expect(title(page)).toBeFocused();
@@ -51,6 +62,12 @@ const nameNote = async (page: Page, name: string) => {
   await page.keyboard.type(name);
   await page.keyboard.press('Enter');
   await expect(editor(page)).toBeFocused();
+};
+/** Takes the first suggestion, once it is the one meant. The list ignores Enter for a moment after it opens. */
+const pick = async (page: Page, name: string) => {
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText(name);
+  await page.waitForTimeout(120);
+  await page.keyboard.press('Enter');
 };
 const file = (rel: string) => readFileSync(join(lib.dir, rel), 'utf8');
 const menu = async (page: Page, name: string, entry: string | RegExp) => {
@@ -60,7 +77,7 @@ const menu = async (page: Page, name: string, entry: string | RegExp) => {
 
 test('make folders and notes; they are plain folders and .md files', async ({ page }) => {
   await page.goto(srv.url + '/');
-  await page.getByTestId('sidebar').getByRole('link', { name: 'Notes' }).click();
+  await page.getByTestId('sidebar').getByRole('link', { name: 'Folders' }).click();
   await expect(page.getByTestId('notes-home')).toBeVisible();
 
   await page.getByRole('button', { name: 'New folder' }).first().click();
@@ -80,7 +97,7 @@ test('make folders and notes; they are plain folders and .md files', async ({ pa
   await expect(row(page, 'Elasticity')).toHaveAttribute('aria-selected', 'true');
   await expect.poll(() => existsSync(join(lib.dir, 'notes/Econ 101/Week 1/elasticity.md'))).toBe(true);
   await expect.poll(() => file('notes/Econ 101/Week 1/elasticity.md')).toContain('How much quantity moves');
-  await expect(page.getByRole('tab', { name: 'Elasticity' })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs(page).filter({ hasText: 'Elasticity' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('Markdown is formatted as it is typed, and its marks show at the cursor', async ({ page }) => {
@@ -90,8 +107,7 @@ test('Markdown is formatted as it is typed, and its marks show at the cursor', a
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('\n\n## Formula\nThis is **important** and ==worth remembering==, with $\\varepsilon = 2$ inline.\n\n- first\nsecond\n\n');
   await page.keyboard.type('/equation');
-  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Equation');
-  await page.keyboard.press('Enter');
+  await pick(page, 'Equation');
   await page.keyboard.type('\\frac{\\Delta Q}{\\Delta P}');
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type('\n> [!tip] Exam\nAlways draw the graph.\n\n\n');
@@ -156,17 +172,14 @@ test('pictures and PDFs dropped in are stored in the library and shown in place'
 
 test('link notes, folders and saved items; missing notes are created from their link', async ({ page }) => {
   await notes(page);
-  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await folders(page).getByRole('button', { name: 'New note', exact: true }).click();
   await nameNote(page, 'Exam plan');
   await page.keyboard.type('Read [[elas');
-  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Elasticity');
-  await page.keyboard.press('Enter');
+  await pick(page, 'Elasticity');
   await page.keyboard.type(' and everything in [[econ 101/we');
-  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Econ 101/Week 1/');
-  await page.keyboard.press('Enter');
+  await pick(page, 'Econ 101/Week 1/');
   await page.keyboard.type(', then [[Japanese lis');
-  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Japanese listening rooms');
-  await page.keyboard.press('Enter');
+  await pick(page, 'Japanese listening rooms');
   await page.keyboard.type(' and [[Consumer surplus]].\n\n![[elasticity#Formula]]\n\n');
   await saved(page);
   expect(file('notes/exam-plan.md')).toContain('Read [[elasticity]] and everything in [[Econ 101/Week 1/]], then [[japanese-listening-rooms]] and [[Consumer surplus]].');
@@ -235,8 +248,9 @@ test('tabs keep the place and the undo history of each note', async ({ page }) =
   await saved(page);
   await row(page, 'Exam plan').click({ modifiers: ['ControlOrMeta'] });
   await expect(title(page)).toHaveValue('Exam plan');
-  await expect(page.getByRole('tab')).toHaveCount(2);
-  await page.getByRole('tab', { name: 'Price elasticity' }).click();
+  const both = [/Price elasticity/, /Exam plan/];
+  await expect(tabs(page).filter({ hasText: /Price|Exam/ })).toHaveText(both);
+  await tabs(page).filter({ hasText: 'Price elasticity' }).click();
   await editor(page).focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(editor(page)).not.toContainText('typed by mistake');
@@ -244,19 +258,20 @@ test('tabs keep the place and the undo history of each note', async ({ page }) =
   await expect.poll(() => file('notes/Microeconomics/Week 1/price-elasticity.md')).not.toContain('typed by mistake');
 
   await page.reload();
-  await expect(page.getByRole('tab')).toHaveCount(2);
+  await expect(tabs(page).filter({ hasText: /Price|Exam/ })).toHaveText(both);
   await page.getByRole('button', { name: 'Close Price elasticity' }).click();
   await expect(title(page)).toHaveValue('Exam plan');
   await page.getByRole('button', { name: 'Close Exam plan' }).click();
-  await expect(page.getByTestId('notes-home')).toBeVisible();
+  await expect(title(page)).toHaveCount(0);
+  await expect(tabs(page).filter({ hasText: 'Exam plan' })).toHaveCount(0);
 });
 
 test('templates: add the starters and start a note from one', async ({ page }) => {
   await notes(page);
-  await page.getByRole('button', { name: 'New note from a template' }).click();
+  await folders(page).getByRole('button', { name: 'New note from a template' }).click();
   await page.getByRole('menuitem', { name: /starter templates/ }).click();
   await expect(row(page, 'Templates')).toBeVisible();
-  await page.getByRole('button', { name: 'New note from a template' }).click();
+  await folders(page).getByRole('button', { name: 'New note from a template' }).click();
   await page.getByRole('menuitem', { name: 'Lecture' }).click();
   await nameNote(page, 'Lecture 4');
   await expect(editor(page)).toContainText('Key ideas');
@@ -285,7 +300,7 @@ test('nothing typed is lost: offline edits, a closed page and edits made elsewhe
   await page.goto(srv.url + '/library');
   await page.unroute('**/api/items/**');
   await notes(page);
-  await expect(title(page)).toHaveValue('Lecture 4');
+  await row(page, 'Lecture 4').click();
   await expect(editor(page)).toContainText('Written on a train.');
   await expect.poll(path).toContain('Written on a train.');
 
@@ -333,19 +348,45 @@ const cutOff = async (page: Page) => {
 
 test('a title typed offline is kept and saved later', async ({ page }) => {
   await make(page, { title: 'Draft title', body: 'Some text.' });
-  const back = await cutOff(page);
+  const url = page.url();
+  // Really away: `page.route` doesn't catch what is sent while the page closes.
+  await srv.stop();
   await title(page).fill('Better title');
   await page.keyboard.press('Enter');
   await expect(pane(page).getByText('Offline, kept on this device')).toBeVisible();
   // Closed before the server answers, then opened again: it is still there, and still on its way.
-  await page.reload();
+  await page.goto('about:blank');
+  srv = await startCabinet(lib.dir, srv.port);
+  expect(existsSync(join(lib.dir, 'notes/better-title.md'))).toBe(false);
+  const back = await cutOff(page);
+  await page.goto(url);
   await expect(title(page)).toHaveValue('Better title');
   await back();
   await expect.poll(() => existsSync(join(lib.dir, 'notes/better-title.md'))).toBe(true);
   expect(existsSync(join(lib.dir, 'notes/draft-title.md'))).toBe(false);
   await saved(page);
-  await expect(row(page, 'Better title')).toBeVisible();
+  await expect(tabs(page).filter({ hasText: 'Better title' })).toBeVisible();
+  // Opened by its address, so by itself; the folders are a button away.
+  await expect(tree(page)).toBeHidden();
+  await pane(page).getByRole('button', { name: 'Show folders' }).click();
+  await expect(row(page, 'Better title')).toHaveAttribute('aria-selected', 'true');
   expect(file('notes/better-title.md')).toContain('Some text.');
+});
+
+test('undo takes back what you typed and leaves what someone else added', async ({ page }) => {
+  const item = await make(page, { title: 'Two writers', body: 'First line.\n\nLast line.' });
+  await atEnd(page);
+  await page.keyboard.type('\nMine.');
+  await saved(page);
+  await expect.poll(() => file(item.path)).toContain('Mine.');
+  writeFileSync(join(lib.dir, item.path), file(item.path).replace('First line.', 'First line.\n\nTheirs.'));
+  await expect(editor(page)).toContainText('Theirs.');
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor(page)).not.toContainText('Mine.');
+  await expect.poll(() => file(item.path)).not.toContain('Mine.');
+  expect(file(item.path)).toContain('First line.\n\nTheirs.\n\nLast line.');
 });
 
 test('a note deleted elsewhere while you type can be saved again', async ({ page }) => {
@@ -358,7 +399,7 @@ test('a note deleted elsewhere while you type can be saved again', async ({ page
   await back();
   const gone = page.getByTestId('note-gone');
   await expect(gone).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Shared' })).toBeVisible();
+  await expect(tabs(page).filter({ hasText: 'Shared' })).toBeVisible();
   await atEnd(page);
   await page.keyboard.type(' And more.');
   // The same after a reload, when there is no note left to show.
@@ -368,13 +409,14 @@ test('a note deleted elsewhere while you type can be saved again', async ({ page
   await gone.getByRole('button', { name: 'Save as a new note' }).click();
   await expect(title(page)).toHaveValue('Shared');
   await expect(editor(page)).toContainText('Start. My part. And more.');
-  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(tabs(page).filter({ hasText: 'Shared' })).toHaveCount(1);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('cabinet.draft.')))).toEqual([]);
 
   // Deleting it yourself asks once and leaves nothing behind.
   page.once('dialog', (d) => void d.accept());
-  await menu(page, 'Shared', 'Delete');
-  await expect(page.getByTestId('notes-home')).toBeVisible();
+  await pageMenu(page, 'Delete');
+  await expect(title(page)).toHaveCount(0);
+  await expect(tabs(page).filter({ hasText: 'Shared' })).toHaveCount(0);
 });
 
 test('two browser tabs on one note keep what each of them typed', async ({ page, context }) => {
@@ -474,7 +516,7 @@ test('nothing written in a note can run as a script', async ({ page }) => {
   };
   await expect(title(page)).toHaveValue('Hostile');
   await check('.nt-pane:not([hidden]) .cm-content');
-  await pane(page).getByRole('button', { name: 'Read', exact: true }).click();
+  await pageMenu(page, /^Read/);
   await expect(pane(page).getByTestId('note-reading')).toBeVisible();
   await check('[data-testid="note-reading"]');
 });
@@ -489,7 +531,7 @@ test('deleting a folder takes its notes and closes their tabs', async ({ page })
   });
   await menu(page, 'Revision', 'Delete');
   await expect(row(page, 'Revision')).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Exam plan' })).toHaveCount(0);
+  await expect(tabs(page).filter({ hasText: 'Exam plan' })).toHaveCount(0);
   expect(existsSync(join(lib.dir, 'notes/Revision'))).toBe(false);
 });
 
@@ -505,10 +547,10 @@ test('find notes by name and by what they say', async ({ page }) => {
 
 test('fold the list away to just write, without losing the cursor, and bring it back', async ({ page }) => {
   await notes(page);
-  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await folders(page).getByRole('button', { name: 'New note', exact: true }).click();
   await nameNote(page, 'Just writing');
   await page.keyboard.type('One');
-  await page.getByRole('button', { name: 'Fold notes list' }).click();
+  await page.getByRole('button', { name: 'Hide folders' }).click();
   await expect(tree(page)).toBeHidden();
   await page.keyboard.type(' two');
   // ⇧⌘\ from inside the text, next to a bracket the editor would otherwise jump to.
@@ -522,7 +564,7 @@ test('fold the list away to just write, without losing the cursor, and bring it 
   await page.keyboard.press('ControlOrMeta+Shift+\\');
   await page.keyboard.press('ControlOrMeta+\\');
   await expect(tree(page)).toBeHidden();
-  await expect(page.getByTestId('sidebar')).toHaveAttribute('data-folded');
+  await expect(page.getByTestId('sidebar')).toBeHidden();
   await shot(page, 'just-writing.png');
   await page.reload();
   await expect(editor(page)).toContainText('One two (three) four');
@@ -530,36 +572,36 @@ test('fold the list away to just write, without losing the cursor, and bring it 
   await expect(page.getByTestId('notes-list-resize')).toBeHidden();
 
   // From the keyboard, the focus goes from one button to the other.
-  await page.getByRole('button', { name: 'Show notes list' }).focus();
+  await page.getByRole('button', { name: 'Show folders' }).focus();
   await page.keyboard.press('Enter');
   await expect(tree(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Fold notes list' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Hide folders' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Show notes list' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Show folders' })).toBeFocused();
   await page.keyboard.press('Enter');
 });
 
 test('the list’s edge drags to resize it and to fold it, all in one go', async ({ page }) => {
   await notes(page);
-  const list = page.getByRole('region', { name: 'Folders and notes' });
+  const list = folders(page);
   const width = async () => Math.round((await list.boundingBox())?.width ?? 0);
   const edge = page.getByTestId('notes-list-resize');
-  expect(await width()).toBe(252);
+  expect(await width()).toBe(236);
   const h = (await edge.boundingBox())!;
   const x = h.x + h.width / 2;
   await page.mouse.move(x, 400);
   await page.mouse.down();
   await page.mouse.move(x + 100, 400, { steps: 5 });
-  await expect.poll(width).toBe(352);
+  await expect.poll(width).toBe(336);
   await page.mouse.move(x - 240, 400, { steps: 5 });
   await expect(list).toBeHidden();
   await page.mouse.move(x + 60, 400, { steps: 5 });
-  await expect.poll(width).toBe(312);
+  await expect.poll(width).toBe(296);
   await page.mouse.up();
   await page.reload();
-  await expect.poll(width).toBe(312);
+  await expect.poll(width).toBe(296);
   await edge.dblclick();
-  await expect.poll(width).toBe(252);
+  await expect.poll(width).toBe(236);
 });
 
 test('on a phone: the list, then the note, and back', async ({ page }) => {
@@ -572,6 +614,6 @@ test('on a phone: the list, then the note, and back', async ({ page }) => {
   await expect(editor(page)).toContainText('Theirs.');
   await shot(page, 'phone-note.png');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
-  await page.getByRole('button', { name: 'All notes' }).click();
+  await page.getByRole('button', { name: 'Folders' }).click();
   await expect(tree(page)).toBeVisible();
 });

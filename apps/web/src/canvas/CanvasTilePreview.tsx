@@ -22,7 +22,7 @@ export const CanvasTilePreview = memo(function CanvasTilePreview({ preview }: { 
       <svg viewBox={`${x} ${y} ${w} ${h}`} preserveAspectRatio="xMidYMid meet">
         <defs>
           <marker id="cv-tile-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-            <path d="M0,1 L9,5 L0,9 z" fill="var(--color-ink-soft)" />
+            <path d="M0,1 L9,5 L0,9 z" fill="var(--color-faded)" />
           </marker>
         </defs>
         {preview.nodes

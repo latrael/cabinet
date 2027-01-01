@@ -16,10 +16,13 @@ final class AppModel {
     private(set) var phase: Phase = .choosing
     /// The server last connected to, so "Change Server…" can be cancelled.
     private(set) var server: URL?
+    /// The page on screen has a top bar to drag the window by.
+    private(set) var pageDragsWindow = false
 
     @ObservationIgnored let store: ServerStore
     @ObservationIgnored let tokens = DeviceTokenStore.app
     @ObservationIgnored let web: WebController
+    @ObservationIgnored let chrome = WindowChrome()
     @ObservationIgnored private var connectTask: Task<Void, Never>?
 
     init(store: ServerStore = .app) {
@@ -28,6 +31,12 @@ final class AppModel {
         web.onLoadFailure = { [weak self] error in
             self?.webViewFailed(error)
         }
+        web.onPageDrags = { [weak self] drags in
+            self?.pageDragsWindow = drags
+            self?.describeWindow()
+        }
+        web.onZoom = { [weak self] zoom in self?.chrome.zoom = zoom }
+        chrome.onChange = { [weak self] in self?.describeWindow() }
         if let saved = store.serverURL {
             connect(to: saved)
         }
@@ -91,7 +100,7 @@ final class AppModel {
         web.run(command)
     }
 
-    /// ⌘W: closes the open note's tab, or the window when there is none (or another window is in front).
+    /// ⌘W: closes the page's current tab, or the window when only Home is left (or another window is in front).
     func closeTabOrWindow() {
         let window = NSApp.keyWindow
         guard isConnected, let window, window == web.webView.window else {
@@ -101,6 +110,11 @@ final class AppModel {
         web.run(.closeTab) { closed in
             if !closed { window.performClose(nil) }
         }
+    }
+
+    /// The page leaves room for the window's three buttons, except in full screen, where there are none.
+    private func describeWindow() {
+        web.describeWindow(fullScreen: chrome.isFullScreen, zoom: chrome.zoom)
     }
 
     private func webViewFailed(_ error: Error) {

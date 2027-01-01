@@ -57,7 +57,7 @@ test('appearance follows the system, persists overrides, and uses readable token
   for (const appearance of ['light', 'dark', 'catalogue']) {
     await theme.selectOption(appearance);
     await expect(html).toHaveAttribute('data-theme', appearance);
-    const { paper, ratios } = await page.evaluate(() => {
+    const { window, ratios } = await page.evaluate(() => {
       const css = getComputedStyle(document.documentElement);
       const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
       const brightness = (name: string) => {
@@ -73,13 +73,13 @@ test('appearance follows the system, persists overrides, and uses readable token
         ['lamp', 'paper'], ['lamp', 'lamp-wash'], ['brass', 'sidebar'], ['alert', 'alert-wash'], ['on-alert', 'alert'],
         ['on-lamp', 'lamp'], ['on-ink', 'ink'], ['on-highlight', 'highlight'],
       ];
-      return { paper: color('paper'), ratios: pairs.map(([a, b]) => {
+      return { window: color('sidebar'), ratios: pairs.map(([a, b]) => {
         const light = brightness(a);
         const dark = brightness(b);
         return { pair: `${a}/${b}`, ratio: (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05) };
       }) };
     });
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', paper);
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', window);
     for (const { pair, ratio } of ratios) expect(ratio, `${appearance} ${pair}`).toBeGreaterThanOrEqual(4.5);
   }
   await page.reload();

@@ -1,4 +1,4 @@
-// Issue #32: the Canvases sidebar section, the list page, the full-bleed canvas route,
+// Issue #32: Canvases in the sidebar, the list page, the full-bleed canvas route,
 // create / rename / duplicate / delete, "Canvas not found" and the ⌘K commands.
 
 import { existsSync } from 'node:fs';
@@ -24,16 +24,17 @@ test.afterAll(async () => {
 test.beforeEach(async ({ page }) => blockInternet(page));
 
 const canvasFile = (slug: string) => join(lib.dir, 'canvases', `${slug}.canvas`);
-/** The sidebar's Canvas place: current on the list and on every canvas. */
-const canvasPlace = (page: Page) => page.getByTestId('sidebar').getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Canvas' });
+/** Canvases, among the kinds in the sidebar, and each canvas under it. */
+const sidebar = (page: Page) => page.getByTestId('kinds');
+const canvasPlace = (page: Page) => sidebar(page).getByRole('link', { name: /^Canvases/ });
 
 test('the list and creating a canvas that opens at once', async ({ page }) => {
   await page.goto(srv.url + '/canvases');
   await expect(page.getByRole('heading', { name: 'Canvases', level: 1 })).toBeVisible();
   const list = page.getByTestId('canvas-list');
-  // The sample library comes with "Main" (mockup 01).
+  // The sample library comes with "Main".
   await expect(list.locator('[data-canvas="main"]')).toContainText('Main');
-  await expect(list.locator('[data-canvas="main"]')).toContainText(/7 items · 4 arrows · edited /);
+  await expect(list.locator('[data-canvas="main"]')).toContainText(/7 items, 4 arrows/);
   await expect(canvasPlace(page)).toHaveAttribute('aria-current', 'page');
 
   await page.getByTestId('new-canvas').click();
@@ -43,7 +44,9 @@ test('the list and creating a canvas that opens at once', async ({ page }) => {
   await expect(page).toHaveURL(srv.url + '/canvases/untitled-canvas');
   await expect(page.getByTestId('canvas-name')).toContainText('Untitled canvas');
   await expect(page.getByTestId('canvas-empty')).toContainText('An empty canvas');
-  await expect(canvasPlace(page)).toHaveAttribute('data-status', 'active');
+  // It is under Canvases in the sidebar, as the page that is open.
+  await sidebar(page).getByRole('button', { name: 'Show Canvases' }).click();
+  await expect(sidebar(page).getByRole('link', { name: 'Untitled canvas', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(existsSync(canvasFile('untitled-canvas'))).toBe(true);
 
   // A duplicate name gets a number.
@@ -120,13 +123,20 @@ for (const [width, height] of [
     const canvas = page.getByTestId('canvas');
     await expect(canvas).toBeVisible();
     const box = (await canvas.boundingBox())!;
-    const main = (await page.locator('main.app-main').boundingBox())!;
+    // Inside the sheet's hairline.
+    const main = await page.locator('main').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + el.clientLeft, y: r.y + el.clientTop, width: el.clientWidth, height: el.clientHeight };
+    });
     expect(box.x).toBeCloseTo(main.x, 0);
     expect(box.width).toBeCloseTo(main.width, 0);
-    expect(box.y).toBe(0);
-    // On a phone the tab bar sits under the canvas.
-    const tabbar = width <= 760 ? (await page.getByTestId('tabbar').boundingBox())!.height : 0;
-    expect(box.height).toBeCloseTo(height - tabbar, 0);
+    expect(box.y).toBeCloseTo(main.y, 0);
+    expect(box.height).toBeCloseTo(main.height, 0);
+    if (width <= 760) {
+      // On a phone there is nothing above the canvas, and the tab bar sits under it.
+      expect(box.y).toBe(0);
+      expect(box.height).toBeCloseTo(height - (await page.getByTestId('tabbar').boundingBox())!.height, 0);
+    }
     const scroll = await page.evaluate(() => ({
       v: document.documentElement.scrollHeight - document.documentElement.clientHeight,
       h: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -134,38 +144,35 @@ for (const [width, height] of [
     expect(scroll.v).toBeLessThanOrEqual(0);
     expect(scroll.h).toBeLessThanOrEqual(0);
     if (width <= 760) {
-      // Phone: the tab bar stays; the toolbar moves to the bottom above the zoom control.
+      // Phone: the tab bar stays; the dock is at the bottom, and nothing lies on top of it.
       const toolbar = (await page.getByRole('toolbar', { name: 'Canvas tools' }).boundingBox())!;
       const zoom = (await page.getByRole('group', { name: 'Zoom' }).boundingBox())!;
-      expect(toolbar.y + toolbar.height).toBeLessThan(zoom.y);
+      expect(toolbar.y + toolbar.height <= zoom.y || zoom.y + zoom.height <= toolbar.y).toBe(true);
       expect(toolbar.y).toBeGreaterThan(height / 2);
-      await expect(page.getByTestId('tabbar').getByRole('link', { name: 'Canvas' })).toHaveAttribute('data-status', 'active');
+      expect(toolbar.x).toBeGreaterThanOrEqual(0);
+      expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(width);
+      await expect(page.getByTestId('tabbar')).toBeVisible();
     }
   });
 }
 
 test('⌘K creates and opens canvases', async ({ page }) => {
-  await page.goto(srv.url + '/');
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.getByRole('textbox', { name: 'Command' }).fill('canvas');
-  await page.getByRole('button', { name: 'New canvas' }).click();
+  const ask = async (text: string) => {
+    await page.goto(srv.url + '/');
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByRole('dialog').locator('input').first()).toBeFocused();
+    await page.keyboard.type(text);
+  };
+  await ask('new canvas');
+  await page.getByRole('option', { name: 'New canvas', exact: true }).click();
   const dialog = page.getByTestId('canvas-dialog');
   await dialog.getByLabel('Name').fill('From the palette');
   await dialog.getByRole('button', { name: 'Create canvas' }).click();
   await expect(page).toHaveURL(srv.url + '/canvases/from-the-palette');
 
-  await page.goto(srv.url + '/');
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.getByRole('textbox', { name: 'Command' }).fill('open canvas');
-  await page.getByRole('button', { name: 'Open canvas…' }).click();
-  await page.getByRole('textbox', { name: 'Canvas name' }).fill('listen');
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(srv.url + '/canvases/listening-room');
-
-  // Typing a canvas name offers it directly.
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.getByRole('textbox', { name: 'Command' }).fill('Bread');
-  await page.getByRole('button', { name: 'Open canvas “Bread notes”' }).click();
+  await ask('Bread notes');
+  await page.getByRole('option', { name: /^(Open canvas “)?Bread notes/ }).click();
   await expect(page).toHaveURL(srv.url + '/canvases/bread-notes');
 });
 
@@ -173,11 +180,13 @@ test('focus order and visible focus rings on the list', async ({ page }) => {
   await page.goto(srv.url + '/canvases');
   const ring = (loc: ReturnType<Page['locator']>) => loc.evaluate((el) => getComputedStyle(el).outlineStyle);
   const newButton = page.getByTestId('new-canvas');
+  const firstTile = page.getByTestId('canvas-list').locator('.cv-tile-link').first();
+  await expect(firstTile).toBeVisible();
   await newButton.focus();
   await page.keyboard.press('Tab');
-  const firstTile = page.getByTestId('canvas-list').locator('.cv-tile-link').first();
   await expect(firstTile).toBeFocused();
-  expect(await ring(firstTile)).not.toBe('none');
+  // The ring is around the whole card, which is the link.
+  expect(await firstTile.evaluate((el) => getComputedStyle(el, '::after').outlineStyle)).toBe('solid');
   await page.keyboard.press('Tab');
   const menu = page.getByTestId('canvas-list').locator('.cv-tile-menu').first();
   await expect(menu).toBeFocused();

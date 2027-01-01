@@ -58,17 +58,26 @@ export function unionBoxes(boxes: readonly Box[]): Box | null {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
+/** What lies over a plane at its top and bottom, in pixels. */
+export interface Over {
+  top: number;
+  bottom: number;
+}
+const NOTHING_OVER: Over = { top: 0, bottom: 0 };
+
 /**
  * Camera that shows every box inside a viewport of `width` × `height` with `padding` around,
- * never zooming in past `maxScale`. With no boxes, 100% centred on the world origin.
+ * never zooming in past `maxScale`. `over` is what lies on top of the plane at its top and bottom,
+ * in pixels. With no boxes, 100% centred on the world origin.
  */
-export function fitCamera(boxes: readonly Box[], width: number, height: number, padding = 48, maxScale = 1): Camera {
+export function fitCamera(boxes: readonly Box[], width: number, height: number, padding = 48, maxScale = 1, over: Over = NOTHING_OVER): Camera {
   const all = unionBoxes(boxes);
   if (!all) return { x: width / 2, y: height / 2, scale: 1 };
+  const tall = Math.max(1, height - over.top - over.bottom);
   const w = Math.max(1, all.width);
   const h = Math.max(1, all.height);
-  const scale = Math.max(MIN_SCALE, Math.min(maxScale, (width - padding * 2) / w, (height - padding * 2) / h));
-  return { x: (width - w * scale) / 2 - all.x * scale, y: (height - h * scale) / 2 - all.y * scale, scale };
+  const scale = Math.max(MIN_SCALE, Math.min(maxScale, (width - padding * 2) / w, (tall - padding * 2) / h));
+  return { x: (width - w * scale) / 2 - all.x * scale, y: over.top + (tall - h * scale) / 2 - all.y * scale, scale };
 }
 
 /** How the zoom buttons and ⌘ + / − step: the Board multiplies by 1.25, the canvas moves to the next 25%. */
@@ -156,7 +165,7 @@ export function localCameraStorage(prefix: string, storage: Pick<Storage, 'getIt
         const index = readIndex().filter((k) => k !== id);
         index.push(id);
         while (index.length > LIMIT) storage?.removeItem(prefix + index.shift()!);
-        storage?.setItem(prefix + id, JSON.stringify({ x: Math.round(camera.x * 10) / 10, y: Math.round(camera.y * 10) / 10, scale: camera.scale }));
+        storage?.setItem(prefix + id, JSON.stringify({ x: camera.x, y: camera.y, scale: camera.scale }));
         storage?.setItem(indexKey, JSON.stringify(index));
       } catch {
         /* storage blocked or full: the camera lasts for this visit only */

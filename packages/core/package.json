@@ -11,6 +11,11 @@
     "./links": "./src/links.ts",
     "./notes": "./src/notes.ts",
     "./format": "./src/format.ts",
+    "./kinds": "./src/kinds.ts",
+    "./days": "./src/days.ts",
+    "./tasks": "./src/tasks.ts",
+    "./layout": "./src/layout.ts",
+    "./find": "./src/find.ts",
     "./canvas": "./src/canvas.ts",
     "./canvas-place": "./src/canvas-place.ts",
     "./canvas-tidy": "./src/canvas-tidy.ts"

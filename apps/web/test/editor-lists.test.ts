@@ -32,7 +32,7 @@ function blocks(doc: string) {
   });
   return out;
 }
-const html = (md: string) => renderMarkdown(md, () => null, { note: true }).replace(/\n/g, '');
+const html = (md: string) => renderMarkdown(md, () => null, { note: true }).replace(/\n|<div class="md-gap"[^>]*><\/div>/g, '');
 
 describe('a line never changes the one above it', () => {
   test('no headings from what is typed under a line', () => {

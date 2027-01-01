@@ -1,12 +1,15 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isDay } from './days.ts';
+import { nameLinks } from './format.ts';
 import type { IndexRecord } from './item.ts';
+import type { KindMatch } from './kinds.ts';
 import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
-import type { ItemSummary, LinkKind, MatchField, SearchHit } from './types.ts';
+import type { ItemSummary, LinkKind, MatchField, SearchHit, Task } from './types.ts';
 
-const SCHEMA_VERSION = '7';
+const SCHEMA_VERSION = '11';
 
 export interface ListQuery {
   type?: string | string[];
@@ -19,6 +22,25 @@ export interface ListQuery {
   limit?: number;
   offset?: number;
   excludeTypes?: string[];
+  /** Items of a kind (see `kindMatch` in kinds.ts). */
+  kind?: KindMatch;
+  /** Field → value. A list field matches when the value is in it. */
+  fields?: Record<string, string>;
+  /** ISO times: made at or after `from` and before `to`. */
+  created?: [from: string, to: string];
+  updated?: [from: string, to: string];
+}
+
+export interface TaskQuery {
+  done?: boolean;
+  itemId?: string;
+  /** Only dated tasks, due on or before this day or month. */
+  dueBy?: string;
+  /** Only dated tasks, due on or after this day or month. */
+  dueFrom?: string;
+  /** ISO time: only in items changed since. */
+  since?: string;
+  limit?: number;
 }
 
 export interface Backlink {
@@ -44,14 +66,16 @@ export interface SearchOptions {
   tag?: string;
   limit?: number;
   excludeIds?: string[];
+  /** Look only at these. */
+  ids?: string[];
 }
 
 type Row = Record<string, any>;
 
 const SUMMARY_COLS =
-  'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category';
+  'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category, kind, fields, tasks_open, tasks_done';
 
-export function rowToSummary(r: Row): ItemSummary {
+function rowToSummary(r: Row): ItemSummary {
   return {
     id: r.id,
     path: r.path,
@@ -75,6 +99,9 @@ export function rowToSummary(r: Row): ItemSummary {
     durationSeconds: r.duration_seconds ?? undefined,
     capturedVia: r.captured_via ?? undefined,
     category: r.category ?? undefined,
+    kind: r.kind ?? undefined,
+    fields: r.fields ? JSON.parse(r.fields) : undefined,
+    tasks: r.tasks_open || r.tasks_done ? { open: r.tasks_open, done: r.tasks_done } : undefined,
   };
 }
 
@@ -123,6 +150,7 @@ export class LibraryIndex {
       this.db.exec(`
         DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS links; DROP TABLE IF EXISTS keys;
         DROP TABLE IF EXISTS tags; DROP TABLE IF EXISTS item_collections; DROP TABLE IF EXISTS fts;
+        DROP TABLE IF EXISTS tasks;
       `);
     }
     this.db.exec(`
@@ -138,12 +166,15 @@ export class LibraryIndex {
         tags TEXT, collections TEXT,
         url TEXT, site TEXT, cover TEXT, attachment TEXT,
         excerpt TEXT, extraction TEXT, project_status TEXT, page_count INTEGER, duration_seconds REAL,
-        captured_via TEXT, category TEXT,
+        captured_via TEXT, category TEXT, kind TEXT, fields TEXT, tasks_open INTEGER NOT NULL DEFAULT 0, tasks_done INTEGER NOT NULL DEFAULT 0,
         hash TEXT NOT NULL, mtime REAL,
         notes TEXT, content TEXT
       );
       CREATE INDEX IF NOT EXISTS items_type ON items(type);
       CREATE INDEX IF NOT EXISTS items_created ON items(created);
+      CREATE INDEX IF NOT EXISTS items_kind ON items(kind);
+      CREATE TABLE IF NOT EXISTS tasks (item_id TEXT NOT NULL, line INTEGER NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL, due TEXT);
+      CREATE INDEX IF NOT EXISTS tasks_item ON tasks(item_id);
       CREATE TABLE IF NOT EXISTS links (
         src TEXT NOT NULL, target TEXT NOT NULL, target_key TEXT NOT NULL, kind TEXT NOT NULL,
         alias TEXT, context TEXT, section TEXT, ord INTEGER NOT NULL
@@ -193,7 +224,7 @@ export class LibraryIndex {
   }
 
   clear() {
-    this.db.exec('DELETE FROM items; DELETE FROM links; DELETE FROM keys; DELETE FROM tags; DELETE FROM item_collections; DELETE FROM fts;');
+    this.db.exec('DELETE FROM items; DELETE FROM links; DELETE FROM keys; DELETE FROM tags; DELETE FROM item_collections; DELETE FROM fts; DELETE FROM tasks;');
   }
 
   upsert(rec: IndexRecord, mtime = 0) {
@@ -207,20 +238,21 @@ export class LibraryIndex {
       s.id, s.path, s.slug, s.type, s.title, s.status, s.created, s.updated, s.why ?? null,
       JSON.stringify(s.tags), JSON.stringify(s.collections), s.url ?? null, s.site ?? null, s.cover ?? null,
       s.attachment ?? null, s.excerpt ?? null, s.extraction ?? null, s.projectStatus ?? null,
-      s.pageCount ?? null, s.durationSeconds ?? null, s.capturedVia ?? null, s.category ?? null, rec.item.hash, mtime, rec.notes, rec.content,
+      s.pageCount ?? null, s.durationSeconds ?? null, s.capturedVia ?? null, s.category ?? null,
+      s.kind ?? null, s.fields ? JSON.stringify(s.fields) : null, s.tasks?.open ?? 0, s.tasks?.done ?? 0, rec.item.hash, mtime, rec.notes, rec.content,
     ];
     let n: number;
     if (existing) {
       n = existing.n;
       this.stmt(
         `UPDATE items SET id=?, path=?, slug=?, type=?, title=?, status=?, created=?, updated=?, why=?, tags=?, collections=?,
-         url=?, site=?, cover=?, attachment=?, excerpt=?, extraction=?, project_status=?, page_count=?, duration_seconds=?, captured_via=?, category=?, hash=?, mtime=?, notes=?, content=? WHERE n=?`,
+         url=?, site=?, cover=?, attachment=?, excerpt=?, extraction=?, project_status=?, page_count=?, duration_seconds=?, captured_via=?, category=?, kind=?, fields=?, tasks_open=?, tasks_done=?, hash=?, mtime=?, notes=?, content=? WHERE n=?`,
       ).run(...(values as any[]), n);
       this.stmt('DELETE FROM fts WHERE rowid = ?').run(n);
     } else {
       const r = this.stmt(
         `INSERT INTO items (id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover,
-         attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category, hash, mtime, notes, content) VALUES (${values.map(() => '?').join(',')})`,
+         attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category, kind, fields, tasks_open, tasks_done, hash, mtime, notes, content) VALUES (${values.map(() => '?').join(',')})`,
       ).run(...(values as any[]));
       n = Number(r.lastInsertRowid);
     }
@@ -239,6 +271,8 @@ export class LibraryIndex {
     for (const t of new Set(s.tags.map((t) => t.toLowerCase()))) this.stmt('INSERT INTO tags (item_id, tag) VALUES (?,?)').run(s.id, t);
     this.stmt('DELETE FROM item_collections WHERE item_id = ?').run(s.id);
     for (const c of new Set(s.collections)) this.stmt('INSERT INTO item_collections (item_id, name) VALUES (?,?)').run(s.id, c);
+    this.stmt('DELETE FROM tasks WHERE item_id = ?').run(s.id);
+    for (const t of rec.tasks) this.stmt('INSERT INTO tasks (item_id, line, text, done, due) VALUES (?,?,?,?,?)').run(s.id, t.line, t.text, t.done ? 1 : 0, t.due ?? null);
   }
 
   remove(id: string) {
@@ -250,6 +284,7 @@ export class LibraryIndex {
     this.stmt('DELETE FROM keys WHERE item_id = ?').run(id);
     this.stmt('DELETE FROM tags WHERE item_id = ?').run(id);
     this.stmt('DELETE FROM item_collections WHERE item_id = ?').run(id);
+    this.stmt('DELETE FROM tasks WHERE item_id = ?').run(id);
   }
 
   // ---------------------------------------------------------------- lookups
@@ -260,15 +295,26 @@ export class LibraryIndex {
     return m;
   }
 
+  private summary(r: Row): ItemSummary {
+    const s = rowToSummary(r);
+    if (s.excerpt?.includes('[[')) s.excerpt = nameLinks(s.excerpt, (target) => this.titleOf(target));
+    return s;
+  }
+
+  private titleOf(target: string): string | undefined {
+    const id = this.resolve(target);
+    return id ? (this.stmt('SELECT title FROM items WHERE id = ?').get(id) as Row | undefined)?.title : undefined;
+  }
+
   getSummary(id: string): ItemSummary | undefined {
     const r = this.stmt(`SELECT ${SUMMARY_COLS} FROM items WHERE id = ?`).get(id) as Row | undefined;
-    return r ? rowToSummary(r) : undefined;
+    return r ? this.summary(r) : undefined;
   }
 
   getSummaries(ids: string[]): ItemSummary[] {
     if (!ids.length) return [];
     const rows = this.db.prepare(`SELECT ${SUMMARY_COLS} FROM items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Row[];
-    const byId = new Map(rows.map((r) => [r.id, rowToSummary(r)]));
+    const byId = new Map(rows.map((r) => [r.id, this.summary(r)]));
     return ids.map((id) => byId.get(id)).filter((x): x is ItemSummary => !!x);
   }
 
@@ -314,6 +360,24 @@ export class LibraryIndex {
       where += ' AND i.id IN (SELECT item_id FROM item_collections WHERE name = ?)';
       params.push(q.collection);
     }
+    if (q.kind) {
+      const marks = (list: unknown[]) => list.map(() => '?').join(',') || 'NULL';
+      where += ` AND (i.kind = ? OR ((i.kind IS NULL OR i.kind NOT IN (${marks(q.kind.known)})) AND i.type IN (${marks(q.kind.types)})))`;
+      params.push(q.kind.id, ...q.kind.known, ...q.kind.types);
+      // A template for a project isn't one.
+      where += " AND i.path NOT LIKE 'notes/Templates/%'";
+    }
+    for (const [field, value] of Object.entries(q.fields ?? {})) {
+      // A name with a quote in it can't be a field, so there is nothing to escape.
+      where += ' AND EXISTS (SELECT 1 FROM json_each(i.fields, ?) f WHERE lower(f.value) = lower(?))';
+      params.push(`$."${field.replace(/"/g, '')}"`, value);
+    }
+    for (const col of ['created', 'updated'] as const) {
+      const range = q[col];
+      if (!range) continue;
+      where += ` AND i.${col} >= ? AND i.${col} < ?`;
+      params.push(...range);
+    }
     if (q.q) {
       const fq = ftsQuery(q.q);
       if (fq) {
@@ -327,7 +391,45 @@ export class LibraryIndex {
     const rows = this.db
       .prepare(`SELECT ${SUMMARY_COLS.split(', ').map((c) => 'i.' + c).join(', ')} FROM items i ${where} ORDER BY ${sort} ${order}, i.id ${order} LIMIT ? OFFSET ?`)
       .all(...(params as any[]), q.limit ?? 100, q.offset ?? 0) as Row[];
-    return { items: rows.map(rowToSummary), total };
+    return { items: rows.map((r) => this.summary(r)), total };
+  }
+
+  /** The daily notes of these days. */
+  dayNotes(from: string, to: string): ItemSummary[] {
+    const rows = this.stmt(`SELECT ${SUMMARY_COLS} FROM items WHERE kind = 'day' AND type = 'note' AND slug BETWEEN ? AND ? ORDER BY slug, path`).all(from, to) as Row[];
+    return rows.filter((r) => isDay(r.slug)).map((r) => this.summary(r));
+  }
+
+  /** How many items there are by the kind they name and by type, archived ones and templates left out. */
+  kindCounts(): Array<{ kind: string | null; type: string; count: number }> {
+    return (this.stmt("SELECT kind, type, count(*) c FROM items WHERE status != 'archived' AND path NOT LIKE 'notes/Templates/%' GROUP BY kind, type").all() as Row[]).map((r) => ({ kind: r.kind, type: r.type, count: r.c }));
+  }
+
+  /** The checkboxes in the library, dated ones first. Archived items and templates are left out. */
+  tasks(q: TaskQuery = {}): Task[] {
+    const params: unknown[] = [];
+    let where = "i.status != 'archived' AND i.path NOT LIKE 'notes/Templates/%'";
+    if (q.done !== undefined) where += ` AND t.done = ${q.done ? 1 : 0}`;
+    if (q.itemId) {
+      where += ' AND t.item_id = ?';
+      params.push(q.itemId);
+    }
+    if (q.dueBy) {
+      where += ' AND t.due IS NOT NULL AND t.due <= ?';
+      params.push(q.dueBy);
+    }
+    if (q.dueFrom) {
+      where += ' AND t.due >= ?';
+      params.push(q.dueFrom);
+    }
+    if (q.since) {
+      where += ' AND i.updated >= ?';
+      params.push(q.since);
+    }
+    const rows = this.db
+      .prepare(`SELECT t.item_id, t.line, t.text, t.done, t.due FROM tasks t JOIN items i ON i.id = t.item_id WHERE ${where} ORDER BY t.due IS NULL, t.due, i.updated DESC, t.item_id, t.line LIMIT ?`)
+      .all(...(params as any[]), q.limit ?? -1) as Row[];
+    return rows.map((r) => ({ itemId: r.item_id, line: r.line, text: r.text, done: !!r.done, due: r.due ?? undefined }));
   }
 
   counts(): Record<string, number> {
@@ -508,6 +610,10 @@ export class LibraryIndex {
       where += ` AND i.id NOT IN (${opts.excludeIds.map(() => '?').join(',')})`;
       params.push(...opts.excludeIds);
     }
+    if (opts.ids) {
+      where += ' AND i.id IN (SELECT value FROM json_each(?))';
+      params.push(JSON.stringify(opts.ids));
+    }
     const S = (col: number) => `snippet(fts, ${col}, '«', '»', '…', 14)`;
     const rows = this.db
       .prepare(
@@ -520,7 +626,7 @@ export class LibraryIndex {
       )
       .all(...(params as any[]), limit) as Row[];
     return rows.map((r) => {
-      const summary = rowToSummary(r);
+      const summary = this.summary(r);
       const has = (s: string | null) => !!s && s.includes('«');
       let field: MatchField;
       let snippet: string;
@@ -552,7 +658,8 @@ export class LibraryIndex {
     );
     const keys = (this.db.prepare('SELECT key, item_id, priority FROM keys ORDER BY item_id, key').all() as Row[]).map((r) => ({ ...r }));
     const tags = (this.db.prepare('SELECT item_id, tag FROM tags ORDER BY item_id, tag').all() as Row[]).map((r) => ({ ...r }));
-    return { items, links, keys, tags };
+    const tasks = (this.db.prepare('SELECT item_id, line, text, done, due FROM tasks ORDER BY item_id, line').all() as Row[]).map((r) => ({ ...r }));
+    return { items, links, keys, tags, tasks };
   }
 }
 

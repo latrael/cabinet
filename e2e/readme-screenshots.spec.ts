@@ -1,19 +1,18 @@
-// README screenshots: docs/readme/<name>-<theme>.png, light and dark, from the synthetic sample
-// library. Each screen is captured at 2x and framed as a window on a soft backdrop.
+// The pictures in the README (docs/readme/<name>-<theme>.png, light and dark, each framed as a window) and the
+// pages of the screen tour that no other test takes (docs/screenshots). All from a made-up library.
 //
 //   pnpm exec playwright test e2e/readme-screenshots.spec.ts
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
-import { ROOT, blockInternet, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
+import { ROOT, blockInternet, shot, startCabinet, type ServerHandle } from './helpers.ts';
+import { homeBaseLibrary, idOf } from './home-base.ts';
 
 const OUT = join(ROOT, 'docs/readme');
 const VIEW = { width: 1440, height: 900 };
 const THEMES = ['light', 'dark'] as const;
 type Theme = (typeof THEMES)[number];
-
-const ARTICLE = '01KT4WEJR0Y2N14XGJZR7NJ59V'; // Japanese listening rooms
 
 const PROFILE = `# How Sam works
 
@@ -30,36 +29,44 @@ Plain words, short paragraphs, real numbers. Tables when comparing.
 Look things up in my library before guessing. Ask before buying anything.
 `;
 
-const LECTURE = `How much the quantity people buy moves when the price does. Builds on [[supply-and-demand]].
+const LECTURE = `How long a sound stays in a room after it stops. Builds on [[lecture-2-bass-and-corners]].
 
-## Formula
 $$
-\\varepsilon_d = \\frac{\\%\\,\\Delta Q_d}{\\%\\,\\Delta P}
+T_{60} = 0.161 \\, \\frac{V}{A}
 $$
 
-- Above 1 is **elastic**: a small rise in price loses a lot of buyers
-- Below 1 is **inelastic**: ==people keep buying anyway==
+- A **big** room with hard walls rings for seconds
+- A **small** one full of books is done in a third of one
+- For talking, aim for ==under half a second==
 
-> [!tip] For the exam
-> Draw both curves and shade the change in revenue.
+> [!gold|half] For the reading corner
+> 28 cubic metres, so about 9 square metres of something soft. The rug is four of them.
 
-## Reading
-- [x] Chapter 5
-- [ ] Problem set 3, due Friday
-- [ ] Compare with [[consumer-surplus]]
+> [!purple|half] Ask next week
+> Does a paper lantern count for anything, or is it too light?
+
+- [x] Measure the room
+- [ ] Clap test with the rug and without it
+- [ ] Read the chapter in [[room-acoustics-primer]]
 `;
 
-let library: ReturnType<typeof tempLibrary>;
+/** What an agent noticed, for "Found overnight". */
+const FINDS = [
+  { type: 'link', text: 'The glue tests answer a question the paper lantern still has open.', items: ['glue-tests', 'paper-lantern'] },
+  { type: 'link', text: 'What makes a room calm and How rooms sound keep coming back to the same rule.', items: ['what-makes-a-room-calm', 'how-rooms-sound'] },
+];
+
+let library: ReturnType<typeof homeBaseLibrary>;
 let server: ServerHandle;
 let framer: Browser;
 let lecture: string;
 
 test.use({ viewport: VIEW, deviceScaleFactor: 2 });
-test.describe.configure({ mode: 'serial', timeout: 120_000 });
+test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
 test.beforeAll(async () => {
   mkdirSync(OUT, { recursive: true });
-  library = tempLibrary();
+  library = homeBaseLibrary();
   const out = spawnSync(process.execPath, [join(ROOT, 'apps/cli/src/main.ts'), 'token', 'claude', '--library', library.dir], { encoding: 'utf8' });
   const token = /cab_[A-Za-z0-9_-]+/.exec(out.stdout)![0];
   server = await startCabinet(library.dir);
@@ -73,85 +80,85 @@ test.afterAll(async () => {
   library?.cleanup();
 });
 
+/** Open a page and wait for what it is about, and for its pictures. */
+async function open(page: Page, path: string, ready: (page: Page) => Promise<unknown>) {
+  await page.goto(server.url + path);
+  await ready(page);
+  await settle(page);
+}
+
+const PAGES = {
+  home: (page: Page) => open(page, '/', (p) => expect(p.getByTestId('home').getByText('The glue tests answer')).toBeVisible()),
+  arrange: async (page: Page) => {
+    await PAGES.home(page);
+    await page.getByRole('button', { name: 'Arrange', exact: true }).click();
+    await expect(page.getByTestId('home-tray')).toBeVisible();
+    await settle(page);
+  },
+  project: (page: Page) => open(page, `/notes/${idOf('paper-lantern')}`, (p) => expect(p.getByTestId('fields').first()).toBeVisible()),
+  board: (page: Page) => open(page, '/k/idea', (p) => expect(p.getByTestId('kind-page').getByText('A lamp that dims as you read')).toBeVisible()),
+  day: (page: Page) => open(page, '/today', (p) => expect(p.getByTestId('day-note').getByText('The ribs are sanded')).toBeVisible()),
+  tasks: (page: Page) => open(page, '/tasks', (p) => expect(p.getByText('Glue the last three ribs').first()).toBeVisible()),
+  search: async (page: Page) => {
+    await PAGES.home(page);
+    await page.getByTestId('sidebar-search').click();
+    await page.getByTestId('palette').getByRole('combobox').fill('light #lighting ');
+    await expect(page.getByTestId('find-preview')).toBeVisible();
+    await settle(page);
+  },
+  beside: async (page: Page) => {
+    await open(page, `/notes/${idOf('idea-listening-hour')}`, (p) => expect(p.getByTestId('notes-editor')).toBeVisible());
+    await page.getByTestId('notes-editor').locator('.cm-wikilink').first().click({ modifiers: ['Shift'] });
+    await expect(page.getByTestId('beside').getByTestId('reader')).toBeVisible();
+    await settle(page);
+  },
+  canvas: async (page: Page) => {
+    await open(page, '/canvases/main', (p) => expect(p.getByText('Saved', { exact: true })).toBeVisible());
+    await expect(page.locator('[data-node-id="n-lamp"] .cv-cover img')).toHaveJSProperty('complete', true);
+  },
+  notes: (page: Page) => open(page, `/notes/${lecture}`, (p) => expect(p.locator('.cm-content .katex-display')).toBeVisible()),
+  profile: (page: Page) => open(page, '/profile', (p) => expect(p.getByText('Put measurements in centimetres first.')).toBeVisible()),
+};
+
 for (const theme of THEMES) {
   test(`README screenshots (${theme})`, async ({ page }) => {
-    await blockInternet(page);
-    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-    await page.addInitScript((t) => {
-      localStorage.setItem('cabinet:theme', t);
-      localStorage.setItem('cabinet.notes.open', JSON.stringify(['Econ 101', 'Econ 101/Week 3']));
-      localStorage.setItem('cabinet.notes.side', '1');
-      localStorage.setItem('cabinet.canvas.camera.main', JSON.stringify({ x: 40, y: 70, scale: 0.9 }));
-      localStorage.setItem('cabinet.canvas.camera.#index', JSON.stringify(['main']));
-    }, theme);
-    const save = (name: string) => capture(page, name, theme);
-
-    await page.goto(server.url + '/');
-    await expect(page.getByTestId('today-card').filter({ hasText: 'Inside a Tokyo listening bar' })).toBeVisible();
-    await settle(page);
-    await save('today');
-
-    await page.goto(server.url + '/library');
-    await page.getByTestId('search-input').fill('warm light');
-    await expect(page.getByTestId('match-field').first()).toBeVisible();
-    await settle(page);
-    await save('search');
-
-    await page.goto(`${server.url}/item/${ARTICLE}`);
-    await expect(page.getByTestId('reader')).toBeVisible();
-    await settle(page);
-    await save('reader');
-
-    await page.goto(`${server.url}/canvases/main`);
-    await expect(page.getByTestId('canvas')).toBeVisible();
-    await expect(page.locator('[data-node-id="n-lamp"] .cv-cover img')).toHaveJSProperty('complete', true);
-    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-    await settle(page);
-    await capture(page, 'canvas', theme, { keepStatus: true });
-
-    await page.goto(`${server.url}/notes/${lecture}`);
-    await expect(page.locator('.cm-content .katex-display')).toBeVisible();
-    await expect(page.locator('.cm-l-callout-title')).toHaveText('For the exam');
-    await expect(page.getByTestId('backlinks')).toContainText('Exam plan');
-    await settle(page);
-    await save('notes');
-
-    await page.goto(server.url + '/profile');
-    await expect(page.getByTestId('profile-title')).toHaveText('How Sam works');
-    await expect(page.getByText('Put measurements in centimetres first.')).toBeVisible();
-    await settle(page);
-    await save('profile');
+    await start(page, theme);
+    for (const name of ['home', 'arrange', 'project', 'board', 'day', 'search', 'beside', 'canvas', 'notes', 'profile'] as const) {
+      await PAGES[name](page);
+      await capture(page, name, theme, { keepStatus: name === 'canvas' });
+    }
   });
 }
 
-/** Two fresh captures for Today, a profile, and an agent's suggested edit to it. */
+test.describe('the screen tour', () => {
+  test.use({ viewport: { width: 1440, height: 940 }, deviceScaleFactor: 1 });
+  test('README screenshots: what the other tests leave out', async ({ page }) => {
+    await start(page, 'light');
+    const tour = { home: '00-home', day: '20-day', tasks: '21-tasks', project: '22-project', board: '23-board', search: '24-search', profile: '17-profile' } as const;
+    for (const [name, file] of Object.entries(tour)) {
+      await PAGES[name as keyof typeof tour](page);
+      await shot(page, `${file}.png`);
+    }
+    await page.goto(server.url + '/settings/capture');
+    await expect(page.getByText('Device tokens')).toBeVisible();
+    await settle(page);
+    await shot(page, '18-capture-settings.png');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await PAGES.home(page);
+    await shot(page, '19-home-phone.png');
+  });
+});
+
+async function start(page: Page, theme: Theme) {
+  await blockInternet(page);
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+  await page.addInitScript((t) => localStorage.setItem('cabinet:theme', t), theme);
+}
+
+/** A lecture, a profile with an edit an agent suggests, and what an agent found. */
 async function seed(token: string) {
-  await send('POST', '/api/items', {
-    type: 'text',
-    title: 'Light the wall, not the room',
-    status: 'inbox',
-    tags: ['lighting', 'idea'],
-    captured_via: 'telegram',
-    frontmatter: { summary: 'Lamps below eye level, aimed at a pale wall, make a small room feel calm without feeling dark.' },
-    body: 'Lamps below eye level, aimed at a pale wall.\n\n## Related\n- [[what-makes-a-room-calm]]: the same rule, from your own notes\n- [[paper-lamp-photo]]: the glow you saved in June\n',
-  });
-  await send('POST', '/api/items', {
-    type: 'video',
-    title: 'Inside a Tokyo listening bar',
-    status: 'inbox',
-    tags: ['audio', 'interiors'],
-    captured_via: 'ios',
-    frontmatter: {
-      source: { url: 'https://www.youtube.com/watch?v=example', site: 'youtube.com' },
-      summary: 'A ten-minute tour of a twelve-seat bar built around one record player, low lamps and a cedar counter.',
-    },
-    body: 'A tour of a small listening bar.\n\n## Related\n- [[japanese-listening-rooms]]: you saved the article in June\n- [[listening-bar-counter]]: the same counter\n',
-  });
-  await send('POST', '/api/notes', { title: 'Supply and demand', folder: 'Econ 101/Week 2', body: 'Where the two curves meet.' });
-  await send('POST', '/api/notes', { title: 'Consumer surplus', folder: 'Econ 101/Week 3', body: 'What buyers would have paid, minus what they did pay.' });
-  const note = await send('POST', '/api/notes', { title: 'Price elasticity', folder: 'Econ 101/Week 3', tags: ['econ'], body: LECTURE });
+  const note = await send('POST', '/api/notes', { title: 'Lecture 3: How long a room rings', kind: 'class', fields: { stage: 'In progress', course: ['[[how-rooms-sound]]'] }, tags: ['acoustics'], body: LECTURE });
   lecture = note.item.id;
-  await send('POST', '/api/notes', { title: 'Exam plan', folder: 'Econ 101', body: 'Start with [[price-elasticity]], then everything in [[Econ 101/Week 2/]].' });
   const current = await (await fetch(server.url + '/api/profile')).json();
   await send('PUT', '/api/profile', { text: PROFILE, baseHash: current.hash || undefined });
   await mcp(token, 'suggest_profile_edit', {
@@ -160,6 +167,7 @@ async function seed(token: string) {
     reason: 'Corrected it twice while planning the reading corner.',
     thread_title: 'Reading corner lamp',
   });
+  for (const find of FINDS) await mcp(token, 'leave_find', find);
 }
 
 async function send(method: string, path: string, json: unknown) {
@@ -183,7 +191,9 @@ async function mcp(token: string, name: string, args: Record<string, unknown>) {
 async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all([...document.images].map((img) => (img.complete ? null : img.decode().catch(() => null))));
+    // Pictures that are hidden or further down only load when they come into view, so this stops waiting at some point.
+    const loaded = Promise.all([...document.images].map((img) => (img.complete ? null : img.decode().catch(() => null))));
+    await Promise.race([loaded, new Promise((done) => setTimeout(done, 3000))]);
   });
   await page.mouse.move(VIEW.width - 4, VIEW.height - 4);
   await page.waitForTimeout(300);

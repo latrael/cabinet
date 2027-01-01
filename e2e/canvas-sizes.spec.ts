@@ -57,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 test('the list tile draws a canvas with zero and negative sizes without errors', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto(`${srv.url}/canvases`);
-  const tile = page.getByTestId('canvas-list').locator('.cv-tile-link', { hasText: 'Odd sizes' });
+  const tile = page.getByTestId('canvas-list').locator('.cv-tile', { hasText: 'Odd sizes' });
   await expect(tile).toBeVisible();
   const rects = tile.locator('.cv-tile-preview rect.cv-tile-card, .cv-tile-preview rect.cv-tile-group');
   await expect(rects).toHaveCount(4);
