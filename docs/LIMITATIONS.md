@@ -63,6 +63,17 @@ Not verified, or not supported:
 - **Real Obsidian.** Round trips are checked at the file level; no vault was opened in Obsidian.
 - Overlapping arrow labels are not moved apart. Two canvases edited within the same second can swap places in the list, because file times have one-second resolution.
 
+## The home base
+
+Kinds, daily notes, tasks, Home, finds and the search filters are tested in `packages/core/test/home-base.test.ts` and `apps/server/test/home.test.ts`. Every agent tool for them is tested in `packages/mcp/test/home-base.test.ts`, and `e2e/agents.spec.ts` checks that what an agent changes shows in the open app. Not supported, or worth knowing:
+
+- **Agents can't do everything you can.** They can't delete a kind, change the width of a column on Home, or put a new column anywhere but on the right. To rename a stage they add the new one, move the items and remove the old one.
+- **Days go by one time zone:** the one your browser last had, or the computer's own if no browser has said. Travel moves the edges of past days too, because what was made on a day is worked out from UTC times.
+- **Tasks don't repeat and don't remind you.** A date only says where they show.
+- **Finds without a language model are simple:** two items that share rare tags and aren't linked, and active projects that went quiet for ten days.
+- **A find left by a local agent** (`cabinet mcp`) shows the next time the page loads its data. Changes to kinds, Home and pins from there show within about a second.
+- **Words that look like filters.** `kind:`, `stage:`, `tag:`, `made:` and the names of your fields are read as filters in a search. One that means nothing is looked for as words.
+
 ## Notes
 
 The Notes page (`e2e/notes.spec.ts`, `packages/core/test/notes.test.ts`, `apps/server/test/notes.test.ts`) is tested for folders, moves and renames that keep links, tabs, templates, embeds, live formatting, offline edits, edits made elsewhere at the same time, deletions elsewhere, and a phone-sized screen. Not supported, or worth knowing:
@@ -75,7 +86,7 @@ The Notes page (`e2e/notes.spec.ts`, `packages/core/test/notes.test.ts`, `apps/s
 
 ## Data and recovery
 
-Markdown and attachments are durable library content. The search index and embedding cache are rebuildable; chat history, unaccepted suggestions/digests, opens and Telegram deduplication state in `.cabinet/state.sqlite` are not reconstructable exactly from Markdown. Saving a chat answer as a note makes that answer normal library content.
+Markdown and attachments are durable library content. The search index and embedding cache are rebuildable; chat history, unaccepted suggestions/digests, finds, opens and Telegram deduplication state in `.cabinet/state.sqlite` are not reconstructable exactly from Markdown. Saving a chat answer as a note makes that answer normal library content.
 
 Content ZIPs exclude secrets, state, cache and index. They are useful for portable content/history, not complete backups of sessions, keys or chats. Full backups require a stopped copy of the entire library. Existing destination secrets are preserved during restore, while a fresh destination requires reconfiguration. The current ZIP exporter can include trash/other files in the library outside its explicit exclusions.
 
@@ -93,7 +104,7 @@ Background jobs (extraction, PDF text, transcription, YouTube transcripts, enric
 - Keyword search works offline. Meaning search requires embeddings and initially takes time to index a library; its brute-force vector comparison is intended for personal-scale collections.
 - Ollama is a separate service; the app does not start it or download its models. The Docker image does not include AI/speech models or GPU configuration. Container connectivity to host Ollama must be configured.
 - Enrichment is applied automatically by default (title when the captured one is a placeholder, summary, tags, category, up to three related links), each as a git commit authored `cabinet`. Settings can switch back to suggestions that wait for acceptance. Quality depends on the configured model; small local models write plainer summaries.
-- MCP tools can capture and write notes when invoked; agents cannot write the profile, only suggest edits.
+- MCP tools can capture and write when invoked. They tell an agent to wait until you ask, but can't make it; the git history shows what it did. Agents cannot write the profile, only suggest edits.
 - Source fetches, remote images/video embeds and Telegram use the network. Transcription itself is local; configured hosted AI sends relevant text/context to that provider. “Local-first” does not mean every optional integration is offline.
 
 ## Access and operations

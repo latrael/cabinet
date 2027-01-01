@@ -2,9 +2,9 @@
 
 # Cabinet
 
-**Save ideas from anywhere. Cabinet reads them, files them and links them for you.**
+**A home base for your projects, your ideas and everything you save. You arrange it yourself.**
 
-Links, videos, PDFs, voice memos and stray thoughts end up in one library of plain Markdown on your own machine. Your AI tools can look things up in it and learn how you work.
+Your pages, your day, your tasks and the links you keep are in one place, as plain Markdown on your own machine. Your AI tools can use all of it when you ask.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-1f1d1a.svg)](LICENSE)
 [![Node.js 24.12+](https://img.shields.io/badge/node-24.12%2B-1f1d1a.svg)](https://nodejs.org/)
@@ -15,40 +15,67 @@ Links, videos, PDFs, voice memos and stray thoughts end up in one library of pla
 
 <br>
 
+<!-- NEW SCREENSHOT: Home (docs/readme/home-light.png, home-dark.png), in place of the picture below. -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/today-dark.png">
-  <img alt="Today in Cabinet: new captures with summaries, tags and what they connect to, plus older items from your past" src="docs/readme/today-light.png">
+  <img alt="What came in lately, with summaries, tags and what each thing connects to" src="docs/readme/today-light.png">
 </picture>
 
 </div>
 
 ## Why Cabinet
 
-- **Saving should take one tap.** Share from your iPhone, dictate a thought, forward an email, message Telegram, or paste. Cabinet never asks a question first.
-- **Sorting should happen without you.** Cabinet extracts the text, writes a title, a summary and tags, and links each new thing to what you already have.
-- **Your AI tools should know you.** One short profile tells them how you work, and [MCP](docs/AGENTS-MCP.md) lets them search your library when a request needs it.
+- **You decide how it is laid out.** You choose what is on Home, which kinds of things there are and what each one keeps track of.
+- **Saving takes one tap.** Share from your iPhone, dictate a thought, forward an email, message Telegram, or paste. Cabinet reads what you saved, gives it a title, a summary and tags, and links it to what you have.
+- **Your AI tools can use it too.** They can find what you saved, add to your day, tick off a task or move a project along, each time you ask.
 
-Everything is a Markdown file under Git in a folder you own. Open it in any editor or in Obsidian, and undo any change with `git revert`.
+Everything is a Markdown file under Git in a folder you own. Open it in any editor, and undo any change with `git revert`.
 
 ## What you can do
 
 <table>
 <tr>
 <td width="50%" valign="top">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/search-dark.png">
-  <img alt="The library with a search for warm light and where each result matched" src="docs/readme/search-light.png">
-</picture>
-<h3>Find anything</h3>
-Search by keyword or meaning, filter by kind and tag, and see where each result matched.
+<!-- NEW SCREENSHOT: Home being arranged, or a second Home with other blocks. -->
+<h3>Arrange your Home</h3>
+Put blocks where you want them: a picture, today's note, what is on deck, the projects you are working on, a calendar, a canvas, your own words. Pin what you use most in the sidebar.
 </td>
 <td width="50%" valign="top">
+<!-- NEW SCREENSHOT: a project page, with its cover, fields and coloured blocks. -->
+<h3>Give things a kind</h3>
+Projects, ideas, classes, reading and people each have a colour, an icon and fields of their own, such as a stage or a next step. Change them, or make a kind for recipes, trips or whatever you keep.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<!-- NEW SCREENSHOT: a list of a kind, as cards or as a board by stage. -->
+<h3>See where things stand</h3>
+The list of a kind shows as cards, as a table, or as a board with a column for each stage. What is parked or done sits quietly at the end.
+</td>
+<td width="50%" valign="top">
+<!-- NEW SCREENSHOT: the daily note, with what was made and changed that day. -->
+<h3>Write down your day</h3>
+Each day has a note, next to what you made, what you changed and what is due. Any checkbox in any note is a task, with a date if you give it one, and all of them come together in one list.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<!-- NEW SCREENSHOT: search with filters, in place of the picture below. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/search-dark.png">
+  <img alt="Search results for warm light, each with where it matched" src="docs/readme/search-light.png">
+</picture>
+<h3>Find anything</h3>
+Search by word or by meaning. Narrow it down with <code>kind:project</code>, <code>stage:active</code>, <code>#lighting</code> or <code>made:last-week</code>, and see where each result matched.
+</td>
+<td width="50%" valign="top">
+<!-- NEW SCREENSHOT: a page with another one open beside it, in place of the picture below. -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/reader-dark.png">
   <img alt="An article in the reader with notes, backlinks and related items" src="docs/readme/reader-light.png">
 </picture>
-<h3>Read and connect</h3>
-Clean article text, video transcripts and PDFs sit beside your notes, with backlinks and related items.
+<h3>Put things side by side</h3>
+Open a page beside the one you are on, or in a tab. Articles, video transcripts and PDFs sit next to your notes, with what links to them.
 </td>
 </tr>
 <tr>
@@ -58,15 +85,15 @@ Clean article text, video transcripts and PDFs sit beside your notes, with backl
   <img alt="A canvas with saved items as cards, a group and labelled arrows" src="docs/readme/canvas-light.png">
 </picture>
 <h3>Lay ideas out</h3>
-Drag saved items onto a canvas, group them and draw labelled arrows. Tidy up lays the cards out along their arrows so each line is easy to follow. Canvases are JSON Canvas files that Obsidian opens too.
+Drag saved items onto a canvas, group them and draw labelled arrows. Tidy up lays the cards out along their arrows. Canvases are JSON Canvas files that other tools open too.
 </td>
 <td width="50%" valign="top">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/profile-dark.png">
   <img alt="The profile page with a suggested edit from an agent" src="docs/readme/profile-light.png">
 </picture>
-<h3>Teach your AI tools</h3>
-Keep a short profile of how you work. Agents suggest edits, and you accept or dismiss them.
+<h3>Tell your AI tools how you work</h3>
+Keep one short profile that agents read first. Agents suggest edits, and you accept or dismiss them.
 </td>
 </tr>
 <tr>
@@ -76,7 +103,7 @@ Keep a short profile of how you work. Agents suggest edits, and you accept or di
   <img alt="The notes page: folders on the left, a lecture note with an equation, a callout and links in the middle, its outline and backlinks on the right" src="docs/readme/notes-light.png">
 </picture>
 <h3>Take notes</h3>
-Folders of Markdown notes, formatted as you type. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>[[</code> to link another note, a folder or anything you saved. Notes open in tabs, start from templates, and save as you type, offline too. Fold the sidebar and the list of notes away to just write.
+Markdown that is formatted as you type, in folders. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>@</code> or <code>[[</code> to link a note, a person or anything you saved. Notes start from templates and save as you type, offline too.
 </td>
 </tr>
 </table>
@@ -91,11 +118,12 @@ flowchart LR
     Agents["AI tools (MCP)"] <--> Server
 ```
 
-1. **Capture lands on Today.** Each capture is saved right away, from any source.
+1. **What you save lands in the Inbox.** It is stored right away, from any source, and shows on Home.
 2. **Cabinet files it in the background.** It pulls the text from articles, PDFs and YouTube, transcribes voice memos, then adds a summary, tags and up to three connections. The job queue picks up where it left off after a restart.
-3. **You decide what to keep.** Today shows what came in, what it connects to and a few older things it brings back. Keep or archive each one in a click.
+3. **You decide what to keep.** Keep or archive each one in a click, or say what it is: something to read, an idea, part of a project.
+4. **Once a day it looks around.** "Found overnight" has up to three things, such as two notes that belong together or a project that went quiet. Keep one or dismiss it for good.
 
-Keyword search, reading and linking work offline with no AI at all. Add [Ollama](https://ollama.com) or an Anthropic or OpenAI key for summaries, meaning search and Ask, and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for local voice transcription.
+Notes, tasks, links and search by word work offline with no AI at all. Add [Ollama](https://ollama.com) or an Anthropic or OpenAI key for summaries, search by meaning and Ask, and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) for local voice transcription.
 
 ## Quick start
 
@@ -121,11 +149,18 @@ To capture from your phone, run Cabinet on an always-on machine: see [Home serve
 
 ## Connect your AI tools
 
+An agent can do in Cabinet what you can, when you ask it to:
+
+- "What was that article about listening rooms?"
+- "Park the lantern project."
+- "Log that the ribs are sanded."
+- "Put my classes on the left of Home."
+
 ```sh
 claude mcp add cabinet -- node /path/to/cabinet/apps/cli/src/main.ts mcp --agent claude-code
 ```
 
-Agents load your profile with `get_profile` and look things up with `search` and `get_item` only when a request needs them. They can also `capture`, write notes, place items on canvases or take them off, delete items and canvases when you ask, and `suggest_profile_edit`. Every change is a Git commit under the agent's name, so `git log --author=agent:` shows exactly what it did. See [Agents & MCP](docs/AGENTS-MCP.md) for Claude Desktop, Cursor and remote agents over HTTP.
+Every change is a Git commit under the agent's name, so `git log --author=agent:` shows what it did. What an agent notices by itself waits under "Found overnight" until you keep it or dismiss it. See [Agents & MCP](docs/AGENTS-MCP.md) for Claude Desktop, Cursor and remote agents over HTTP.
 
 ## Docs
 
@@ -136,7 +171,7 @@ Agents load your profile with `get_profile` and look things up with `search` and
 | [Email capture](docs/EMAIL.md) | Forwarding to an inbox Cabinet checks |
 | [Telegram & voice](docs/TELEGRAM.md) | Bot pairing and local transcription |
 | [Agents & MCP](docs/AGENTS-MCP.md) | Connecting agents and the full tool reference |
-| [Storage format](docs/STORAGE.md) | Folder layout, frontmatter, links, canvases |
+| [Storage format](docs/STORAGE.md) | Folders, frontmatter, kinds, days, tasks, Home, links, canvases |
 | [Mac app](apps/mac/README.md) | Building the native app |
 | [Limitations](docs/LIMITATIONS.md) | What's tested, and what isn't yet |
 | [Screen tour](docs/screenshots/README.md) | Every screen, step by step |
@@ -149,6 +184,10 @@ pnpm test && pnpm lint && pnpm typecheck && pnpm e2e
 ```
 
 The monorepo has `apps/web` (React + Vite), `apps/server` (Hono), `apps/cli`, `apps/mac` (SwiftUI), and `packages/core`, `packages/ai` and `packages/mcp`. To regenerate the README images, run `pnpm exec playwright test e2e/readme-screenshots.spec.ts`.
+
+## Pictures
+
+Cabinet comes with nine Japanese woodblock prints for covers and Home, by Katsushika Hokusai and Utagawa Hiroshige. They are in the public domain (CC0), from the [Art Institute of Chicago](https://www.artic.edu/). Their titles are in [`apps/web/src/lib/pictures.ts`](apps/web/src/lib/pictures.ts).
 
 ## License
 

@@ -12,11 +12,14 @@ Cabinet/
   profile.md
   notes/<slug>.md
   notes/<folder>/<slug>.md
+  notes/Daily/<date>.md
   sources/<slug>.md
   canvases/<slug>.canvas
   attachments/YYYY/MM/<id>-<filename>.<ext>
   .cabinet/
     config.json
+    kinds.json
+    layout.json
     secrets.json
     index.sqlite
     state.sqlite
@@ -29,6 +32,8 @@ Cabinet/
 ```
 
 Note folders are ordinary directories under `notes/`, nested as deep as you like. Making, renaming or deleting one in Finder or another editor does the same as doing it in Cabinet. Folder names differ by more than case, slugs are unique across the whole library, and a note's folder is only its place on disk: it is not in the frontmatter. Notes in `notes/Templates/` are offered when you start a new note; `{{title}}`, `{{date}}` and `{{time}}` are filled in.
+
+`AGENTS.md` tells agents with file access how the library works. When Cabinet starts it replaces one from an older version with the current one. If you changed yours, it stays as it is.
 
 Notes and sources contain indexed Markdown items (`projects/` and `collections/` from older libraries are still read). `profile.md` is the owner's "how I work" page served to agents by `get_profile`; it is not an item. `canvases/` holds [JSON Canvas](#canvases) files, which are not indexed as items. Other non-hidden Markdown files can also be indexed; `AGENTS.md` is agent guidance rather than a library item. Attachment paths use forward slashes relative to the library root. Binary files are kept as files rather than embedded into Markdown.
 
@@ -76,10 +81,143 @@ Extracted article text goes here.
 | `summary` | Two or three sentences Cabinet wrote (or you edited) |
 | `category` | Cabinet's guess: `idea`, `link`, `video`, `reference`, `quote` or `thought` |
 | `captured_via` | Provenance such as `web`, `device` (iPhone Shortcuts, Mac app), `email`, `telegram`, `nabilcode`, `cli` or `mcp:<agent>` |
-| `attachment`, `cover` | Relative attachment paths; a cover can also originate as a remote URL cached for display |
+| `attachment` | Path of the original file under `attachments/` |
+| `cover` | A path under `attachments/`, a web address (cached for display), `print:<name>` for a print that comes with Cabinet, or `none` |
+| `kind` | What it is to you: an id from [`kinds.json`](#kinds-and-fields). Without one, the kind for its `type` |
 | `extraction` | `pending`, `ok`, `failed` or `manual` |
 
 Unknown frontmatter keys are retained. Saving through the app canonicalizes YAML formatting/key order; YAML comments are not preserved as metadata. Files imported without complete frontmatter may be readable/indexable, but use the app or follow the generated `AGENTS.md` to create stable identities and timestamps.
+
+Any other key can be a field of a kind, such as `stage` or `next`.
+
+## Kinds and fields
+
+A kind says what an item is to you: a project, an idea, a class, something to read, a person. Each has a colour, an icon and a few fields. An item names its kind and keeps the values as keys of its own:
+
+```yaml
+type: note
+title: Paper lantern
+kind: project
+stage: Active
+next: Glue the last three ribs
+people:
+  - "[[mina-okafor]]"
+cover: print:moon
+```
+
+`.cabinet/kinds.json` holds the kinds. The file appears when you first change one; until then Cabinet uses its own: project, idea, class, reading, person, note and daily note. The last two are always there.
+
+```json
+{
+  "kinds": [
+    {
+      "id": "project",
+      "name": "Project",
+      "plural": "Projects",
+      "icon": "box",
+      "color": "green",
+      "types": ["project"],
+      "folder": "Projects",
+      "view": "cards",
+      "groupBy": "stage",
+      "covers": true,
+      "fields": [
+        { "id": "stage", "label": "Status", "type": "select", "options": [{ "name": "Active", "color": "green" }, { "name": "Parked", "color": "gold" }] },
+        { "id": "next", "label": "Next", "type": "text" },
+        { "id": "people", "label": "People", "type": "items", "kind": "person" }
+      ]
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `id` | What `kind:` says in the frontmatter: small letters, numbers and `_` |
+| `icon` | A [Lucide](https://lucide.dev/icons/) icon name, one of those in `apps/web/src/lib/icons.ts` |
+| `color` | `green`, `purple`, `gold`, `blue`, `orange`, `teal`, `pink`, `red` or `gray` |
+| `types` | Items of these types are of this kind when they don't name one |
+| `folder` | Where new ones go, under `notes/` |
+| `view` | How its page opens: `cards`, `board` or `table` |
+| `groupBy` | The select field a board has its columns by. Filters know it as `stage` |
+| `covers` | Items without a picture of their own get a print |
+
+| Field type | In the frontmatter |
+| --- | --- |
+| `text` | `next: Glue the last three ribs` |
+| `select` | One of its `options`, spelled the same: `stage: Active` |
+| `date` | `last_talked: 2026-12-31` |
+| `url` | `link: https://example.org` |
+| `number` | `serves: 4` |
+| `progress` | How many of how many: `progress: 4/12` |
+| `items` | Links to other items: `people: ["[[mina-okafor]]"]`. With `kind`, only items of that kind are offered. They count as backlinks |
+
+A field can't be called after a key Cabinet uses itself (`title`, `tags`, `status` and the others above). Deleting a kind or a field leaves the values in the notes.
+
+## Days
+
+A daily note is `notes/Daily/2026-12-31.md`, a note with `kind: day` and the date in words as its title. It is made when you first write in it. Link to a day as `[[2026-12-31]]`. What you made and changed that day comes from the `created` and `updated` times of your items. Days go by your own clock: Cabinet remembers the time zone your browser last had.
+
+## Tasks
+
+A task is a checkbox in any note. Cabinet gathers them in one list, and ticking one there ticks it in the note.
+
+```markdown
+- [ ] Call the framer due:2026-12-31
+- [ ] Find a belt that fits due:2027-02
+- [x] Buy rice flour
+```
+
+`due:` takes a day, or a month for some time that month. Checkboxes under `## Content`, `## Timestamps` and in code don't count.
+
+## Home and pins
+
+`.cabinet/layout.json` holds how you arranged Home and what you pinned. Like `kinds.json`, it appears with your first change, is committed, and can be edited by hand.
+
+```json
+{
+  "pins": ["canvas:main", "item:01JDX3KRVN7YBJK8F0QGWCM6AE"],
+  "home": [
+    { "width": 0.8, "blocks": [{ "id": "photo-1", "type": "photo", "src": "print:wave", "height": 236 }] },
+    { "width": 1.6, "blocks": [{ "id": "working", "type": "kind", "kind": "project", "where": { "stage": "Active" }, "limit": 3 }] }
+  ]
+}
+```
+
+Home has up to four columns. `width` is a column's share next to the others. Blocks go from top to bottom:
+
+| Block | Shows | Takes |
+| --- | --- | --- |
+| `photo` | A picture | `src` (as `cover` above), `height` in pixels, `y` (0 to 100, which part shows) |
+| `today` | The date and today's note | |
+| `pages` | Things picked by hand | `items` (refs), `title` |
+| `kind` | Items of a kind | `kind`, `title`, `view` (`cards` or `list`), `where`, `limit` |
+| `tasks` | What is on deck | `title`, `limit` |
+| `found` | What Cabinet or an agent found | |
+| `progress` | How far along something is | `item` (a ref). Without it, whatever has a progress field |
+| `inbox` | What just came in | `title`, `limit` |
+| `calendar` | The month | |
+| `canvas` | A canvas | `canvas` (its slug), `height` |
+| `text` | Your own words | `text`, in Markdown |
+| `past` | Something saved a while ago | |
+
+Blocks and properties Cabinet doesn't know stay in the file.
+
+Pins and blocks point at things with a **ref**:
+
+| Ref | Points at |
+| --- | --- |
+| `item:<id>` | An item. A slug works too, and is saved as the id |
+| `kind:project` | The page of a kind |
+| `canvas:main` | A canvas |
+| `day:2026-12-31` | A day |
+| `folder:Econ 101/Week 1` | A note folder |
+| `search:stage:parked` | A search, kept as you typed it |
+| `home`, `today`, `tasks`, `library`, `folders`, `inbox`, `canvases`, `graph`, `chat`, `profile`, `settings` | A place in Cabinet |
+
+## Finds
+
+"Found overnight" shows up to three finds: two items that belong together, something to pick up again, or an idea. Cabinet looks once a day, and agents can leave one too. They live in `state.sqlite`, with what you kept and dismissed, so that none comes back. Keeping a link between two items writes it into the note under `## Related`.
 
 ## Bodies and links
 
@@ -94,7 +232,12 @@ A source's own notes precede its `## Content` section. Extracted PDF text and vo
 | `![](https://youtu.be/…)` | A video or picture from the web |
 | `$x^2$`, `$$…$$` | LaTeX maths |
 | `> [!note] Title` | A callout (`note`, `tip`, `warning`, `question`, `example` and others) |
+| `> [!green] Title` | A coloured block, in any of the [colours](#kinds-and-fields) of kinds |
+| `> [!green\|half] Title` | A block half as wide. Two in a row stand side by side |
+| `- [ ] text due:2026-12-31` | A [task](#tasks) |
 | `==text==` | Highlighted text |
+
+Typing `@` in a note picks something to link and writes the same `[[slug]]`.
 
 Markdown code is excluded from wikilink parsing. The resolver considers filenames, titles and aliases, and the index records backlinks and unresolved links. Prefer unique slugs; ambiguous duplicate titles are not a namespace system.
 
@@ -107,9 +250,9 @@ Videos can include:
 - [04:12](https://youtu.be/VIDEO_ID?t=252) A useful detail about placement
 ```
 
-## Projects
+## Projects from older libraries
 
-A project is a Markdown item under `projects/`. Its frontmatter can include `kind` (`hobby`, `learning`, `writing`, `build`), `intent`, `project_status` (`active`, `paused`, `done`) and `view` (`cards`, `list`).
+New projects are notes with `kind: project`. Older ones are items with `type: project` under `projects/`. They show with your other projects and keep their own format. Their frontmatter can include `kind` (`hobby`, `learning`, `writing`, `build`), `intent`, `project_status` (`active`, `paused`, `done`) and `view` (`cards`, `list`).
 
 ```markdown
 ## Material
@@ -172,10 +315,12 @@ Agents should use the MCP tools `list_canvases`, `get_canvas`, `add_to_canvas`, 
 | Path | Purpose | Rebuildable? | Git / content ZIP |
 | --- | --- | --- | --- |
 | `.cabinet/config.json` | Library/provider/model/git/network settings and paired chat IDs | Keep it | Committed / included |
-| `.cabinet/index.sqlite*` | Item records, links, tags and full-text search | Yes, from library files | Ignored / excluded |
+| `.cabinet/kinds.json` | Your kinds and their fields | Keep it | Committed / included |
+| `.cabinet/layout.json` | Home and the pins | Keep it | Committed / included |
+| `.cabinet/index.sqlite*` | Item records, links, tags, tasks and full-text search | Yes, from library files | Ignored / excluded |
 | `.cabinet/cache/` | Embedding cache/vector store and cached media | Recomputable/refetchable, sometimes needs models/network | Ignored / excluded |
 | `.cabinet/thumbs/` | Generated thumbnails | Yes | Ignored / excluded |
-| `.cabinet/state.sqlite*` | Chat history, suggestions, digests, opens and Telegram deduplication state | **No**, not byte-for-byte recoverable from Markdown | Ignored / excluded |
+| `.cabinet/state.sqlite*` | Chat history, suggestions, finds, digests, opens and Telegram deduplication state | **No**, not byte-for-byte recoverable from Markdown | Ignored / excluded |
 | `.cabinet/secrets.json` | API keys, bot token, pairing code, passphrase hash, session secret and hashed agent and device tokens | **No**, configure again if lost | Ignored / excluded |
 | `.git/` | Local library history | Keep if you need history | Included in ZIP only with `--git` |
 
