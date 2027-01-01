@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Download, KeyRound, Loader2, RefreshCw, Upload } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { relTime } from '../lib/meta.ts';
-import { setTheme, useTheme, type Theme } from '../lib/theme.ts';
+import { setFonts, setTheme, useFonts, useTheme, type Fonts, type Theme } from '../lib/theme.ts';
 import { toast } from '../lib/store.ts';
 import { Button, Tile } from '../ui/ui.tsx';
 import { Block, Field, SaveButton, SecretField, Snippet, Status, Toggle, type SettingsData } from './settings-ui.tsx';
@@ -15,6 +15,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function SettingsPage() {
   const qc = useQueryClient();
   const theme = useTheme();
+  const fonts = useFonts();
   const s = useQuery({ queryKey: ['settings'], queryFn: () => api<SettingsData>('/api/settings') });
   const ai = useQuery({ queryKey: ['ai-status'], queryFn: () => api<any>('/api/ai/status'), refetchInterval: 15_000 });
   const commits = useQuery({ queryKey: ['git-log'], queryFn: () => api<{ commits: Array<{ hash: string; date: string; author: string; message: string }> }>('/api/settings/git/log') });
@@ -76,6 +77,13 @@ export function SettingsPage() {
             <option value="light">Light</option>
             <option value="dark">Dark</option>
             <option value="catalogue">Card catalogue</option>
+          </select>
+        </Field>
+        <Field label="Font" hint="Small menus and buttons are always sans.">
+          <select className="field" value={fonts} onChange={(e) => setFonts(e.target.value as Fonts)}>
+            <option value="mixed">Serif titles, sans text</option>
+            <option value="serif">All serif</option>
+            <option value="sans">All sans</option>
           </select>
         </Field>
       </Block>

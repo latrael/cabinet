@@ -112,7 +112,7 @@ Keep one short profile that agents read first. Agents suggest edits, and you acc
   <img alt="A lecture note with an equation, a highlight, coloured blocks and tasks" src="docs/readme/notes-light.png">
 </picture>
 <h3>Take notes</h3>
-Markdown that is formatted as you type, in folders. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>@</code> or <code>[[</code> to link a note, a person or anything you saved. Notes start from templates and save as you type, offline too.
+Markdown that is formatted and spaced as you type, in folders. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>@</code> or <code>[[</code> to link a note, a person or anything you saved. Notes start from templates and save as you type, offline too.
 </td>
 </tr>
 </table>

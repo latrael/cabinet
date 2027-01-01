@@ -72,7 +72,7 @@ test('nothing typed under a line turns it into a heading', async ({ page }) => {
   }
   await page.keyboard.type('\n## Real');
   await expect(heading(page)).toHaveText('## Real');
-  await expect.poll(body).toBe('Buy milk\n- eggs\n\nTotal\n---\n#tag\n## Real');
+  await expect.poll(body).toBe('Buy milk\n\n- eggs\n\nTotal\n\n---\n\n#tag\n\n## Real');
 
   await page.keyboard.press('ControlOrMeta+e');
   const reading = pane(page).getByTestId('note-reading');
@@ -88,7 +88,7 @@ test('text after a list starts at the edge, however the list was left', async ({
   expect(await left(page, 'plain by Enter')).toBe(0);
   expect(await left(page, 'plain by Backspace')).toBe(0);
   expect(await left(page, 'two')).toBeGreaterThan(20);
-  await expect.poll(body).toBe('- one\n- two\n\nplain by Enter\n- three\nplain by Backspace');
+  await expect.poll(body).toBe('- one\n- two\n\nplain by Enter\n\n- three\nplain by Backspace');
 
   await page.keyboard.press('ControlOrMeta+e');
   const reading = pane(page).getByTestId('note-reading');

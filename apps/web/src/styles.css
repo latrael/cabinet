@@ -10,7 +10,8 @@
 
    Type: titles are serif (--font-serif, Newsreader, 600), everything else is sans (--font-sans,
    Libre Franklin): the app itself and what you read and write. h1-h3 are serif by default.
-   Opt in elsewhere with `font-serif`, for titles only.
+   Opt in elsewhere with `font-serif`, for titles only. Settings can make it all serif or all sans
+   (`data-fonts` on <html>), so what you read and write is in --font-text, --text-size big.
 
    `static` keeps every token below on :root even before a component uses it. */
 @theme static {
@@ -59,6 +60,7 @@
 
   --font-serif: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
   --font-sans: 'Libre Franklin Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-text: var(--font-sans); /* what you read and write */
 
   --radius-sm: 6px; /* buttons, fields, thumbnails */
   --radius-card: 10px; /* cards and panels */
@@ -84,6 +86,14 @@
     --press: rgb(50 42 20 / 8.5%); /* the row that is open, a tool that is on */
     --dark: #35342f; /* the one dark button, a ticked box */
     --on-dark: #ffffff;
+    --text-size: 14.5px; /* notes, and what is read */
+  }
+  :root[data-fonts='serif'] {
+    --font-text: var(--font-serif);
+    --text-size: 16px; /* its letters are smaller */
+  }
+  :root[data-fonts='sans'] {
+    --font-serif: var(--font-sans);
   }
   :root[data-theme='dark'], :root[data-theme='catalogue'] {
     color-scheme: dark;
@@ -324,8 +334,8 @@
   /* ------------------------------------------------------------ reading */
   /* Markdown as it is read. What only notes have, and how the editor looks the same, is in lib/embeds.css. */
   .prose-cabinet {
-    font-family: var(--font-sans);
-    font-size: 14.5px;
+    font-family: var(--font-text);
+    font-size: var(--text-size);
     line-height: 1.62;
     color: var(--color-ink);
     max-width: 76ch;
@@ -440,8 +450,8 @@
 
 /* CodeMirror theme overrides */
 .cm-editor {
-  font-family: var(--font-sans);
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: var(--text-size);
   background: transparent;
 }
 .cm-editor .cm-selectionLayer .cm-selectionBackground,

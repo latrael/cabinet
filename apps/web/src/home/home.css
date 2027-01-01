@@ -401,7 +401,8 @@
   min-height: 62px;
   padding: 4px 0;
   background: none;
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: var(--text-size);
   line-height: 1.62;
   outline: 0;
   resize: none;
