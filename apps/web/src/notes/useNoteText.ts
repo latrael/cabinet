@@ -34,9 +34,9 @@ export function startingPoint(id: string, item: { title: string; body: string })
  * note is closed. Until the server has an edit it is also kept in the browser, so a lost
  * connection, a closed lid or a crash loses nothing: the edit is sent when the server answers
  * again, or restored the next time the note opens. If the note changed somewhere else meanwhile,
- * you choose which version to keep.
+ * you choose which version to keep. With `merge` nobody asks: it puts both edits in one text.
  */
-export function useNoteText(it: ReturnType<typeof useItem>) {
+export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?: (base: string, mine: string, theirs: string) => string } = {}) {
   const item = it.data!.item;
   const id = item.id;
   const [initial] = useState(() => startingPoint(id, item));
@@ -55,6 +55,10 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
   /** Waiting for a choice in the conflict dialog. */
   const blocked = useRef(false);
   const me = useRef({});
+  const merging = useRef(merge);
+  merging.current = merge;
+  /** What a save sent that wasn't answered. If the note says this, it is our own edit that arrived after all. */
+  const sent = useRef<string | null>(null);
 
   /** A new title that the server doesn't have. */
   const newName = useCallback(() => {
@@ -77,11 +81,18 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
           const value = now.current;
           const edited = !sameText(value, base.current);
           const title = newName();
-          const seen: { stale?: typeof item } = {};
+          const from = base.current;
+          const seen: { stale?: typeof item; both?: string } = {};
           setState((s) => (s === 'gone' ? s : 'saving'));
           const res = await latest.current.mutate((cur) => {
-            seen.stale = !edited || sameText(cur.body, base.current) || sameText(cur.body, value) ? undefined : cur;
-            return seen.stale ? null : { ...(edited && { body: value }), ...(title !== null && { frontmatter: { title }, renameFile: true }) };
+            seen.stale = !edited || sameText(cur.body, from) || sameText(cur.body, value) ? undefined : cur;
+            seen.both = undefined;
+            if (seen.stale && merging.current) {
+              if (sent.current === null || !sameText(cur.body, sent.current)) seen.both = merging.current(from, value, cur.body);
+              seen.stale = undefined;
+            }
+            if (!seen.stale && edited) sent.current = seen.both ?? value;
+            return seen.stale ? null : { ...(edited && { body: seen.both ?? value }), ...(title !== null && { frontmatter: { title }, renameFile: true }) };
           });
           if (!res) {
             blocked.current = true;
@@ -89,7 +100,10 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
             setState('unsaved');
             return;
           }
-          if (edited) base.current = value;
+          sent.current = null;
+          if (edited) base.current = seen.both ?? value;
+          // With what was typed since.
+          if (seen.both !== undefined) setText((now.current = merging.current!(value, now.current, seen.both)));
           if (title !== null) {
             baseName.current = title;
             if (nowName.current === title) setName((nowName.current = null));
@@ -121,17 +135,22 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
     else setState((s) => (s === 'unsaved' ? 'saved' : s));
   }, [keepDraft, unsaved]);
 
+  const saveSoon = useCallback(() => {
+    latest.current.setDirty(true);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(), 700);
+  }, [save]);
+
+  /** `was`: what the editor said before this edit. An edit from elsewhere may not have reached it yet. */
   const change = useCallback(
-    (value: string) => {
+    (next: string, was?: string) => {
+      const value = merging.current && was !== undefined && was !== now.current ? merging.current(was, next, now.current) : next;
       now.current = value;
       setText(value);
       typed();
-      if (sameText(value, base.current)) return;
-      latest.current.setDirty(true);
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save(), 700);
+      if (!sameText(value, base.current)) saveSoon();
     },
-    [save, typed],
+    [saveSoon, typed],
   );
 
   /** The title as it is typed. It is saved when you leave it: the file is renamed along with it. */
@@ -160,13 +179,22 @@ export function useNoteText(it: ReturnType<typeof useItem>) {
   // The note changed on the server: take it over when there is nothing unsaved here.
   useEffect(() => {
     if (sameText(item.body, base.current)) return;
-    if (sameText(now.current, base.current)) adopt(item.body);
+    if (merging.current) {
+      // A save that is running looks at what is there by itself.
+      if (running.current) return;
+      if (sent.current === null || !sameText(item.body, sent.current)) setText((now.current = merging.current(base.current, now.current, item.body)));
+      sent.current = null;
+      base.current = item.body;
+      keepDraft();
+      if (unsaved()) saveSoon();
+      else setState((s) => (s === 'idle' ? s : 'saved'));
+    } else if (sameText(now.current, base.current)) adopt(item.body);
     else if (sameText(item.body, now.current)) {
       base.current = item.body;
       keepDraft();
       if (!unsaved()) setState('saved');
     }
-  }, [item.hash, item.body, adopt, keepDraft, unsaved]);
+  }, [item.hash, item.body, adopt, keepDraft, saveSoon, unsaved]);
   useEffect(() => {
     baseName.current = item.title;
     keepDraft();
