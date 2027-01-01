@@ -11,12 +11,13 @@ import { isAttachmentTarget } from '@cabinet/core/links';
 import { isFolderTarget } from '@cabinet/core/notes';
 import { today } from '../lib/base.ts';
 import { fillEmbeds } from '../lib/embeds.ts';
-import { blankLines, DUE, dueHtml, embedHtml, escapeHtml, imageHtml, linkHtml, linkParts, type Callout, type LinkParts, type Near } from '../lib/markdown.ts';
+import { DUE, dueHtml, embedHtml, escapeHtml, imageHtml, linkHtml, linkParts, type Callout, type LinkParts, type Space } from '../lib/markdown.ts';
 import { mathHtml } from '../lib/math.ts';
 import { calloutAt, drawnBlocks, ownLines } from './blocks.ts';
 import { follow, followLink, focused, Html, linksChanged, openOutside, setFocused, toggleTask, touched, watchFocus, type FollowLink } from './live-base.ts';
 import { quoteMarks, textStart } from './lists.ts';
 import { linkResolver } from './resolver.ts';
+import { blankRun, inSource, isSpace, overClass, spaceOver } from './spacing.ts';
 import '../lib/embeds.css';
 import './live.css';
 
@@ -442,52 +443,26 @@ function decorate(view: EditorView): Drawn {
     }
   }
 
-  // ------------------------------------------------------------ blank lines
+  // ------------------------------------------------------------ the space between blocks
 
-  const blank = (n: number) => {
-    const l = doc.line(n);
-    return !/[^\s>]/.test(l.text) && !sources.has(l.from) && quoteMarks(state, l);
-  };
-  /** What is on a line, seen from a blank one in `depth` quotes. */
-  const near = (n: number, depth: number, above: boolean): Near | null => {
-    if (n < 1 || n > doc.lines) return null;
-    const l = doc.line(n);
-    const marks = quoteMarks(state, l);
-    if (marks.depth < depth) return null;
-    const at = Math.min(l.to, marks.end + (/^\s*/.exec(l.text.slice(marks.end - l.from))?.[0].length ?? 0));
-    let inside = marks.depth;
-    for (let p: SyntaxNode | null = syntaxTree(state).resolveInner(marks.depth > depth ? l.from + l.text.indexOf('>') : at, 1); p; p = p.parent) {
-      if (p.name === 'Blockquote') {
-        const callout = calloutOf(p);
-        if (marks.depth > depth && callout) return 'callout';
-        if (marks.depth === depth && callout && depth === 1 && doc.lineAt(p.from).number === n) return 'heading';
-        inside--;
-      } else if (marks.depth === depth) {
-        if (/^ATXHeading/.test(p.name)) return 'heading';
-        if (p.name === 'ListMark' && !above) return 'list';
-      }
-      if (inside < 0) break;
-    }
-    return 'text';
+  const { main, ranges } = state.selection;
+  const cursor = state.field(focused) && ranges.length === 1 && main.empty ? doc.lineAt(main.head).number : 0;
+  const over = (from: number, space: Space | null) => {
+    if (space) row(from).cls.push(overClass(space));
   };
   for (const { from, to } of view.visibleRanges) {
     const last = doc.lineAt(to).number;
     for (let n = doc.lineAt(from).number; n <= last; n++) {
-      const here = blank(n);
-      if (!here) continue;
-      const same = (m: number) => m >= 1 && m <= doc.lines && (blank(m) || { depth: -1 }).depth === here.depth;
-      let top = n;
-      let end = n;
-      while (same(top - 1)) top--;
-      while (same(end + 1)) end++;
-      const gaps = blankLines(end - top + 1, near(top - 1, here.depth, true), near(end + 1, here.depth, false));
-      for (; n <= Math.min(end, last); n++) {
-        const l = doc.line(n);
-        const spaces = l.length > quoteMarks(state, l).end - l.from;
-        const r = row(l.from);
+      const blank = blankRun(state, n, cursor);
+      if (!blank) {
+        over(doc.line(n).from, spaceOver(state, n));
+        continue;
+      }
+      for (; n <= Math.min(blank.to, last); n++) {
+        const r = row(doc.line(n).from);
         r.cls.push('cm-l-gap');
-        // A line that is only spaces has just been started, so it is a whole one.
-        r.attrs['data-by'] = spaces && touched(state, l.from, l.to) ? 'full' : gaps[n - top];
+        r.attrs['data-by'] = blank.gaps[n - blank.from];
+        if (n === cursor) over(doc.line(n).from, blank.over);
       }
       n--;
     }
@@ -529,17 +504,32 @@ const inline = ViewPlugin.fromClass(
   },
 );
 
-/** A click or an arrow key that lands before a bullet goes to its text; left from there is the line above. */
-const beforeBullets = EditorState.transactionFilter.of((tr) => {
+/**
+ * Where the cursor goes when a click or an arrow key puts it somewhere that isn't text. Before a bullet: to its
+ * text, or from there to the line above. In the space between two blocks: on to the next one.
+ */
+const toText = EditorState.transactionFilter.of((tr) => {
   if (!tr.selection || tr.docChanged || !tr.isUserEvent('select')) return tr;
   const { main, ranges } = tr.newSelection;
   if (ranges.length > 1 || !main.empty) return tr;
-  const line = tr.newDoc.lineAt(main.head);
-  const start = textStart(tr.startState, line);
+  const { startState: state, newDoc: doc } = tr;
+  const go = (head: number) => [tr, { selection: EditorSelection.single(head), sequential: true }];
+  const was = state.selection.main;
+  const line = doc.lineAt(main.head);
+
+  if (isSpace(state, line.number)) {
+    const [up, down] = [doc.line(line.number - 1).to, doc.line(line.number + 1)];
+    const below = textStart(state, down);
+    if (!tr.isUserEvent('select.pointer')) return go(main.head < was.head ? up : below);
+    // A click stays out of tables and code.
+    return !inSource(state, up) ? go(up) : !inSource(state, down.from, 1) ? go(below) : tr;
+  }
+
+  const start = textStart(state, line);
   if (main.head >= start) return tr;
-  const was = tr.startState.selection.main;
   const left = was.empty && was.head === start && !tr.isUserEvent('select.pointer') && line.from > 0;
-  return [tr, { selection: EditorSelection.single(left ? line.from - 1 : start), sequential: true }];
+  if (!left) return go(start);
+  return go(line.number > 2 && isSpace(state, line.number - 1) ? doc.line(line.number - 2).to : line.from - 1);
 });
 
 /** The extensions that make an editor a live preview. */
@@ -549,7 +539,7 @@ export function livePreview(open: FollowLink): Extension {
     focused,
     watchFocus,
     inline,
-    beforeBullets,
+    toText,
     drawnBlocks,
     EditorView.editorAttributes.of({ class: 'cm-live' }),
     EditorView.domEventHandlers({

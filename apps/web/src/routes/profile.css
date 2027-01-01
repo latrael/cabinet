@@ -15,7 +15,8 @@
   border-radius: 11px;
   background: var(--color-card);
   box-shadow: var(--shadow-card);
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: var(--text-size);
   line-height: 1.62;
   overflow-wrap: anywhere;
 }

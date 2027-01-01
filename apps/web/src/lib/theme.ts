@@ -3,35 +3,59 @@ import { useSyncExternalStore } from 'react';
 export const THEMES = ['system', 'light', 'dark', 'catalogue'] as const;
 export type Theme = (typeof THEMES)[number];
 
-const key = 'cabinet:theme';
+/** `mixed`: titles are serif and the rest is sans. `serif`: what you read and write is serif too; menus and buttons stay sans. */
+export const FONTS = ['mixed', 'serif', 'sans'] as const;
+export type Fonts = (typeof FONTS)[number];
+
 const query = window.matchMedia('(prefers-color-scheme: dark)');
 const listeners = new Set<() => void>();
-let preference: Theme = 'system';
 
-function readPreference(): Theme {
-  try {
-    const value = localStorage.getItem(key);
-    return THEMES.find((theme) => theme === value) ?? 'system';
-  } catch {
-    return 'system';
-  }
+/** A choice that this browser keeps, and that its other windows follow. The first value is the default. */
+function choice<T extends string>(key: string, values: readonly T[]) {
+  const read = (): T => {
+    try {
+      const value = localStorage.getItem(key);
+      return values.find((v) => v === value) ?? values[0];
+    } catch {
+      return values[0];
+    }
+  };
+  const it = {
+    key,
+    value: values[0],
+    load: () => void (it.value = read()),
+    set(value: T) {
+      it.value = value;
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // The choice still applies for this page when storage is unavailable.
+      }
+      apply();
+    },
+  };
+  return it;
 }
+const theme = choice<Theme>('cabinet:theme', THEMES);
+const fonts = choice<Fonts>('cabinet:fonts', FONTS);
 
-function applyTheme() {
-  const theme = preference === 'system' ? (query.matches ? 'dark' : 'light') : preference;
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--color-sidebar').trim());
+function apply() {
+  const root = document.documentElement;
+  root.dataset.theme = theme.value === 'system' ? (query.matches ? 'dark' : 'light') : theme.value;
+  root.dataset.fonts = fonts.value;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--color-sidebar').trim());
   for (const listener of listeners) listener();
 }
 
 export function installTheme() {
-  preference = readPreference();
-  applyTheme();
-  query.addEventListener('change', applyTheme);
+  theme.load();
+  fonts.load();
+  apply();
+  query.addEventListener('change', apply);
   window.addEventListener('storage', (event) => {
-    if (event.key !== null && event.key !== key) return;
-    preference = readPreference();
-    applyTheme();
+    const changed = [theme, fonts].filter((c) => event.key === null || event.key === c.key);
+    for (const c of changed) c.load();
+    if (changed.length) apply();
   });
 }
 
@@ -40,16 +64,7 @@ export function subscribeTheme(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function useTheme() {
-  return useSyncExternalStore(subscribeTheme, () => preference);
-}
-
-export function setTheme(theme: Theme) {
-  preference = theme;
-  try {
-    localStorage.setItem(key, theme);
-  } catch {
-    // The choice still applies for this page when storage is unavailable.
-  }
-  applyTheme();
-}
+export const useTheme = () => useSyncExternalStore(subscribeTheme, () => theme.value);
+export const setTheme = theme.set;
+export const useFonts = () => useSyncExternalStore(subscribeTheme, () => fonts.value);
+export const setFonts = fonts.set;

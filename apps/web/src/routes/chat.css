@@ -62,7 +62,8 @@
   max-height: 160px;
   padding: 4px 0;
   background: none;
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: var(--text-size);
   line-height: 22px;
   outline: 0;
   resize: none;
@@ -138,7 +139,8 @@
   padding: 9px 14px;
   border-radius: 13px 13px 4px 13px;
   background: var(--press);
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: var(--text-size);
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;

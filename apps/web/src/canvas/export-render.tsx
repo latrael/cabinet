@@ -334,7 +334,7 @@ function tileSvg(prepared: Prepared, world: Box, scale: number, width: number, h
   const ty = -world.y * scale;
   const css = prepared.css.replace(/]]>/g, ']] >');
   return (
-    `<svg xmlns="${SVG}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" data-theme="${prepared.theme}">` +
+    `<svg xmlns="${SVG}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" data-theme="${prepared.theme}" data-fonts="${document.documentElement.dataset.fonts ?? 'mixed'}">` +
     `<style><![CDATA[${css}\n.cv-export{position:relative;width:${width}px;height:${height}px;overflow:hidden}]]></style>` +
     `<foreignObject x="0" y="0" width="${width}" height="${height}">` +
     `<div xmlns="${XHTML}" class="cv-root cv-export">` +

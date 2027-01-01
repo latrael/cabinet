@@ -2,7 +2,7 @@
 // blocks side by side. With the cursor in one you get its lines, and back again when it leaves.
 
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language';
-import { Annotation, EditorSelection, Prec, StateField, type EditorState, type Line, type Range, type Text, type Transaction } from '@codemirror/state';
+import { Annotation, EditorSelection, Prec, StateField, type EditorState, type Range, type Text, type Transaction } from '@codemirror/state';
 import { Decoration, EditorView, keymap, type DecorationSet } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
 import { fillEmbeds } from '../lib/embeds.ts';
@@ -11,6 +11,7 @@ import { mathHtml } from '../lib/math.ts';
 import { followLink, focused, Html, linksChanged, resolve, setFocused, toggleTask } from './live-base.ts';
 import { quoteMarks, textStart } from './lists.ts';
 import { linkResolver } from './resolver.ts';
+import { isSpace, overClass, spaceOver } from './spacing.ts';
 
 /** Where on the screen the line that was clicked is, so it is still there when the block opens. */
 const keepAt = Annotation.define<number>();
@@ -236,6 +237,8 @@ function draw(state: EditorState): Blocks {
   const out: Array<Range<Decoration>> = [];
   const drawn: Blocks['drawn'] = [];
   const tree = ensureSyntaxTree(state, doc.length, 60) ?? syntaxTree(state);
+  /** The space over it, when there is no blank line there. */
+  const over = (from: number) => overClass(spaceOver(state, doc.lineAt(from).number));
   const put = (from: number, to: number, widget: Html) => {
     out.push(Decoration.replace({ widget, block: true }).range(from, to));
     drawn.push({ from, to });
@@ -252,7 +255,7 @@ function draw(state: EditorState): Blocks {
   for (const { width, from, to, count } of runs) {
     if (count < 2 || open(state, from, to)) continue;
     const rows = (to - from) / 60 + count * 2;
-    put(from, to, new DrawnWidget(doc.sliceString(from, to), 'cm-l-cols prose-cabinet md-note', (rows * 24) / (width === 'half' ? 2 : 3)));
+    put(from, to, new DrawnWidget(doc.sliceString(from, to), `cm-l-cols prose-cabinet md-note ${over(from)}`, (rows * 24) / (width === 'half' ? 2 : 3)));
   }
 
   tree.iterate({
@@ -265,14 +268,14 @@ function draw(state: EditorState): Blocks {
       const src = doc.sliceString(from, to);
       const active = open(state, first.from, last.to);
       if (name === 'Table') {
-        if (!active) put(first.from, last.to, new DrawnWidget(src, 'cm-l-table prose-cabinet md-note', (last.number - first.number) * 31));
+        if (!active) put(first.from, last.to, new DrawnWidget(src, `cm-l-table prose-cabinet md-note ${over(first.from)}`, (last.number - first.number) * 31));
         return false;
       }
       const tex = src.replace(/^\$\$/, '').replace(/\$\$$/, '');
       if (!tex.trim()) return false;
-      const widget = new Html(src, mathHtml(tex, true), 'cm-l-math md-math', true);
-      if (active) out.push(Decoration.widget({ widget, block: true, side: 1 }).range(last.to));
-      else put(first.from, last.to, widget);
+      const widget = (space = '') => new Html(src, mathHtml(tex, true), `cm-l-math md-math ${space}`, true);
+      if (active) out.push(Decoration.widget({ widget: widget(), block: true, side: 1 }).range(last.to));
+      else put(first.from, last.to, widget(over(first.from)));
       return false;
     },
   });
@@ -338,18 +341,26 @@ export function steady(trs: readonly Transaction[], view: EditorView) {
   else if (caret && caret.bottom > bottom) box.scrollTop += caret.bottom - bottom + 5;
 }
 
-/** Up and down go to the next line, also when that is a small blank one or in a block that is drawn. */
+/** Up and down go to the next line, over the space between blocks, also when it is in a block that is drawn. */
 const step = (forward: boolean) => (view: EditorView) => {
-  const { main, ranges } = view.state.selection;
+  const { state } = view;
+  const { main, ranges } = state.selection;
   if (ranges.length > 1 || !main.empty) return false;
-  const { doc } = view.state;
-  const to = view.moveVertically(main, forward);
+  const { doc } = state;
+  const by = forward ? 1 : -1;
   const here = doc.lineAt(main.head).number;
-  const there = doc.lineAt(to.head);
-  const drawn = view.state.field(blocks).drawn.some((b) => to.head >= b.from && to.head <= b.to);
-  if (there.number === here || (Math.abs(there.number - here) === 1 && !drawn)) return false;
-  const line: Line = doc.line(here + (forward ? 1 : -1));
-  view.dispatch({ selection: EditorSelection.single(line.from).replaceRange(EditorSelection.cursor(textStart(view.state, line), 1, undefined, to.goalColumn)), scrollIntoView: true, userEvent: 'select' });
+  let to = view.moveVertically(main, forward);
+  if (doc.lineAt(to.head).number === here) return false;
+  let next = here + by;
+  while (next > 1 && next < doc.lines && isSpace(state, next)) next += by;
+  const line = doc.line(next);
+  const isDrawn = state.field(blocks).drawn.some((b) => line.from >= b.from && line.from <= b.to);
+  for (let i = 0; i < 3 && !isDrawn && by * (next - doc.lineAt(to.head).number) > 0; i++) to = view.moveVertically(to, forward);
+  // Further than that, or something that is drawn: to the start of the line, and the same place in the one after it.
+  const exact = !isDrawn && doc.lineAt(to.head).number === next;
+  if (exact && Math.abs(next - here) === 1) return false;
+  const range = exact ? to : EditorSelection.cursor(textStart(state, line), 1, undefined, to.goalColumn);
+  view.dispatch({ selection: EditorSelection.single(range.head).replaceRange(range), scrollIntoView: true, userEvent: 'select' });
   return true;
 };
 

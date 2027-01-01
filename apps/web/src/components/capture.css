@@ -134,7 +134,8 @@
 .cap-body textarea.field {
   min-height: 92px;
   padding: 10px 12px;
-  font-size: 14.5px;
+  font-family: var(--font-text);
+  font-size: var(--text-size);
   line-height: 1.5;
   resize: vertical;
 }

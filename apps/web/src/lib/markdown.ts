@@ -196,23 +196,47 @@ export function parseCallout(quote: string): Callout | null {
   };
 }
 
-// ------------------------------------------------------------ blank lines
+// ------------------------------------------------------------ the space between blocks
 
-/** What is next to a blank line. */
-export type Near = 'callout' | 'heading' | 'list' | 'text';
+/** What a block is to the space around it. A `label` is a line that is bold from end to end, a `block` is a quote, a table, code or an equation. */
+export type Near = 'callout' | 'heading' | 'label' | 'block' | 'rule' | 'list' | 'text';
+/** The sizes of it (see embeds.css). */
+export type Space = 'callout' | 'heading' | 'label' | 'block' | 'list' | 'text';
+
+const BOLD = String.raw`(?:\*\*\*(?=\S)(?:(?!\*\*\*).)+(?<=\S)\*\*\*|\*\*(?![\s*])(?:(?!\*\*).)+(?<=\S)\*\*|__(?=[^\s_])(?:(?!__).)+(?<=\S)__)`;
+const LABEL = new RegExp(`^ {0,3}${BOLD}[:.]?[ \\t]*$`);
+const LABELS = new RegExp(`^(?: {0,3}${BOLD}[:.]?[ \\t]*(?:\\n|$))+`);
+const NEXT_LABEL = new RegExp(`(?:^|\\n) {0,3}${BOLD}[:.]?[ \\t]*(?:\\n|$)`);
+
+/** A line that is bold from end to end. It stands over what follows, like a small heading. */
+export const isLabel = (line: string) => LABEL.test(line);
+
+/** The space between two blocks, by what they are. `null` is the start or the end. */
+export function spaceBetween(above: Near | null, below: Near | null): Space {
+  if (above === 'callout' || below === 'callout') return 'callout';
+  if (above === 'heading' || (above === 'label' && below !== 'label')) return 'heading';
+  if (below === 'label' && above !== 'label') return 'label';
+  // A heading has the rest of its space itself.
+  if (below === 'heading') return 'text';
+  if (above === 'block' || below === 'block') return 'block';
+  return below === 'list' ? 'list' : 'text';
+}
+
 /**
- * How tall each of `n` blank lines is, for reading and writing alike: the small space there is between two
- * blocks (by what is next to it), or a whole line. `null` is the start or the end. The order is such that
- * the line you are about to type on is a whole one already, so nothing around it moves when you do.
+ * The space between two blocks with `n` blank lines between them, line by line, for reading and writing alike.
+ * One blank line is the space there has to be, and so is none: it is there by itself. More add whole lines. The
+ * order is such that the line you are about to type on is a whole one already, so nothing around it moves when
+ * you do. `null` is the start or the end.
  */
-export function blankLines(n: number, above: Near | null, below: Near | null): Array<Near | 'full'> {
-  const space = (a: Near | null, b: Near | null): Near => (a === 'callout' || b === 'callout' ? 'callout' : a === 'heading' ? 'heading' : b === 'list' ? 'list' : 'text');
+export function blankLines(n: number, above: Near | null, below: Near | null): Array<Space | 'full'> {
   const full = (k: number) => Array<'full'>(k).fill('full');
+  // Two lines of text right under each other are one paragraph.
+  if (!n) return above && below && !(above === 'text' && below === 'text') ? [spaceBetween(above, below)] : [];
   if (!above) return full(n);
-  if (!below) return n < 2 ? full(n) : [space(above, null), ...full(n - 1)];
-  if (n < 2) return n === 1 ? [space(above, below)] : [];
-  if (n === 2) return ['full', space(null, below)];
-  return [space(above, null), ...full(n - 2), space(null, below)];
+  if (!below) return n < 2 ? full(n) : [spaceBetween(above, null), ...full(n - 1)];
+  if (n === 1) return [spaceBetween(above, below)];
+  if (n === 2) return ['full', spaceBetween(null, below)];
+  return [spaceBetween(above, null), ...full(n - 2), spaceBetween(null, below)];
 }
 
 // ------------------------------------------------------------ Markdown
@@ -224,7 +248,7 @@ type Block = Token & {
   items?: Block[];
   tokens?: Block[];
   /** The blank lines after an item of a list. */
-  after?: Array<Near | 'full'>;
+  after?: Array<Space | 'full'>;
 };
 
 const breaks = (s: string) => s.split('\n').length - 1;
@@ -232,13 +256,13 @@ const breaks = (s: string) => s.split('\n').length - 1;
 const trailing = (raw: string) => breaks(/\s*$/.exec(raw)![0]);
 const calloutOf = (t: Token) => (t.type === 'blockquote' ? parseCallout((t as Tokens.Blockquote).text) : null);
 
-function near(t: Token | undefined): Near | null {
-  if (!t) return null;
+const NEAR: Record<string, Near> = { heading: 'heading', label: 'label', list: 'list', hr: 'rule', blockquote: 'block', code: 'block', table: 'block', mathblock: 'block' };
+/** In a list, only headings have a space of their own. */
+function near(t: Token, listed = false): Near {
   if (t.type === 'columns' || calloutOf(t)) return 'callout';
-  return t.type === 'heading' || t.type === 'list' ? t.type : 'text';
+  const n = NEAR[t.type] ?? 'text';
+  return listed && n !== 'heading' && n !== 'list' ? 'text' : n;
 }
-/** A list only matters to the line above it: its items have space over them. */
-const nearAbove = (n: Near | null) => (n === 'list' ? 'text' : n);
 
 /** Put callouts that say `half` or `third` together when they follow each other. */
 function inColumns(blocks: Block[]): Block[] {
@@ -257,9 +281,10 @@ function inColumns(blocks: Block[]): Block[] {
 /**
  * The blocks of a note with the lines they start on, the blank lines between them as blocks of their own,
  * and callouts put side by side. `above` is what comes before the first one. `open`: the text ends here
- * without a line break, so blank lines at the end count.
+ * without a line break, so blank lines at the end count. In a list and in a quote (`within`), lines that are
+ * written right under each other stay that way.
  */
-function arrange(tokens: Block[], line: number, { above = null, open = false, columns = false }: { above?: Near | null; open?: boolean; columns?: boolean } = {}): Block[] {
+function arrange(tokens: Block[], line: number, { above = null, open = false, columns = false, within }: { above?: Near | null; open?: boolean; columns?: boolean; within?: 'list' | 'quote' } = {}): Block[] {
   let at = line;
   let blank = 0;
   const gap = new Map<Block, number>();
@@ -273,19 +298,21 @@ function arrange(tokens: Block[], line: number, { above = null, open = false, co
       blank = trailing(t.raw);
       blocks.push(t);
       if (t.type === 'list') arrangeItems(t);
-      else if (t.type === 'blockquote' && !calloutOf(t)) t.tokens = arrange(t.tokens ?? [], at, { open: true });
+      else if (t.type === 'blockquote' && !calloutOf(t)) t.tokens = arrange(t.tokens ?? [], at, { open: true, within: 'quote' });
     }
     at += breaks(t.raw);
   }
   const shown = columns ? inColumns(blocks) : blocks;
   const out: Block[] = [];
-  const space = (gaps: Array<Near | 'full'>) => gaps.length && out.push({ type: 'gaps', raw: '', gaps } as unknown as Block);
+  const listed = within === 'list';
+  const space = (gaps: Array<Space | 'full'>) => gaps.length && out.push({ type: 'gaps', raw: '', gaps } as unknown as Block);
   shown.forEach((t, i) => {
     const first = t.type === 'columns' ? (t as unknown as { blocks: Block[] }).blocks[0] : t;
-    space(blankLines(gap.get(first)!, i ? nearAbove(near(shown[i - 1])) : above, near(t)));
+    const blank = gap.get(first)!;
+    if (blank || (i && !within)) space(blankLines(blank, i ? near(shown[i - 1], listed) : above, near(t, listed)));
     out.push(t);
   });
-  if (open) space(blankLines(blank + (shown.length ? 0 : 1), shown.length ? nearAbove(near(shown.at(-1))) : above, null));
+  if (open) space(blankLines(blank + (shown.length ? 0 : 1), shown.length ? near(shown.at(-1)!, listed) : above, null));
   return out;
 }
 
@@ -294,12 +321,13 @@ function arrangeItems(list: Block) {
   list.items!.forEach((item, i) => {
     item.line = at;
     at += breaks(item.raw);
-    if (i < list.items!.length - 1) item.after = blankLines(trailing(item.raw) - 1, 'text', 'list');
-    item.tokens = arrange(item.tokens ?? [], item.line);
+    const blank = trailing(item.raw) - 1;
+    if (blank > 0 && i < list.items!.length - 1) item.after = blankLines(blank, 'text', 'list');
+    item.tokens = arrange(item.tokens ?? [], item.line, { within: 'list' });
   });
 }
 
-const gapHtml = (gaps: Array<Near | 'full'> = []) => gaps.map((by) => `<div class="md-gap" data-by="${by}"></div>`).join('');
+const gapHtml = (gaps: Array<Space | 'full'> = []) => gaps.map((by) => `<div class="md-gap" data-by="${by}"></div>`).join('');
 
 /** Columns of space at the start of a line. */
 const indentOf = (line: string) => [.../^[ \t]*/.exec(line)![0]].reduce((n, c) => n + (c === '\t' ? 4 - (n % 4) : 1), 0);
@@ -421,6 +449,19 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
       },
       ...(opts.note
         ? [
+            {
+              name: 'label',
+              level: 'block' as const,
+              start: (src: string) => NEXT_LABEL.exec(src)?.index,
+              tokenizer(this: any, src: string) {
+                // In a list it is the text of an item.
+                const raw = this.lexer.state.top && LABELS.exec(src)?.[0];
+                return raw ? { type: 'label', raw, tokens: this.lexer.inline(raw.trim()) } : undefined;
+              },
+              renderer(this: any, token: any) {
+                return `<p${at(token)}>${this.parser.parseInline(token.tokens)}</p>\n`;
+              },
+            },
             {
               name: 'mathblock',
               level: 'block' as const,

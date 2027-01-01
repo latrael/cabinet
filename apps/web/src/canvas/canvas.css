@@ -262,6 +262,7 @@
 /* ---- text cards and free text: Markdown, edited in place */
 .cv-text {
   gap: 0;
+  font-family: var(--font-text);
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-ink);

@@ -27,6 +27,7 @@ import { formatKeys } from './format-keys.ts';
 import { livePreview } from './live.ts';
 import { linkResolver } from './resolver.ts';
 import { enter, listKeys, liveListKeys } from './lists.ts';
+import { newParagraph, paragraphKeys } from './paragraphs.ts';
 import { blockMenu, slashMenu } from './slash.ts';
 import { faces, linkSuggestions } from './suggest.ts';
 import { cabinetMarkdown, plainTyping } from './syntax.ts';
@@ -71,25 +72,27 @@ const wikiLinks = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+/** An Enter that waits for the menu. The next one lets it go first, so neither ends up in the wrong place. */
+const waiting = new WeakMap<EditorView, () => void>();
+
 /**
  * Enter right after the last letter of `[[name` or `/thing`, when the menu is still on its way: wait for it,
  * instead of a new line in the middle of a link.
  */
 function enterForMenu(view: EditorView): boolean {
+  waiting.get(view)?.();
   const { doc, selection } = view.state;
   const line = doc.lineAt(selection.main.head);
   if (completionStatus(view.state) !== 'pending' || !/(?:\[\[[^[\]]+|(?:^|\s)\/[\p{L}\d]{2,30})$/u.test(line.text.slice(0, selection.main.head - line.from))) return false;
   const until = Date.now() + 1000;
   const at = selection.main.head;
-  const newLine = () => enter(view) || insertNewlineAndIndent(view);
+  const newLine = () => enter(view) || newParagraph(view) || insertNewlineAndIndent(view);
   const check = () => {
-    if (!view.dom.isConnected) return;
-    if (view.state.doc === doc && view.state.selection.eq(selection)) {
-      if (acceptCompletion(view)) return;
-      if (completionStatus(view.state) && Date.now() < until) setTimeout(check, 25);
-      else newLine();
-      return;
-    }
+    if (waiting.get(view) !== check || !view.dom.isConnected) return;
+    const same = view.state.doc === doc && view.state.selection.eq(selection);
+    if (same && !acceptCompletion(view) && completionStatus(view.state) && Date.now() < until) return void setTimeout(check, 25);
+    waiting.delete(view);
+    if (same) return void (view.state.doc === doc && newLine());
     // Typing went on, so it wasn't meant for the menu: the new line goes where Enter was pressed.
     const now = view.state;
     if (now.doc.length < doc.length || now.sliceDoc(0, at) !== doc.sliceString(0, at)) return;
@@ -99,6 +102,7 @@ function enterForMenu(view: EditorView): boolean {
     const by = view.state.doc.length - now.doc.length;
     view.dispatch({ selection: { anchor: anchor < at ? anchor : anchor + by, head: head < at ? head : head + by } });
   };
+  waiting.set(view, check);
   setTimeout(check, 25);
   return true;
 }
@@ -159,7 +163,7 @@ export function Editor(props: EditorProps) {
       extensions: [
         keys,
         props.live ? Prec.high(formatKeys) : [],
-        Prec.high(props.live ? [keymap.of([{ key: 'Enter', run: enterForMenu }]), listKeys, liveListKeys] : listKeys),
+        Prec.high(props.live ? [keymap.of([{ key: 'Enter', run: enterForMenu }]), listKeys, liveListKeys, paragraphKeys] : listKeys),
         history(),
         keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap, indentWithTab]),
         props.live

@@ -53,7 +53,7 @@ const COMMANDS: Command[] = [
   { label: 'Table', hint: '| |', icon: Table, also: 'grid columns', text: '| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| ‸ |  |  |\n|  |  |  |\n', line: true },
   { label: 'Quote', hint: '>', icon: TextQuote, also: 'blockquote', text: '> ‸', line: true },
   { label: 'Code block', hint: '```', icon: Code, also: 'snippet pre', text: '```\n‸\n```\n', line: true },
-  { label: 'Divider', hint: '---', icon: Minus, also: 'rule line hr separator', text: '---\n‸', line: true, apart: true },
+  { label: 'Divider', hint: '---', icon: Minus, also: 'rule line hr separator', text: '---\n\n‸', line: true, apart: true },
 ];
 
 const swatch = (color: Color) => `<span class="cm-swatch c-${color}"></span>`;

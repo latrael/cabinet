@@ -87,3 +87,30 @@ test('appearance follows the system, persists overrides, and uses readable token
   await page.goto(`${server.url}/library`);
   await expect(page.locator('.library-tile').first()).toHaveCSS('background-image', /repeating-linear-gradient/);
 });
+
+test('the font is serif titles, all serif or all sans, in every window, and menus stay sans', async ({ page, request }) => {
+  await blockInternet(page);
+  const { item } = (await (await request.post(`${server.url}/api/notes`, { data: { title: 'Fonts', body: '# Heading\n\nWords.' } })).json()) as { item: { id: string } };
+  const note = await page.context().newPage();
+  await blockInternet(note);
+  await note.goto(`${server.url}/notes/${item.id}`);
+  const title = note.locator('.cm-l-heading');
+  const text = note.locator('.cm-line', { hasText: 'Words.' });
+  await expect(text).toBeVisible();
+
+  await page.goto(`${server.url}/settings`);
+  const font = page.getByRole('combobox', { name: 'Font' });
+  await expect(font).toHaveValue('mixed');
+  const [serif, sans] = [/^"?Newsreader/, /^"?Libre Franklin/];
+  for (const [value, heading, words] of [['mixed', serif, sans], ['serif', serif, serif], ['sans', sans, sans]] as const) {
+    await font.selectOption(value);
+    await expect(title).toHaveCSS('font-family', heading);
+    await expect(text).toHaveCSS('font-family', words);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-family', heading);
+    await expect(font).toHaveCSS('font-family', sans);
+    await expect(note.getByTestId('tabs').getByRole('tab').first()).toHaveCSS('font-family', sans);
+  }
+  await page.reload();
+  await expect(font).toHaveValue('sans');
+  await expect(page.locator('html')).toHaveAttribute('data-fonts', 'sans');
+});

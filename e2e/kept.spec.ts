@@ -146,7 +146,7 @@ test('typing on right after Enter keeps the line where Enter was pressed', async
   await page.goto(`${srv.url}/notes/${item.id}`);
   await page.getByTestId('notes-editor').locator('.cm-content').click();
   await page.keyboard.type('either /or\nand then\nsee [[nothing like it\nthe end');
-  await expect.poll(() => file(item.path)).toContain('either /or\nand then\nsee [[nothing like it\nthe end');
+  await expect.poll(() => file(item.path)).toContain('either /or\n\nand then\n\nsee [[nothing like it\n\nthe end');
 });
 
 test('a menu closed with Escape gives the keyboard back to its button', async ({ page }) => {

@@ -1,6 +1,7 @@
 /* What a note looks like, the same while writing and reading. Reading is `.prose-cabinet.md-note`, writing is
-   `.cm-live` (the rest of it is in editor/live.css). Blocks have no margins: a blank line is a line of its own in
-   both, so a line stays where it is when you go from one to the other. */
+   `.cm-live` (the rest of it is in editor/live.css). Blocks have no margins. The space between two of them is a
+   piece of its own, `.md-gap`; in the editor it is the blank line between them, or else it is over the second one
+   (`.cm-l-over`). So a line stays where it is when you go from one to the other. */
 
 .md-note {
   max-width: none;
@@ -12,7 +13,37 @@
   text-wrap: wrap;
 }
 
-/* ------------------------------------------------------------ blank lines (see `blankLines` in markdown.ts) */
+/* ------------------------------------------------------------ the space between blocks (see `spaceBetween` in markdown.ts) */
+:root {
+  --gap-text: 0.62;
+  --gap-heading: 0.28; /* under a heading or a bold line */
+  --gap-label: 1.24; /* over a bold line */
+  --gap-list: 0.41;
+  --gap-block: 0.9;
+  --gap-callout: 0.9;
+  --gap-full: 1.62;
+}
+[data-by='text'] {
+  --gap: var(--gap-text);
+}
+[data-by='heading'] {
+  --gap: var(--gap-heading);
+}
+[data-by='label'] {
+  --gap: var(--gap-label);
+}
+[data-by='list'] {
+  --gap: var(--gap-list);
+}
+[data-by='block'] {
+  --gap: var(--gap-block);
+}
+[data-by='callout'] {
+  --gap: var(--gap-callout);
+}
+[data-by='full'] {
+  --gap: var(--gap-full);
+}
 .md-gap {
   display: none;
 }
@@ -21,45 +52,59 @@
 }
 .md-gap,
 .cm-live .cm-l-gap {
-  height: 0.62em;
-  line-height: 0.62em;
+  height: calc(var(--gap) * 1em + var(--above, 0px));
+  line-height: calc(var(--gap) * 1em);
 }
-:is(.md-gap, .cm-l-gap)[data-by='heading'] {
-  height: 0.28em;
-  line-height: 0.28em;
+/* In the editor, the space over a line or a drawn block that has no blank line over it. */
+.cm-l-over {
+  --above: calc(var(--over) * var(--note-em));
 }
-:is(.md-gap, .cm-l-gap)[data-by='list'] {
-  height: 0.41em;
-  line-height: 0.41em;
+.cm-l-over-text {
+  --over: var(--gap-text);
 }
-:is(.md-gap, .cm-l-gap)[data-by='callout'] {
-  height: 0.9em;
-  line-height: 0.9em;
+.cm-l-over-heading {
+  --over: var(--gap-heading);
 }
-:is(.md-gap, .cm-l-gap)[data-by='full'] {
-  height: 1.62em;
-  line-height: 1.62em;
+.cm-l-over-label {
+  --over: var(--gap-label);
+}
+.cm-l-over-list {
+  --over: var(--gap-list);
+}
+.cm-l-over-block {
+  --over: var(--gap-block);
+}
+.cm-l-over-callout {
+  --over: var(--gap-callout);
+}
+.cm-live .cm-l-over:where(:not(.md-math)) {
+  padding-top: var(--above);
+}
+/* What is drawn in it starts from nothing. */
+.cm-embed,
+.cm-l-over:not(.cm-line) > * {
+  --above: 0px;
 }
 
 /* ------------------------------------------------------------ headings */
 .md-note h1,
 .cm-live .cm-l-h1 {
-  padding-top: 0.9em;
+  padding-top: calc(0.9em + var(--above, 0px));
   padding-bottom: 0.1em;
 }
 .md-note h2,
 .cm-live .cm-l-h2 {
-  padding-top: 0.85em;
+  padding-top: calc(0.85em + var(--above, 0px));
   padding-bottom: 0.1em;
 }
 .md-note h3,
 .cm-live .cm-l-h3 {
-  padding-top: 0.63em;
+  padding-top: calc(0.63em + var(--above, 0px));
   padding-bottom: 0.11em;
 }
 .md-note :is(h4, h5, h6),
 .cm-live :is(.cm-l-h4, .cm-l-h5, .cm-l-h6) {
-  padding-top: 0.6em;
+  padding-top: calc(0.6em + var(--above, 0px));
   padding-bottom: 0.11em;
 }
 .md-note > :is(h1, h2, h3, h4, h5, h6):first-child,
@@ -72,7 +117,7 @@
 .cm-l-bullet::before {
   content: '';
   position: absolute;
-  top: calc(1.01em - 2.5px);
+  top: calc(1.01em - 2.5px + var(--above, 0px));
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -248,7 +293,7 @@ a.wikilink.unresolved {
 .cm-live .cm-l-fence[data-lang]::after {
   content: attr(data-lang);
   position: absolute;
-  top: 5px;
+  top: calc(5px + var(--above, 0px));
   right: calc(var(--pad, 0px) + 12px);
   color: var(--color-faded);
   font-family: var(--font-sans);
@@ -260,7 +305,7 @@ a.wikilink.unresolved {
 }
 .md-math {
   display: block;
-  padding: 6px 0;
+  padding: calc(6px + var(--above, 0px)) 0 6px;
   text-indent: 0;
   overflow-x: auto;
   overflow-y: hidden;
