@@ -279,23 +279,30 @@ export function move(dir: 1 | -1): StateCommand {
   };
 }
 
-/** Where the text of a line starts, after the quote mark, indent, bullet or checkbox that the live editor draws. */
-export function textStart(state: EditorState, line: Line): number {
-  const m = LINE.exec(line.text)!;
-  const [, quote, lead, mark] = m;
-  const node = (at: number) => syntaxTree(state).resolveInner(at, 1);
-  if (quote) {
-    const first = /^\s*> ?/.exec(quote)![0];
-    return node(line.from + first.indexOf('>')).name === 'QuoteMark' ? line.from + first.length : line.from;
+/** The quote marks at the start of a line: how many there are, and where they end. In code a `>` is just a `>`. */
+export function quoteMarks(state: EditorState, line: Line): { depth: number; end: number } {
+  let depth = 0;
+  let end = line.from;
+  for (let m; (m = /^ {0,3}> ?/.exec(line.text.slice(end - line.from))); depth++) {
+    if (syntaxTree(state).resolveInner(end + m[0].indexOf('>'), 1).name !== 'QuoteMark') break;
+    end += m[0].length;
   }
-  if (mark && node(line.from + lead.length).name === 'ListMark') return line.to - m[6].length;
-  if (!lead || !line.text.trim()) return line.from;
+  return { depth, end };
+}
+
+/** Where the text of a line starts, after the quote marks, indent, bullet or checkbox that the live editor draws. */
+export function textStart(state: EditorState, line: Line): number {
+  const { end } = quoteMarks(state, line);
+  const [, , lead, mark, , , text] = LINE.exec(line.text.slice(end - line.from))!;
+  const node = (at: number) => syntaxTree(state).resolveInner(at, 1);
+  if (mark && node(end + lead.length).name === 'ListMark') return line.to - text.length;
+  if (!lead || end + lead.length === line.to) return end;
   let inItem = false;
-  for (let n: ReturnType<typeof node> | null = node(line.from + lead.length); n; n = n.parent) {
-    if (n.name === 'FencedCode' || n.name === 'BlockMath') return line.from;
+  for (let n: ReturnType<typeof node> | null = node(end + lead.length); n; n = n.parent) {
+    if (n.name === 'FencedCode' || n.name === 'BlockMath') return end;
     if (n.name === 'ListItem' && n.from < line.from) inItem = true;
   }
-  return inItem ? line.from + lead.length : line.from;
+  return inItem ? end + lead.length : end;
 }
 
 /** The start of the line is the start of its text, not a place before the bullet. */

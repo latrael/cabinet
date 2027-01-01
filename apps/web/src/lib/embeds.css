@@ -1,21 +1,302 @@
-/* What a note shows in place, the same while writing and reading: pictures, players, PDFs,
-   saved items, other notes, and callouts. */
+/* What a note looks like, the same while writing and reading. Reading is `.prose-cabinet.md-note`, writing is
+   `.cm-live` (the rest of it is in editor/live.css). Blocks have no margins: a blank line is a line of its own in
+   both, so a line stays where it is when you go from one to the other. */
 
+.md-note {
+  max-width: none;
+}
+.md-note :is(p, ul, ol, blockquote, pre, table, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+}
+.md-note :is(h1, h2, h3) {
+  text-wrap: wrap;
+}
+
+/* ------------------------------------------------------------ blank lines (see `blankLines` in markdown.ts) */
+.md-gap {
+  display: none;
+}
+.md-note .md-gap {
+  display: block;
+}
+.md-gap,
+.cm-live .cm-l-gap {
+  height: 0.62em;
+  line-height: 0.62em;
+}
+:is(.md-gap, .cm-l-gap)[data-by='heading'] {
+  height: 0.28em;
+  line-height: 0.28em;
+}
+:is(.md-gap, .cm-l-gap)[data-by='list'] {
+  height: 0.41em;
+  line-height: 0.41em;
+}
+:is(.md-gap, .cm-l-gap)[data-by='callout'] {
+  height: 0.9em;
+  line-height: 0.9em;
+}
+:is(.md-gap, .cm-l-gap)[data-by='full'] {
+  height: 1.62em;
+  line-height: 1.62em;
+}
+
+/* ------------------------------------------------------------ headings */
+.md-note h1,
+.cm-live .cm-l-h1 {
+  padding-top: 0.9em;
+  padding-bottom: 0.1em;
+}
+.md-note h2,
+.cm-live .cm-l-h2 {
+  padding-top: 0.85em;
+  padding-bottom: 0.1em;
+}
+.md-note h3,
+.cm-live .cm-l-h3 {
+  padding-top: 0.63em;
+  padding-bottom: 0.11em;
+}
+.md-note :is(h4, h5, h6),
+.cm-live :is(.cm-l-h4, .cm-l-h5, .cm-l-h6) {
+  padding-top: 0.6em;
+  padding-bottom: 0.11em;
+}
+.md-note > :is(h1, h2, h3, h4, h5, h6):first-child,
+.cm-live .cm-l-heading.cm-line:first-child {
+  padding-top: 0;
+}
+
+/* ------------------------------------------------------------ bullets and tasks */
+.prose-cabinet ul > li:not(.md-task)::before,
+.cm-l-bullet::before {
+  content: '';
+  position: absolute;
+  top: calc(1.01em - 2.5px);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-faded);
+}
+.prose-cabinet ul > li:not(.md-task)::before {
+  left: -1.15em;
+}
+.md-task {
+  position: relative;
+  list-style: none;
+}
+.md-task > input,
+.cm-l-marker > input {
+  appearance: none;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1.5px solid color-mix(in srgb, var(--color-ink) 42%, transparent);
+  border-radius: 4.5px;
+  background: color-mix(in srgb, var(--color-card) 70%, transparent);
+}
+:is(.md-task, .cm-l-marker) > input:not(:disabled) {
+  cursor: pointer;
+}
+:is(.md-task, .cm-l-marker) > input:checked {
+  border-color: var(--dark);
+  background: var(--dark);
+}
+:is(.md-task, .cm-l-marker) > input:checked::after {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: var(--on-dark);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 11px no-repeat;
+}
+.md-task > input {
+  position: absolute;
+  top: calc(1.01em - 7.5px);
+  left: -1.6em;
+}
+.cv-md .md-task {
+  margin-left: 0.35em;
+}
+.cv-md .md-task > input {
+  top: calc(0.5lh - 7.5px);
+  left: calc(-0.45em - 15px);
+}
+.md-task[data-done] > :is(.md-text, p),
+.cm-live .cm-line.cm-l-done {
+  color: var(--color-faded);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+}
+/* When a task is due. */
+.md-due {
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--color-faded);
+  font-size: 0.83em;
+  text-indent: 0;
+  white-space: nowrap;
+}
+.md-due[data-late] {
+  color: var(--color-alert);
+}
+
+/* ------------------------------------------------------------ links to things in Cabinet: a tile and a name */
+a.wikilink.ui-mention {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+/* The tile stays with the first word. */
+a.wikilink.ui-mention {
+  white-space: nowrap;
+}
+a.wikilink.ui-mention > u {
+  white-space: normal;
+}
+a.wikilink.unresolved {
+  color: var(--color-faded);
+  text-decoration: underline dashed 1px var(--color-rule-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------ coloured blocks */
+.callout {
+  padding: 13px 15px;
+  border-radius: 9px;
+}
+.callout,
+.cm-live .cm-l-callout {
+  --wash: color-mix(in srgb, var(--h) 10%, var(--color-paper));
+  background: var(--wash);
+  color: color-mix(in srgb, var(--h) 22%, var(--color-ink));
+}
+.callout-title,
+.cm-live .cm-l-callout-title {
+  padding-bottom: 6px;
+  font-family: var(--font-serif);
+  font-size: 1.207em;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.callout-title:last-child {
+  padding-bottom: 0;
+}
+:is(.callout-title, .callout > :is(h1, h2, h3, h4, h5, h6)),
+.cm-live .cm-l-callout:is(.cm-l-callout-title, .cm-l-heading) {
+  color: color-mix(in srgb, var(--h) 42%, var(--color-ink));
+}
+/* A list in one has a line down its side. */
+.callout > :is(ul, ol) {
+  margin-left: 2px;
+  padding-left: calc(10px + 1.6em);
+  border-left: 2px solid color-mix(in srgb, var(--h) 38%, var(--color-paper));
+}
+
+/* Side by side when there is room, and on top of each other, in the order they are written, when there isn't. */
+.md-cols {
+  container-type: inline-size;
+}
+.md-cols > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9em;
+}
+.md-cols > div > div {
+  display: contents;
+}
+@container (min-width: 480px) {
+  .md-cols[data-cols='2'] > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+  }
+  .md-cols[data-cols='2'] > div > div {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+}
+@container (min-width: 600px) {
+  .md-cols[data-cols='3'] > div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+  }
+  .md-cols[data-cols='3'] > div > div {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+}
+
+/* ------------------------------------------------------------ code, equations and lines */
+.callout pre,
+.cm-live .cm-l-callout.cm-l-codeblock::before {
+  background: color-mix(in srgb, var(--h) 9%, var(--color-paper-deep));
+}
+.md-note pre {
+  overflow: visible;
+  white-space: pre-wrap;
+}
+.md-note pre[data-lang]::after,
+.cm-live .cm-l-fence[data-lang]::after {
+  content: attr(data-lang);
+  position: absolute;
+  top: 5px;
+  right: calc(var(--pad, 0px) + 12px);
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.md-note hr {
+  margin: calc(0.81em - 1px) 0 0.81em;
+}
+.md-math {
+  display: block;
+  padding: 6px 0;
+  text-indent: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.katex {
+  font-size: 1.08em;
+}
+.katex-display {
+  margin: 0.4em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.math-error {
+  color: var(--color-alert);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+}
+
+/* ------------------------------------------------------------ things shown in place: pictures, players, PDFs, saved items, other notes */
 :is(.cm-embed, .prose-cabinet) > :is(img, video),
 .prose-cabinet p > :is(img, video) {
   display: inline-block;
   max-width: 100%;
-  border-radius: 4px;
+  border-radius: 8px;
+  vertical-align: top;
 }
 :is(.cm-embed, .prose-cabinet) audio {
   width: min(100%, 460px);
+  vertical-align: top;
 }
 .embed-video {
   display: block;
   aspect-ratio: 16 / 9;
   width: 100%;
   overflow: hidden;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--color-paper-deep);
 }
 .embed-video iframe {
@@ -28,7 +309,7 @@
   width: 100%;
   height: min(72vh, 760px);
   border: 1px solid var(--color-rule);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--color-card);
 }
 .embed-file {
@@ -38,8 +319,9 @@
   border-radius: var(--radius-sm);
   background: var(--color-card);
   color: var(--color-lamp);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 13px;
+  line-height: 1.5;
+  vertical-align: top;
 }
 .embed-missing {
   color: var(--color-faded);
@@ -61,10 +343,11 @@
 .prose-cabinet a.embed-card {
   display: block;
   max-width: 560px;
-  padding: 10px 14px;
+  padding: 10px 13px;
   border: 1px solid var(--color-rule);
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   background: var(--color-card);
+  box-shadow: var(--shadow-card);
   color: var(--color-ink);
   line-height: 1.4;
   text-decoration: none;
@@ -75,18 +358,18 @@
 .embed-card-title {
   display: block;
   font-family: var(--font-serif);
-  font-size: 1.02em;
+  font-size: 1.05em;
+  font-weight: 600;
 }
 .embed-card-about {
   display: block;
   margin-top: 2px;
   color: var(--color-faded);
-  font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .embed-note {
   display: block;
-  padding: 4px 0 4px 16px;
+  padding: 2px 0 4px 14px;
   border-left: 2px solid var(--color-rule-strong);
 }
 .embed-note-title,
@@ -94,8 +377,7 @@
   display: block;
   margin-bottom: 4px;
   color: var(--color-faded);
-  font-family: var(--font-sans);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -104,62 +386,5 @@
   color: var(--color-lamp);
 }
 .prose-cabinet.embed-note-body {
-  max-width: none;
   font-size: 1em;
-}
-.prose-cabinet.embed-note-body > :first-child {
-  margin-top: 0;
-}
-
-.callout {
-  --tone: var(--color-lamp);
-  padding: 9px 14px;
-  border-left: 3px solid var(--tone);
-  background: color-mix(in srgb, var(--tone) 9%, transparent);
-}
-.callout > * + * {
-  margin-top: 0.5em;
-}
-.callout-title {
-  color: var(--tone);
-  font-family: var(--font-sans);
-  font-size: 0.86em;
-  font-weight: 650;
-}
-[data-tone='tip'] {
-  --tone: var(--color-canvas-4) !important;
-}
-[data-tone='warning'] {
-  --tone: var(--color-canvas-2) !important;
-}
-[data-tone='danger'] {
-  --tone: var(--color-alert) !important;
-}
-[data-tone='question'] {
-  --tone: var(--color-canvas-6) !important;
-}
-[data-tone='example'] {
-  --tone: var(--color-canvas-5) !important;
-}
-
-.katex {
-  font-size: 1.08em;
-}
-.katex-display {
-  margin: 0.4em 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.prose-cabinet > .katex-display,
-.prose-cabinet > p > .katex-display {
-  margin: 1.1em 0;
-}
-.math-error {
-  color: var(--color-alert);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.86em;
-}
-.prose-cabinet li:has(> input[type='checkbox']) {
-  margin-left: -1.3em;
-  list-style: none;
 }

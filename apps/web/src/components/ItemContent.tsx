@@ -2,13 +2,14 @@
 // Markdown with wikilinks, the source line, media players and a whole read-only view.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from '@tanstack/react-router';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { getSection, splitSections } from '@cabinet/core/format';
 import { linkKey } from '@cabinet/core/links';
 import { fileUrl, type Item, type ItemDetail } from '../lib/api.ts';
+import { useKinds, useToday } from '../lib/base.ts';
 import { fillEmbeds } from '../lib/embeds.ts';
-import { detailResolver, renderMarkdown } from '../lib/markdown.ts';
+import { howOf, useGo, type How } from '../lib/go.tsx';
+import { detailResolver, linkTo, renderMarkdown } from '../lib/markdown.ts';
 import { host, longDate, TYPE_LABEL } from '../lib/meta.ts';
 import { videoIds } from '../lib/video.ts';
 import '../lib/embeds.css';
@@ -38,9 +39,9 @@ export function composeBody(notes: string, rest: string): string {
 }
 
 /**
- * Rendered Markdown. Wikilinks open the linked item: on its page, or through `onOpenItem`
- * when given (the canvas reader opens it in place). `note` turns on what only the owner's own
- * writing has: equations, callouts, highlights and notes shown in place.
+ * Rendered Markdown. Wikilinks open what they point at: here, in a new tab (⌘-click) or beside (⇧-click).
+ * A plain click goes through `onOpenItem` when given (the canvas reader opens it in place). `note`
+ * turns on what only the owner's own writing has: equations, coloured blocks, highlights and notes shown in place.
  */
 export function Markdown({
   md,
@@ -55,30 +56,40 @@ export function Markdown({
   className?: string;
   note?: boolean;
   onOpenItem?: (id: string) => void;
-  /** Gets every internal link, unresolved ones and folders (`folder/`) too. */
+  /** Gets links to what isn't there yet. */
   onOpenLink?: (target: string, opts: { newTab: boolean; heading?: string }) => void;
 }) {
-  const navigate = useNavigate();
+  const go = useGo();
+  const kinds = useKinds();
+  const now = useToday();
   const root = useRef<HTMLDivElement>(null);
-  const html = useMemo(() => renderMarkdown(md, detailResolver(detail, linkKey), { note }), [md, detail, note]);
+  // Dates read differently on another day.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const html = useMemo(() => renderMarkdown(md, detailResolver(detail, linkKey), { note, kinds }), [md, detail, note, kinds, now]);
   // React leaves the node alone while `html` is the same, so what was filled in stays.
   const content = useMemo(() => ({ __html: html }), [html]);
   useEffect(() => {
     if (note && root.current) fillEmbeds(root.current);
   }, [note, html]);
-  const onClick = (e: React.MouseEvent) => {
+  const follow = (e: React.MouseEvent, how?: How) => {
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.wikilink, a.embed-card');
     if (!a) return;
     e.preventDefault();
-    const { id, target, folder, heading } = a.dataset;
-    if (onOpenLink) {
-      const to = folder ? `${folder}/` : (id ?? target);
-      if (to) onOpenLink(to, { newTab: e.metaKey || e.ctrlKey, heading });
-    } else if (folder) void navigate({ to: '/notes', search: { folder } });
-    else if (id && onOpenItem) onOpenItem(id);
-    else if (id) void navigate({ to: '/item/$id', params: { id } });
+    const { id, target, heading } = a.dataset;
+    const to = linkTo(a.dataset);
+    if (id && onOpenItem && !how) onOpenItem(id);
+    else if (to) go(to.ref, how, to);
+    else if (target) onOpenLink?.(target, { newTab: how === 'tab', heading });
   };
-  return <div ref={root} className={`prose-cabinet ${className ?? ''}`} onClick={onClick} dangerouslySetInnerHTML={content} />;
+  return (
+    <div
+      ref={root}
+      className={`prose-cabinet ${note ? 'md-note ' : ''}${className ?? ''}`}
+      onClick={(e) => follow(e, howOf(e))}
+      onAuxClick={(e) => e.button === 1 && follow(e, 'tab')}
+      dangerouslySetInnerHTML={content}
+    />
+  );
 }
 
 // ------------------------------------------------------------------ source line

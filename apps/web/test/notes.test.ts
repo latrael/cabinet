@@ -98,7 +98,7 @@ describe('Markdown in notes', () => {
 
   test('highlights, callouts and embeds', () => {
     expect(html('a ==big **idea**== here')).toContain('<mark>big <strong>idea</strong></mark>');
-    expect(html('> [!warning] Careful\n> Mind the *units*.')).toMatch(/class="callout" data-tone="warning".*Careful.*<em>units<\/em>/s);
+    expect(html('> [!warning] Careful\n> Mind the *units*.')).toMatch(/class="callout c-orange".*Careful.*<em>units<\/em>/s);
     expect(html('![[attachments/2026/12/graph.png|300]]')).toMatch(/<img src="\/files\/attachments\/2026\/12\/graph\.png"[^>]*width:300px/);
     expect(html('![[attachments/2026/12/slides.pdf]]')).toContain('<iframe class="embed-pdf"');
     expect(html('![](https://youtu.be/dQw4w9WgXcQ?t=42)')).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&amp;start=42');

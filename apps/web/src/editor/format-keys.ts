@@ -1,6 +1,6 @@
 import { EditorSelection, type ChangeSpec } from '@codemirror/state';
 import { keymap, type EditorView } from '@codemirror/view';
-import { toggleTask } from './live.ts';
+import { toggleTask } from './live-base.ts';
 
 /** Put a mark around the selection (or the cursor), or take it off when it is there already. */
 function wrap(view: EditorView, mark: string): boolean {

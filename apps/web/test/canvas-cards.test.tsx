@@ -126,8 +126,8 @@ describe('text, free text, links, groups and unknown nodes', () => {
   test('resolved wikilinks show the item title and open it by id; aliases win; unknown ones stay words', () => {
     const resolve = (t: string) => (t === 'reading-corner' ? { id: 'r1', title: 'Reading corner | v2' } : null);
     const html = renderCanvasMarkdown('see [[reading-corner]], [[reading-corner#Light|the corner]] and [[old-idea]]', resolve);
-    expect(html).toContain('<a class="wikilink" data-id="r1" href="/item/r1">Reading corner | v2</a>');
-    expect(html).toContain('data-id="r1" data-heading="Light" href="/item/r1">the corner</a>');
+    expect(html).toContain('<a class="wikilink ui-mention" data-id="r1" href="/item/r1"><u>Reading corner | v2</u></a>');
+    expect(html).toContain('data-id="r1" data-heading="Light" href="/item/r1"><u>the corner</u></a>');
     expect(html).toMatch(/data-target="old-idea"[^>]*>old idea<\/a>/);
     expect(wikiTargets('[[a]] ![[pic.png]] [[b#h|x]] [[ ]]')).toEqual(['a', 'b']);
   });
