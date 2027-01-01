@@ -116,6 +116,7 @@ function Body({ seed: { text = '', kind, how, pick }, field, clear, leave }: { s
   const search = useSearch({
     initial: () => start,
     only: !!pick,
+    picks: !!pick,
     make: pick && ((title) => ({ first: [], last: made && canMake(made) && title ? [{ key: `make:${made.id}`, title: `New ${made.name.toLowerCase()} “${title}”`, face: made, about: 'Makes it and picks it.', makes: true, score: 0, run: () => void makeAndPick(title) }] : [] })),
     onOpen: (row: Row, where?: How) => {
       leave();

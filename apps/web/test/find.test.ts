@@ -100,6 +100,12 @@ describe('what the answer looks like', () => {
     expect(ask('lamp', [[item('Lamp oil'), 91]], {}, { only: true })).toEqual([['best', 'Lamp oil'], ['make', 'New note “lamp”']]);
   });
 
+  it('offers a new one before something that only has some of the words, when one is being picked', () => {
+    const picking = { only: true, picks: true };
+    expect(ask('ines duarte', [[item('Duarte street'), 20]], { instead: 'some' }, picking)).toEqual([['make', 'New note “ines duarte”'], ['near', 'Duarte street']]);
+    expect(ask('mnia', [[item('Mina'), 90]], { instead: 'like' }, picking)).toEqual([['near', 'Mina'], ['make', 'New note “mnia”']]);
+  });
+
   it('finds the day, and its note once', () => {
     expect(ask('dec 24', [])[0]).toEqual(['best', 'December 24']);
     expect(ask('dec 24', [[item('December 24, 2026', { kind: 'day', slug: '2026-12-24' }), 80]])[0]).toEqual(['best', 'December 24, 2026']);

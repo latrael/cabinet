@@ -137,7 +137,7 @@ export function Field({ search, list, label, placeholder, chips, only, how, auto
           value={typed.text}
           onChange={(e) => setTyped({ ...typed, text: e.target.value })}
           onKeyDown={onKeyDown}
-          placeholder={filters.length || typed.kind ? '' : placeholder}
+          placeholder={filters.length || (typed.kind && !chips) ? '' : placeholder}
           aria-label={label}
           role="combobox"
           aria-expanded={rows.length > 0}

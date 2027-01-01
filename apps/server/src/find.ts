@@ -89,11 +89,31 @@ const starts = (word: string) => `"${word}" *`;
 const HALF_ENDING = /(?:at(?:i(?:on?)?)?|i(?:ng?|es?|ed?)?|ne?(?:ss?)?|me?(?:nt?)?|ly?|e|y)$/;
 const shorter = (word: string) => word.replace(HALF_ENDING, '').replace(/([b-df-hj-np-tv-z])\1$/, '$1');
 
-function inTexts(lib: Library, query: string): Map<number, number> {
-  const rows = lib.index.db.prepare('SELECT rowid AS n, -bm25(fts, 10.0, 5.0, 3.0, 1.0, 6.0) AS score FROM fts WHERE fts MATCH ?').all(query) as Array<{ n: number; score: number }>;
+/**
+ * Words the index keeps only a letter or two of, "ines" as "in", and so finds in nearly everything. They have to be in
+ * the text the way they were typed.
+ */
+const CUT_SHORT = /^\p{L}{1,2}(?:ing|ied|ies|ed|es|s|e)$/u;
+const ALL_TEXT = "title || ' ' || why || ' ' || notes || ' ' || content || ' ' || tags";
+function asTyped(words: readonly string[], columns = ALL_TEXT) {
+  const cut = words.filter((w) => CUT_SHORT.test(plainWords(w))).map((w) => [...new Set([plainWords(w), w.toLowerCase()])]);
+  return {
+    // The first half only makes it quick: the second is six times slower.
+    sql: cut.map((ways) => ` AND (${ways.map(() => `((${columns}) LIKE ? AND lower(' ' || ${columns}) GLOB ?)`).join(' OR ')})`).join(''),
+    values: cut.flat().flatMap((w) => [`%${w}%`, `*[^a-z]${w}*`]),
+  };
+}
+
+/** What the index finds for a query, which is made of these words. */
+function inTexts(lib: Library, query: string, words: readonly string[], columns?: string): Map<number, number> {
+  const typed = asTyped(words, columns);
+  const rows = lib.index.db.prepare(`SELECT rowid AS n, -bm25(fts, 10.0, 5.0, 3.0, 1.0, 6.0) AS score FROM fts WHERE fts MATCH ?${typed.sql}`).all(query, ...typed.values) as Array<{ n: number; score: number }>;
   return new Map(rows.map((r) => [r.n, r.score]));
 }
-const anywhere = (lib: Library, query: string) => !!lib.index.db.prepare('SELECT 1 FROM fts WHERE fts MATCH ? LIMIT 1').get(query);
+function anywhere(lib: Library, word: string): boolean {
+  const typed = asTyped([word]);
+  return !!lib.index.db.prepare(`SELECT 1 FROM fts WHERE fts MATCH ?${typed.sql} LIMIT 1`).get(starts(word), ...typed.values);
+}
 
 type Scores = Map<Entry, number>;
 
@@ -105,13 +125,18 @@ function match(lib: Library, shelf: Shelf, typed: readonly string[], some = fals
   if (!words.length) return out;
   // A last word of one letter is only just begun: it says something about titles, and nothing yet about texts.
   const begun = words.at(-1)!.length === 1 && words.at(-1) === all.at(-1);
-  const terms = (begun ? words.slice(0, -1) : words).map((w) => {
-    const short = shorter(w);
-    return starts(!some && short.length > 2 && short !== w && !anywhere(lib, starts(w)) ? short : w);
-  });
-  const query = terms.join(some ? ' OR ' : ' AND ');
-  const texts = terms.length ? inTexts(lib, query) : new Map<number, number>();
-  const inTitles = terms.length && !some ? inTexts(lib, `{title} : (${query})`) : undefined;
+  const sought = begun ? words.slice(0, -1) : words;
+  const query = sought
+    .map((w) => {
+      const short = shorter(w);
+      return starts(short.length > 2 && short !== w && !anywhere(lib, w) ? short : w);
+    })
+    .join(' AND ');
+  // As they were typed, accents and all.
+  const raw = typed.filter((w) => sought.includes(plainWords(w)));
+  const texts = sought.length && !some ? inTexts(lib, query, raw) : new Map<number, number>();
+  if (some) for (const w of raw) for (const [n, score] of inTexts(lib, starts(plainWords(w)), [w])) texts.set(n, (texts.get(n) ?? 0) + score);
+  const inTitles = sought.length && !some ? inTexts(lib, `{title} : (${query})`, raw, 'title') : undefined;
   const top = Math.max(...texts.values(), 1e-9);
   const now = Date.now();
   for (const e of shelf.entries) {
@@ -139,7 +164,7 @@ function corrected(lib: Library, shelf: Shelf, typed: readonly string[]): { word
     for (const w of new Set(e.titles.flatMap((t) => t.split(' ')))) m.set(w, (m.get(w) ?? 0) + 1);
     return m;
   }, new Map<string, number>());
-  const options = words.map((w, i) => (w.includes(' ') || anywhere(lib, starts(w)) ? [w] : likelyWords(w, shelf.words!, i === words.length - 1).slice(0, 3)));
+  const options = words.map((w, i) => (w.includes(' ') || anywhere(lib, w) ? [w] : likelyWords(w, shelf.words!, i === words.length - 1).slice(0, 3)));
   if (options.some((o) => !o.length) || options.every((o, i) => o[0] === words[i])) return null;
   const scores: Scores = new Map();
   const used = new Set<string>();
@@ -213,7 +238,7 @@ function read(ctx: ServerContext, text: string, opts: FindOptions) {
   const passes = findTest(query, kinds, world);
   // What has one of the words it shouldn't.
   const out = new Set<number>();
-  for (const w of query.without.map(plainWords).filter(Boolean)) for (const n of inTexts(lib, `"${w}"`).keys()) out.add(n);
+  for (const w of query.without.filter(plainWords)) for (const n of inTexts(lib, `"${plainWords(w)}"`, [w]).keys()) out.add(n);
   return { lib, shelf, kinds, query, world, allowed: (e: Entry) => !out.has(e.n) && passes(e.item) };
 }
 

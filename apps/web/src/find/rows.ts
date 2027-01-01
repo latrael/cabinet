@@ -149,6 +149,8 @@ export interface AnswerFrom {
   make: (text: string, kind?: string) => { first: Row[]; last: Row[] };
   /** Only items: to open beside, or to pick one. */
   only?: boolean;
+  /** One is being picked: a new one named what was typed is likelier meant than one with only some of the words. */
+  picks?: boolean;
   /** For the page: only what is in the library, in one group for each kind when there are no words to rank by. */
   byKind?: boolean;
 }
@@ -166,7 +168,7 @@ export function canvasesFor(data: FindResult, canvases: readonly CanvasSummary[]
   });
 }
 
-export function answer({ data, close = [], canvases, kinds, now, places, deeds, make, only, byKind }: AnswerFrom): Group[] {
+export function answer({ data, close = [], canvases, kinds, now, places, deeds, make, only, picks, byKind }: AnswerFrom): Group[] {
   const { query, kind } = data;
   const words = tellingWords(query.words);
   const narrowed = query.filters.length > 0 || query.without.length > 0;
@@ -182,6 +184,8 @@ export function answer({ data, close = [], canvases, kinds, now, places, deeds, 
   }
 
   const made = make(text, kind);
+  const makes: Group = { id: 'make', head: 'Make it', rows: narrowed || byKind ? [] : made.last };
+  const makesFirst = picks && data.instead === 'some';
   if (words.length && !narrowed && !byKind) groups.push({ id: 'first', rows: made.first });
 
   let best = items;
@@ -217,6 +221,7 @@ export function answer({ data, close = [], canvases, kinds, now, places, deeds, 
     // Items for other words than the ones typed come after a day, a canvas or something to do that is exactly right.
     const near = data.instead ? best.filter((r) => r.item && r !== note) : [];
     groups.push({ id: 'best', rows: best.filter((r) => !near.includes(r)) });
+    if (makesFirst) groups.push(makes);
     groups.push({ id: 'near', head: data.instead === 'like' ? 'Spelled almost like that' : 'With some of these words', rows: near });
   }
 
@@ -224,7 +229,7 @@ export function answer({ data, close = [], canvases, kinds, now, places, deeds, 
   groups.push({ id: 'tasks', head: kind === 'task' ? undefined : 'Tasks', count: byKind ? data.counts?.task : undefined, rows: tasks });
   const seen = new Set(items.map((r) => r.key));
   groups.push({ id: 'close', head: 'Close in meaning', rows: close.map((h) => itemRow(h.item, kinds, h.snippet)).filter((r) => !seen.has(r.key)) });
-  if (!narrowed && !byKind) groups.push({ id: 'make', head: 'Make it', rows: made.last });
+  if (!makesFirst) groups.push(makes);
   return groups.filter((g) => g.rows.length);
 }
 

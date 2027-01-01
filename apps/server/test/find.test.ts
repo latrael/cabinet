@@ -69,6 +69,19 @@ describe('/api/find', () => {
     expect((await find('sourdough')).instead).toBeUndefined();
   });
 
+  it('doesn’t take a short word for the start of another', async () => {
+    // The index keeps "ines" as "in" and "one" as "on".
+    expect(await titles('ines')).toEqual([]);
+    expect(await titles('one')).toEqual(['Sourdough log']);
+    expect(await titles('lamp -ines')).toHaveLength(4);
+    await make('Coffee', undefined, { body: 'With Inés, who knows about glue.' });
+    expect(await titles('Inés')).toEqual(['Coffee']);
+    await make('Inès Duarte', 'person');
+    expect(await titles('ines')).toEqual(['Inès Duarte']);
+    expect(await titles('Inés')).toEqual(['Inès Duarte', 'Coffee']);
+    expect((await find('ines bakery')).hits.map((h: any) => h.item.title)).toEqual(['Evening walk']);
+  });
+
   it('falls back to some of the words', async () => {
     const r = await find('oak zeppelin');
     expect(r.instead).toBe('some');

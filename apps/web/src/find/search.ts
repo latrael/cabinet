@@ -19,6 +19,8 @@ export interface SearchOptions {
   initial: () => Typed;
   /** Only items: to open beside, or to pick one. */
   only?: boolean;
+  /** One is being picked for something else. */
+  picks?: boolean;
   limit?: number;
   byKind?: boolean;
   /** What can be made from here, when that is something else than usual. */
@@ -60,7 +62,7 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
-export function useSearch({ initial, only, limit, byKind, make, onOpen, onTyped }: SearchOptions): Search {
+export function useSearch({ initial, only, picks, limit, byKind, make, onOpen, onTyped }: SearchOptions): Search {
   const kinds = useKinds();
   const now = useToday();
   const [typed, set] = useState(initial);
@@ -88,7 +90,7 @@ export function useSearch({ initial, only, limit, byKind, make, onOpen, onTyped 
 
   const canvases = useQuery({ ...canvasesQuery, enabled: !only }).data ?? [];
   const usual = useDeeds();
-  const all = data ? answer({ data, close: wantsMore ? close.data : undefined, canvases, kinds, now, places: usual.places, deeds: usual.deeds, make: make ?? usual.make, only, byKind }) : [];
+  const all = data ? answer({ data, close: wantsMore ? close.data : undefined, canvases, kinds, now, places: usual.places, deeds: usual.deeds, make: make ?? usual.make, only, picks, byKind }) : [];
   const groups = completions.length ? [{ id: 'finish', head: SUGGESTS[query.typing!.key] ?? field?.label, rows: completions }, ...all] : all;
   const rows = groups.flatMap((g) => g.rows);
   const at = Math.max(0, rows.findIndex((r) => r.key === key));
