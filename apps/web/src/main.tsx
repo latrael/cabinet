@@ -100,6 +100,7 @@ const routeTree = rootRoute.addChildren([
     getParentRoute: parent,
     path: '/graph',
     component: GraphPage,
+    staticData: { fullBleed: true },
     validateSearch: (s: Record<string, unknown>) => ({ focus: str(s.focus), depth: s.depth ? Number(s.depth) : undefined }),
   }),
   createRoute({ getParentRoute: parent, path: '/chat', component: ChatPage, validateSearch: (s: Record<string, unknown>) => ({ id: str(s.id) }) }),

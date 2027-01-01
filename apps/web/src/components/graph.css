@@ -1,0 +1,148 @@
+/* The graph page, and the parts the library's graph shares with it. */
+.gr {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+/* What lies over the drawing lets the pointer through, except where there is something to press. */
+.gr-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 16px;
+  pointer-events: none;
+}
+.gr-over :is(a, button, label, .gr-pick) {
+  pointer-events: auto;
+}
+.gr-top,
+.gr-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.gr-foot {
+  align-items: flex-end;
+}
+.gr-top p {
+  color: var(--color-faded);
+}
+.gr-depth > select {
+  height: 100%;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: none;
+}
+.gr-depth {
+  gap: 2px;
+  padding-left: 10px;
+  color: var(--color-faded);
+}
+.gr-depth > select {
+  color: var(--color-ink);
+}
+.gr-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.gr-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+}
+.gr-kind:hover {
+  background: var(--hover);
+}
+.gr-kind > i {
+  width: 10px;
+  height: 10px;
+  border: 1.4px solid var(--c);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 22%, var(--color-paper));
+}
+.gr-kind > small {
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.gr-kind[aria-pressed='false'] {
+  color: var(--color-faded);
+  text-decoration: line-through;
+}
+.gr-kind[aria-pressed='false'] > i {
+  border-color: var(--color-rule-strong);
+  background: none;
+}
+.gr-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 27px;
+  padding: 0 7px 0 9px;
+  border-radius: 8px;
+  color: var(--color-faded);
+}
+.gr-items:hover,
+.gr-items[data-state='open'] {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.gr-items svg {
+  width: 13px;
+  height: 13px;
+}
+.gr-pick {
+  flex: none;
+  width: 264px;
+  box-shadow: var(--shadow-float);
+}
+.gr-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+}
+.gr-pick > h2 {
+  font-size: 15.5px;
+  line-height: 1.25;
+}
+.gr-pick > p {
+  display: -webkit-box;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--color-ink-soft);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.gr-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+@container sheet (max-width: 620px) {
+  .gr-over {
+    padding: 14px 14px 12px;
+  }
+  .gr-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .gr-pick {
+    width: auto;
+  }
+  .gr-pick > p {
+    -webkit-line-clamp: 2;
+  }
+}

@@ -1,137 +1,388 @@
-.library-page {
-  padding-bottom: 5rem;
+/* The library: its head, the filters, and cards, rows or a graph. */
+/* As tall as the sheet, so the view switch is at its bottom even when there is little to show. */
+.sh-page:has(> .library-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding-bottom: 14px;
 }
+.library-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.library-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-bottom: 14px;
+}
+.library-head > div:first-child {
+  flex: 1;
+}
+.library-head p {
+  color: var(--color-faded);
+  white-space: nowrap;
+}
+.library-search {
+  flex: 0 1 330px;
+  height: 34px;
+}
+.library-search > input {
+  flex: 1;
+  width: auto;
+  height: 100%;
+  font-size: 13.5px;
+}
+.library-search > input::-webkit-search-cancel-button {
+  display: none;
+}
+.library-search:focus-within {
+  border-color: color-mix(in srgb, var(--color-ink) 45%, transparent);
+}
+.library-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding: 9px 0 11px;
+  border-top: 1px solid var(--color-rule);
+}
+.library-types {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.library-types > button {
+  flex: none;
+}
+.library-types > i {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 5px;
+  background: var(--color-rule-strong);
+}
+.library-bar > select {
+  flex: none;
+  width: auto;
+  max-width: 150px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--color-rule);
+  border-radius: 9px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  color: var(--color-ink-soft);
+}
+.library-bar > select:hover {
+  border-color: var(--color-rule-strong);
+}
+.library-bar > select[data-on] {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------ cards */
 .library-masonry {
   columns: 165px var(--library-density, 3);
-  column-gap: 14px;
+  column-gap: 12px;
 }
 .library-tile {
   break-inside: avoid;
-  display: inline-block;
+  display: inline-flex;
   width: 100%;
-  margin-bottom: 14px;
-  overflow: clip;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
-  background: var(--color-card);
+  margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
-.library-tile:focus-within {
+.library-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.library-line > small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+.library-line > .ui-pill,
+.library-line > .library-length {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.library-tile h3 {
+  font-size: 15.5px;
+  line-height: 1.22;
+}
+.library-tile .library-quote {
+  font-size: 17px;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.32;
+}
+/* The whole card is its link. */
+.library-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+}
+.library-name:focus-visible {
+  outline: none;
+}
+.library-name:focus-visible::after {
   outline: 2px solid var(--color-lamp);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
-.library-tile:hover .item-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.library-excerpt {
+  display: -webkit-box;
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--color-ink-soft);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
 }
-.library-tile-image {
-  width: 100%;
+.library-credit {
+  margin-top: 5px;
+  color: var(--color-faded);
+}
+.library-picture {
+  width: calc(100% + 10px);
+  max-width: none;
   height: auto;
+  margin: 9px -5px -4px;
+  border-radius: 7px;
   background: var(--color-paper-deep);
 }
-.library-tile-content {
-  padding: 12px;
-}
-.library-tile-type {
+
+/* ------------------------------------------------------------ rows */
+.library-row > a {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
-  color: var(--color-faded);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.3;
+  gap: 10px;
+  margin: 0 -8px;
+  padding: 7px 8px;
+  border-radius: 9px;
 }
-.library-media-chip {
-  padding: 2px 6px;
-  border-radius: var(--radius-pill);
-  color: var(--color-lamp);
-  background: var(--color-lamp-wash);
+.library-row > a:hover {
+  background: var(--hover);
 }
-.library-tile-title, .library-tile-quote {
-  margin-top: 6px;
-  font-family: var(--font-serif);
-  font-size: 20px;
-  line-height: 1.15;
+.library-row-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
 }
-.library-tile-quote {
-  font-size: 24px;
-  font-style: italic;
-}
-.library-tile-excerpt {
-  display: -webkit-box;
+.library-row-text > * {
   overflow: hidden;
-  margin-top: 6px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  font-family: var(--font-serif);
-  line-height: 1.25;
-  color: var(--color-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.library-tile-credit {
-  margin-top: 6px;
+.library-row-text > b {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.library-row-text > span,
+.library-row time {
   color: var(--color-faded);
-  font-size: 11px;
+}
+.library-row-tags {
+  display: flex;
+  flex: none;
+  gap: 5px;
+}
+.library-row time {
+  flex: none;
+  width: 88px;
+  text-align: right;
+  white-space: nowrap;
+}
+.library-note {
+  margin-bottom: 6px;
+  color: var(--color-faded);
+}
+.library-hit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  margin: 0 -8px;
+  padding: 9px 8px 10px;
+  border-radius: 9px;
+}
+.library-hit:hover {
+  background: var(--hover);
+}
+.library-hit-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-hit > small {
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.library-hit > p {
+  grid-column: 2 / -1;
+  margin-top: 2px;
+  color: var(--color-ink-soft);
+  line-height: 1.5;
+}
+.ui-button.library-more {
+  align-self: center;
+  margin-top: 14px;
+}
+
+/* ------------------------------------------------------------ graph */
+.library-graph {
+  position: relative;
+  flex: 1;
+  min-height: 420px;
+  margin: 0 -12px;
+}
+.library-graph > canvas {
+  position: absolute;
+  inset: 0;
+}
+.library-graph > .gr-over {
+  align-items: flex-start;
+  padding: 0 0 4px;
+}
+.library-graph .gr-pick {
+  align-self: flex-end;
+}
+
+/* ------------------------------------------------------------ the view switch */
+/* It floats over the end of the page: in the middle of the sheet, and never over what is beside it. */
+.library-foot {
+  position: sticky;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  margin-top: auto;
+  padding-top: 18px;
+  pointer-events: none;
 }
 .library-switcher {
-  position: fixed;
-  z-index: 20;
-  bottom: calc(16px + var(--tabbar-h, env(safe-area-inset-bottom)));
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
-  gap: 4px;
-  width: max-content;
-  max-width: calc(100vw - 22px);
-  padding: 5px;
+  gap: 2px;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 4px;
   border: 1px solid var(--color-rule-strong);
-  border-radius: var(--radius-card);
+  border-radius: 11px;
   background: var(--color-card);
   box-shadow: var(--shadow-float);
+  pointer-events: auto;
 }
-.library-switcher .btn {
-  min-height: 30px;
-  border-color: transparent;
+.library-switcher > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--color-ink-soft);
 }
-.library-switcher .btn[aria-pressed='true'] {
-  background: var(--color-ink);
-  color: var(--color-on-ink);
+.library-switcher > button:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.library-switcher > button[aria-pressed='true'] {
+  background: var(--press);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.library-switcher svg {
+  width: 14px;
+  height: 14px;
 }
 .library-density {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding-inline: 7px;
-  color: var(--color-ink-soft);
-  font-size: 12px;
+  margin-left: 2px;
+  padding: 0 8px 0 10px;
+  border-left: 1px solid var(--color-rule);
+  color: var(--color-faded);
 }
 .library-density input {
   width: 62px;
-  accent-color: var(--color-lamp);
+  accent-color: var(--dark);
 }
+
+@container sheet (max-width: 780px) {
+  .library-search {
+    flex-basis: 100%;
+  }
+  .library-row-tags {
+    display: none;
+  }
+}
+@container sheet (max-width: 600px) {
+  .library-bar {
+    flex-wrap: wrap;
+  }
+  .library-types {
+    flex-basis: 100%;
+  }
+  .library-masonry {
+    columns: 2;
+    column-gap: 9px;
+  }
+  .library-tile {
+    margin-bottom: 9px;
+    padding: 9px;
+  }
+  .library-row time {
+    width: auto;
+  }
+}
+@container sheet (max-width: 420px) {
+  /* Two narrow columns: where it is from doesn't fit next to the kind. */
+  .library-line > small:not(.library-length) {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------ the card catalogue: every card an index card */
 [data-theme='catalogue'] .library-tile {
-  --color-faded: var(--catalogue-card-muted);
+  --color-ink: var(--catalogue-card-ink);
   --color-ink-soft: var(--catalogue-card-muted);
-  --color-lamp: var(--catalogue-card-ink);
-  --color-lamp-wash: var(--catalogue-rule);
-  color: var(--catalogue-card-ink);
+  --color-faded: var(--catalogue-card-muted);
+  --color-paper: var(--catalogue-card);
+  --color-lamp: var(--catalogue-accent);
   border-color: var(--catalogue-rule);
   background: repeating-linear-gradient(var(--catalogue-card) 0 23px, var(--catalogue-rule) 23px 24px);
 }
-[data-theme='catalogue'] .library-tile-content {
-  border-top: 2px solid var(--catalogue-accent);
+[data-theme='catalogue'] .library-tile .ui-tile {
+  --c: var(--catalogue-card-ink);
 }
-[data-theme='catalogue'] .library-tile-type {
+[data-theme='catalogue'] .library-line {
+  box-sizing: content-box;
+  margin: -10px -11px 8px;
+  padding: 9px 11px 5px;
+  border-bottom: 2px solid var(--catalogue-accent);
   font-family: ui-monospace, monospace;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-@media (max-width: 600px) {
-  .library-masonry { columns: 2; column-gap: 9px; }
-  .library-tile { margin-bottom: 9px; }
-  .library-tile-content { padding: calc(12px - var(--library-density) * 1px); }
-  .library-tile-title { font-size: calc(21px - var(--library-density) * 1px); }
+  font-size: 11px;
 }
