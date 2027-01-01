@@ -65,14 +65,14 @@ Not verified, or not supported:
 
 ## The home base
 
-Kinds, daily notes, tasks, Home, finds and the search filters are tested in `packages/core/test/home-base.test.ts` and `apps/server/test/home.test.ts`. Every agent tool for them is tested in `packages/mcp/test/home-base.test.ts`, and `e2e/agents.spec.ts` checks that what an agent changes shows in the open app. Not supported, or worth knowing:
+Kinds, daily notes, tasks, Home and finds are tested in `packages/core/test/home-base.test.ts` and `apps/server/test/home.test.ts`, and search in the `find.test.ts` of core, server and web and in `e2e/search.spec.ts`. Every agent tool for them is tested in `packages/mcp/test/home-base.test.ts`, and `e2e/agents.spec.ts` checks that what an agent changes shows in the open app. Not supported, or worth knowing:
 
 - **Agents can't do everything you can.** They can't delete a kind, change the width of a column on Home, or put a new column anywhere but on the right. To rename a stage they add the new one, move the items and remove the old one.
 - **Days go by one time zone:** the one your browser last had, or the computer's own if no browser has said. Travel moves the edges of past days too, because what was made on a day is worked out from UTC times.
 - **Tasks don't repeat and don't remind you.** A date only says where they show.
 - **Finds without a language model are simple:** two items that share rare tags and aren't linked, and active projects that went quiet for ten days.
 - **A find left by a local agent** (`cabinet mcp`) shows the next time the page loads its data. Changes to kinds, Home and pins from there show within about a second.
-- **Words that look like filters.** `kind:`, `stage:`, `tag:`, `made:` and the names of your fields are read as filters in a search. One that means nothing is looked for as words.
+- **Words that look like filters.** `kind:`, `stage:`, `tag:`, `made:`, `has:` and the names of your fields are read as filters in a search. One that means nothing is looked for as words.
 
 ## Notes
 

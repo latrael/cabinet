@@ -163,8 +163,10 @@ Older versions had `remember`, `recall`, `get_context`, `create_project`, `add_t
 | `stage:active`, `status:parked` | The stage, whatever the kind calls that field |
 | `next:"call Sam"`, `people:mina-okafor` | Any field of your kinds |
 | `#lighting`, `tag:lighting` | A tag |
-| `is:inbox`, `is:archived` | Where it is in the library |
+| `is:inbox`, `is:archived`, `is:pinned` | Where it is in the library, or in the sidebar |
+| `has:tasks`, `no:tags`, `has:picture`, `no:next` | What an item has, or a field that is filled in |
 | `made:2026-12`, `made:dec-23`, `changed:last-week` | When it was made or changed |
+| `-vinyl`, `-#vinyl`, `-kind:idea` | Everything but that |
 
 Words find archived items too, and each hit has its `status`. Filters without words give a list, last changed first, with the `total`, and leave archived items out unless you ask for them. `read_as` shows how the query was read, and `note` names a filter that doesn't exist.
 

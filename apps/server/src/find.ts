@@ -6,12 +6,10 @@ import {
   findTest,
   folderName,
   folderOfPath,
-  isDay,
   kindOf,
   likelyWords,
   parentFolder,
   parseFind,
-  parseRef,
   plainLine,
   plainWords,
   recentLift,
@@ -226,14 +224,7 @@ function read(ctx: ServerContext, text: string, opts: FindOptions) {
   const shelf = shelfOf(lib);
   const kinds = lib.kinds();
   const query = parseFind(text, kinds, dayOf(new Date(), opts.tz));
-  const pinned = new Set<string>();
-  if (query.filters.some((f) => f.key === 'is')) {
-    for (const ref of lib.layoutDoc().layout.pins) {
-      const r = parseRef(ref);
-      const id = r?.type === 'item' ? r.value : r?.type === 'day' && isDay(r.value) ? lib.dayNote(r.value)?.id : undefined;
-      if (id) pinned.add(id);
-    }
-  }
+  const pinned = query.filters.some((f) => f.key === 'is') ? lib.pinnedIds() : undefined;
   const world = { tz: opts.tz, tags: shelf.tags, pinned };
   const passes = findTest(query, kinds, world);
   // What has one of the words it shouldn't.

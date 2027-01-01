@@ -7,14 +7,16 @@ import {
   NOTE_KIND,
   StaleError,
   fieldsOf,
+  findChoices,
+  findTest,
   folderOfPath,
   getSection,
   hasFilters,
   kindIdOf,
   kindMatch,
-  matchesFind,
   parseFind,
   parseTasks,
+  plainWords,
   profileFor,
   type FindQuery,
   type Item,
@@ -113,19 +115,28 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
    */
   const search = async (q: FindQuery, type: string | undefined, limit: number): Promise<{ hits: SearchHit[]; mode: string; total?: number }> => {
     const lib = L();
-    const kinds = lib.kinds();
-    const words = !!q.text.trim();
-    const passes = (i: ItemSummary) => i.type !== 'collection' && matchesFind(i, words && !q.status ? { ...q, status: i.status } : q, kinds, zoneOf(lib));
-    const opts = { type, status: q.status, tag: q.tags[0] };
+    const words = q.text.trim();
+    const only = (key: string) => q.filters.filter((f) => f.key === key && !f.not).map((f) => f.value);
+    const status = only('status');
+    const fits = findTest(q, lib.kinds(), { tz: zoneOf(lib), pinned: lib.pinnedIds() });
+    const unwanted = q.without.map(plainWords).filter(Boolean);
+    const passes = (i: ItemSummary) => {
+      if (i.type === 'collection' || !fits(words && !status.length && i.status === 'archived' ? { ...i, status: 'library' } : i)) return false;
+      if (!unwanted.length) return true;
+      const t = lib.index.textFor(i.id);
+      const all = ` ${plainWords([t?.title, t?.why, t?.notes, t?.content, t?.tags].join(' '))}`;
+      return !unwanted.some((w) => all.includes(` ${w}`));
+    };
+    const opts = { type, ...(status.length && { status }), tag: only('tag')[0] };
     if (!words) {
-      const kind = q.kinds.length === 1 ? kindMatch(q.kinds[0], kinds, ITEM_TYPES) : undefined;
-      const items = lib.index.list({ ...opts, kind, sort: 'updated', limit: 100_000 }).items.filter(passes);
+      const items = lib.index.list({ ...opts, sort: 'updated', limit: 100_000 }).items.filter(passes);
       return { mode: 'filters', total: items.length, hits: items.slice(0, limit).map((item) => ({ item, score: 0, field: 'title', snippet: item.excerpt ?? '' })) };
     }
-    const wide = { ...opts, limit: hasFilters(q) ? 400 : limit };
-    const r = deps.search ? await deps.search(q.text, wide) : { hits: lib.index.search(q.text, wide), mode: 'keyword' };
+    const narrowed = hasFilters(q) || unwanted.length > 0;
+    const wide = { ...opts, limit: narrowed ? 400 : limit };
+    const r = deps.search ? await deps.search(words, wide) : { hits: lib.index.search(words, wide), mode: 'keyword' };
     // Search by meaning only looks at the best few, which may all be filtered out: then the words have more.
-    const more = deps.search && hasFilters(q) ? lib.index.search(q.text, wide).filter((h) => !r.hits.some((x) => x.item.id === h.item.id)) : [];
+    const more = deps.search && narrowed ? lib.index.search(words, wide).filter((h) => !r.hits.some((x) => x.item.id === h.item.id)) : [];
     return { mode: r.mode, hits: [...r.hits, ...more].filter((h) => passes(h.item)).slice(0, limit) };
   };
 
@@ -134,11 +145,13 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     const kinds = L().kinds();
     const notes = [...q.text.matchAll(/(?:^|\s)((\p{L}+):\S+)/gu)].flatMap(([, filter, key]) => {
       if (/^(kind|type|is)$/i.test(key)) return `${filter} names no kind, so it was looked for as words. Kinds: ${kinds.map((k) => k.id).join(', ')}.`;
-      return /^(made|created|on|changed|updated)$/i.test(key) ? `${filter} names no date, so it was looked for as words. Write 2026-12-23, 2026-12, yesterday or last-week.` : [];
+      if (/^(has|no)$/i.test(key)) return `${filter} names nothing an item can have, so it was looked for as words. It can be: ${findChoices('has', kinds)!.map((c) => c.value).join(', ')}.`;
+      return /^(made|created|on|changed|updated|edited)$/i.test(key) ? `${filter} names no date, so it was looked for as words. Write 2026-12-23, 2026-12, yesterday or last-week.` : [];
     });
     // A value that is no option can still be in a note, so it only matters when nothing was found.
     try {
-      if (!found) checkFilters(ctx, q.kinds.length ? kinds.filter((k) => q.kinds.includes(k.id)) : kinds, q.fields);
+      const named = q.filters.filter((f) => f.key === 'kind' && !f.not).map((f) => f.value);
+      if (!found) checkFilters(ctx, named.length ? kinds.filter((k) => named.includes(k.id)) : kinds, Object.fromEntries(q.filters.filter((f) => f.starts).map((f) => [f.key, f.value])));
     } catch (e) {
       notes.push((e as Error).message);
     }
@@ -189,7 +202,7 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
         query: z
           .string()
           .optional()
-          .describe('What to look for, in the words the owner would use. May hold filters: kind:project, stage:active, next:"call Sam" (any field), #tag, is:inbox, is:archived, made:2026-12, changed:last-week'),
+          .describe('What to look for, in the words the owner would use. May hold filters: kind:project, stage:active, next:"call Sam" (any field), #tag, is:inbox, is:archived, is:pinned, has:tasks, no:tags, made:2026-12, changed:last-week. A - before a word or filter leaves it out'),
         kind: z.string().optional().describe('Only this kind, from list_kinds'),
         fields: z.record(z.string(), z.string()).optional().describe('Only items with these field values, such as {"stage":"Active"}'),
         tags: z.array(z.string()).optional().describe('Only items with all of these tags'),
@@ -200,20 +213,24 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     },
     guard(async (a: { query?: string; kind?: string; fields?: Record<string, string>; tags?: string[]; type?: string; limit?: number }) => {
       const lib = L();
-      const q = parseFind(a.query ?? '', lib.kinds(), todayOf(lib));
+      // The space says the last word is finished: an agent isn't typing.
+      const q = parseFind(`${a.query ?? ''} `, lib.kinds(), todayOf(lib));
+      const add = (key: string, value: string, label: string) => q.filters.push({ key, value, label, at: [0, 0] });
       const kind = a.kind === undefined ? undefined : findKind(lib, a.kind);
-      if (kind) q.kinds = [kind.id];
-      q.tags = [...q.tags, ...(a.tags ?? []).map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean)];
-      q.fields = { ...q.fields, ...checkFilters(ctx, kind ? [kind] : lib.kinds(), a.fields) };
-      if (!q.text.trim() && !hasFilters(q) && !a.type) return fail('Give words to look for, or a kind, fields or tags to list by.');
+      if (kind) {
+        q.filters = q.filters.filter((f) => f.not || (f.key !== 'kind' && f.key !== 'type'));
+        add('kind', kind.id, kind.plural);
+      }
+      for (const t of (a.tags ?? []).map((x) => x.trim().replace(/^#/, '').toLowerCase()).filter(Boolean)) add('tag', t, `#${t}`);
+      for (const [key, value] of Object.entries(checkFilters(ctx, kind ? [kind] : lib.kinds(), a.fields))) add(key, value, `${key}: ${value}`);
+      if (!q.text.trim() && !hasFilters(q) && !q.without.length && !a.type) return fail('Give words to look for, or a kind, fields or tags to list by.');
       const r = await search(q, a.type, a.limit ?? 10);
-      const { text: words, ...filters } = q;
       const note = misread(q, r.hits.length > 0);
       return json({
         mode: r.mode,
         ...(r.total !== undefined && { total: r.total }),
         // How the query was read, so a filter that was taken for a word (or the other way round) shows.
-        ...(hasFilters(q) && { read_as: { ...(words && { words }), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v && (Array.isArray(v) ? v.length : typeof v !== 'object' || Object.keys(v).length))) } }),
+        ...((hasFilters(q) || q.without.length > 0) && { read_as: { ...(q.text && { words: q.text }), ...(q.without.length && { without: q.without }), ...(hasFilters(q) && { filters: q.filters.map((f) => f.label) }) } }),
         hits: r.hits.map((h) => ({ ...entry(h.item), ...(r.mode !== 'filters' && { matched: h.field }), snippet: h.snippet.replace(/[«»]/g, '') })),
         ...(note && { note }),
       });

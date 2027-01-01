@@ -991,6 +991,17 @@ export class Library extends EventEmitter {
     return next;
   }
 
+  /** The items that are pinned, and the daily notes of pinned days. */
+  pinnedIds(): Set<string> {
+    const out = new Set<string>();
+    for (const ref of this.layoutDoc().layout.pins) {
+      const r = parseRef(ref);
+      const id = r?.type === 'item' ? r.value : r?.type === 'day' ? this.dayNote(r.value)?.id : undefined;
+      if (id) out.add(id);
+    }
+    return out;
+  }
+
   // ------------------------------------------------------------------ days
 
   /** The daily note for a day, if it was written. */

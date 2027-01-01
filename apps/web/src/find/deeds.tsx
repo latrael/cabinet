@@ -1,10 +1,10 @@
 // Things to do from the search: make something, go somewhere, change how Cabinet looks.
 import { useMemo } from 'react';
-import { useRouter } from '@tanstack/react-router';
 import { LayoutDashboard, Link2, Moon, PanelRight, Quote, Shapes, Sun } from 'lucide-react';
 import { DAY_KIND, NOTE_KIND } from '@cabinet/core/kinds';
 import { PLACES } from '@cabinet/core/layout';
 import { isUrl } from '../components/CaptureSheet.tsx';
+import { startArranging } from '../home/arrange.ts';
 import { addTask, useKinds } from '../lib/base.ts';
 import { useGo, useMake, useRefs } from '../lib/go.tsx';
 import { getUi, openCanvasDialog, openCapture, openKindEditor, toast } from '../lib/store.ts';
@@ -21,7 +21,6 @@ const toolsOn = () => !!document.querySelector('.sh[data-rail]');
 
 export function useDeeds(): { places: Row[]; deeds: Row[]; make: (text: string, kind?: string) => { first: Row[]; last: Row[] } } {
   const kinds = useKinds();
-  const router = useRouter();
   const go = useGo();
   const make = useMake();
   const info = useRefs(GO);
@@ -91,12 +90,12 @@ export function useDeeds(): { places: Row[]; deeds: Row[]; make: (text: string, 
       { key: 'save', title: 'Save a link or a file', names: ['Add a link', 'Upload a file', 'Capture', 'Import'], face: GRAY, sign: Link2, about: 'Paste an address, or choose a file. ⌘V anywhere in Cabinet does the same.', makes: true, score: 1, run: () => openCapture() },
       { key: 'go:today', title: 'Go to today', face: { icon: 'calendar-days', color: 'pink' }, ref: 'today', score: 1 },
       { key: 'ask', title: 'Ask your cabinet', names: ['Chat', 'Question'], face: { icon: 'message-circle', color: 'gray' }, ref: 'chat', about: 'Ask a question, and get an answer from what you saved.', score: 1 },
-      { key: 'arrange', title: 'Arrange Home', names: ['Edit Home', 'Customize Home', 'Change Home'], face: GRAY, sign: LayoutDashboard, about: 'Move the blocks on Home, add some, or take some away.', score: 1, run: () => void router.navigate({ href: '/?arrange=1' }) },
+      { key: 'arrange', title: 'Arrange Home', names: ['Edit Home', 'Customize Home', 'Change Home'], face: GRAY, sign: LayoutDashboard, about: 'Move the blocks on Home, add some, or take some away.', score: 1, run: startArranging },
       { key: 'look', title: dark ? 'Switch to light' : 'Switch to dark', names: ['Dark mode', 'Light mode', 'Theme', 'Look', 'Appearance'], face: GRAY, sign: dark ? Sun : Moon, score: 1, run: () => setTheme(dark ? 'light' : 'dark') },
       { key: 'tools', title: toolsOn() ? 'Hide the tools' : 'Show the tools', names: ['Tools on the right'], face: GRAY, sign: PanelRight, about: 'The buttons down the right side: a page beside, connections, the calendar.', score: 0, run: () => void window.dispatchEvent(new CustomEvent(TOOLS_EVENT)) },
       { key: 'kind', title: 'Add a kind', names: ['New kind', 'Kinds'], face: GRAY, sign: Shapes, about: 'A kind of your own, such as recipes or trips, with its own fields.', score: 0, run: () => openKindEditor('new') },
     ];
-  }, [dark, kinds, make, router]);
+  }, [dark, kinds, make]);
 
   return { places, deeds, make: makeDeeds };
 }
