@@ -540,10 +540,14 @@ section:is(:hover, :focus-within) > .sh-sec > button {
   }
 }
 
-/* The Mac app has no title bar of its own: the window's three buttons sit at the top left. */
-html.cabinet-mac .sh-side-top,
-html.cabinet-mac .sh:not([data-side]) .sh-top {
-  padding-left: 76px;
+/* The Mac app has no title bar: the window's three buttons are at the top left of the page, and the
+   window is dragged by what has `data-drag-window`. They keep their size when the page is zoomed. */
+html.cabinet-drag:not(.cabinet-full-screen) :is(.sh-side-top, .sh:not([data-side]) > .sh-top) {
+  padding-left: calc(78px / var(--app-zoom, 1));
+}
+/* Apps from before that drag the window by a strip over the page, and have the buttons in it. */
+html.cabinet-mac:not(.cabinet-drag) .sh {
+  padding-top: 28px;
 }
 
 /* ------------------------------------------------------------ phones */
@@ -564,11 +568,18 @@ html.cabinet-mac .sh:not([data-side]) .sh-top {
       / minmax(0, 1fr);
     background: var(--color-paper);
   }
-  .sh[data-full-bleed]:has(.cv-root) {
+  html:not(.cabinet-mac) .sh[data-full-bleed]:has(.cv-root) {
     grid-template-rows: 0 minmax(0, 1fr) var(--tabbar-h);
   }
-  .sh[data-full-bleed]:has(.cv-root) > .sh-top {
+  html:not(.cabinet-mac) .sh[data-full-bleed]:has(.cv-root) > .sh-top {
     display: none;
+  }
+  /* A small window of the Mac app, or one zoomed in. */
+  html.cabinet-drag :is(.sh, .sh[data-side], .sh[data-rail], .sh[data-side][data-rail]) {
+    --sh-top: 42px;
+  }
+  html.cabinet-drag:not(.cabinet-full-screen) .sh > .sh-top {
+    padding-left: calc(78px / var(--app-zoom, 1));
   }
   .sh-sheet,
   .sh-beside {

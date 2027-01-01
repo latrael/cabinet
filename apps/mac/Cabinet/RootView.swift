@@ -28,12 +28,16 @@ struct RootView: View {
                 EmptyView()
             }
 
-            // The title bar is hidden and the page covers it, so this strip keeps the
-            // window draggable. The web UI leaves this band clear under `html.cabinet-mac`.
-            WindowDragArea()
-                .frame(height: WindowDragArea.height)
-                .frame(maxWidth: .infinity)
+            // The title bar is hidden, so this strip keeps the window draggable: over the native
+            // screens, sign-in and pages of older servers, which leave this band clear. A page that
+            // says where its own top bar can be dragged gets the clicks up there itself.
+            if !(model.isConnected && model.pageDragsWindow) {
+                WindowDragArea()
+                    .frame(height: WindowDragArea.height)
+                    .frame(maxWidth: .infinity)
+            }
         }
+        .background(WindowReader(chrome: model.chrome))
         .ignoresSafeArea()
         .frame(minWidth: 720, minHeight: 520)
         .onChange(of: model.isConnected, initial: true) { _, connected in
@@ -49,7 +53,7 @@ struct WebViewHost: NSViewRepresentable {
     func updateNSView(_ nsView: WKWebView, context: Context) {}
 }
 
-/// A transparent band that moves the window and zooms it on double-click.
+/// A transparent band that works like a title bar.
 struct WindowDragArea: NSViewRepresentable {
     static let height: CGFloat = 28
 
@@ -58,12 +62,7 @@ struct WindowDragArea: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2 {
-                let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") ?? "Maximize"
-                switch action {
-                case "Minimize": window?.performMiniaturize(nil)
-                case "None": break
-                default: window?.performZoom(nil)
-                }
+                window?.doubleClickTitleBar()
             } else {
                 window?.performDrag(with: event)
             }

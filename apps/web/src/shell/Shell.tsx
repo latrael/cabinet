@@ -12,6 +12,7 @@ import { KindEditor } from '../kinds/KindEditor.tsx';
 import { onLibraryEvent, useLibraryEvents } from '../lib/events.ts';
 import { activeHref, placeRef, refHref, refOf, useHere, useMake, useRefs } from '../lib/go.tsx';
 import { useFoldable, useFoldKey, useRemembered } from '../lib/panel.ts';
+import { dragsWindow } from '../lib/platform.ts';
 import { getUi } from '../lib/store.ts';
 import { readDrafts } from '../notes/drafts.ts';
 import { BesidePanel } from './Beside.tsx';
@@ -31,6 +32,9 @@ declare module '@tanstack/react-router' {
     bare?: boolean;
   }
 }
+
+/** Where the sidebar is a drawer (see shell.css). */
+const PHONE = '(max-width: 760px)';
 
 /** Text typed in a note that is gone stays open until you say what to do with it. */
 const hasDraft = (key: Ref) => !!tabNote(key) && readDrafts(tabNote(key)!).length > 0;
@@ -118,7 +122,12 @@ export function Shell() {
   const panel = useRef<HTMLElement>(null);
   const [drawer, setDrawer] = useState(false);
   const [rail, setRail] = useRemembered('cabinet.rail', () => true);
-  useFoldKey(false, () => fold.setOpen(!fold.open));
+  const toggleSide = () => (window.matchMedia(PHONE).matches ? setDrawer(!drawer) : fold.setOpen(!fold.open));
+  useFoldKey(false, toggleSide);
+  const latestToggle = useRef(toggleSide);
+  useEffect(() => {
+    latestToggle.current = toggleSide;
+  });
 
   // Going somewhere closes the drawer.
   const [seen, setSeen] = useState(href);
@@ -127,6 +136,7 @@ export function Shell() {
     setDrawer(false);
   }
 
+  useEffect(() => dragsWindow(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || !e.ctrlKey) return;
@@ -147,11 +157,17 @@ export function Shell() {
       e.preventDefault();
       close((k) => k === active);
     };
+    const onSide = (e: Event) => {
+      e.preventDefault();
+      latestToggle.current();
+    };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('cabinet:toggle-sidebar', onSide);
     window.addEventListener('cabinet:new-note', onNew);
     window.addEventListener('cabinet:close-tab', onClose);
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('cabinet:toggle-sidebar', onSide);
       window.removeEventListener('cabinet:new-note', onNew);
       window.removeEventListener('cabinet:close-tab', onClose);
     };
