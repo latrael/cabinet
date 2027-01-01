@@ -66,6 +66,10 @@ test('the blocks show what is in the library, and lead there', async ({ page }) 
   // Parked projects aren't at the stage it asks for.
   await expect(at(page, 'work')).not.toContainText('Turntable restoration');
   await expect(at(page, 'deck').getByRole('heading', { name: 'On deck' })).toBeVisible();
+  // A task in today's note is there, and not a second time under it.
+  await expect(page.getByTestId('day-note')).toContainText('Call Theo about the hall key');
+  await expect(at(page, 'deck')).toContainText('Glue the last three ribs');
+  await expect(at(page, 'deck')).not.toContainText('Call Theo about the hall key');
   await expect(at(page, 'far')).toContainText('4 of 12');
   await expect(at(page, 'in')).toContainText('waiting');
   // Nothing to show: an empty list, and a kind of block this Cabinet doesn't know.

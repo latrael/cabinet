@@ -13,7 +13,7 @@ import { Markdown } from '../components/ItemContent.tsx';
 import { DayNote } from '../days/DayNote.tsx';
 import { Month } from '../days/Month.tsx';
 import { api, canvasesQuery, todayQuery, type ItemDetail } from '../lib/api.ts';
-import { deckQuery, learn, ofKindQuery, useKinds, useToday } from '../lib/base.ts';
+import { deckQuery, layoutQuery, learn, ofKindQuery, useKinds, useToday } from '../lib/base.ts';
 import { dragRef, itemInfo, REF_MIME, RefLink, refOf, useGo, useRefs, type RefInfo } from '../lib/go.tsx';
 import { clamp } from '../lib/panel.ts';
 import { printOf } from '../lib/pictures.ts';
@@ -289,7 +289,10 @@ function OfKind({ block }: Props) {
 
 function Tasks({ block }: Props) {
   const limit = block.limit ?? 6;
-  const tasks = useQuery(deckQuery(limit)).data;
+  const now = useToday();
+  const noteToo = useQuery({ ...layoutQuery, select: (v) => v.layout.home.some((c) => c.blocks.some((b) => b.type === 'today')) }).data;
+  // What is in today's note is on the page already.
+  const tasks = useQuery(deckQuery(limit + 6)).data?.filter((t) => !noteToo || t.item.slug !== now).slice(0, limit);
   const title = block.title ?? 'On deck';
   return (
     <Frame

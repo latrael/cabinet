@@ -233,7 +233,7 @@ A source's own notes precede its `## Content` section. Extracted PDF text and vo
 | `$x^2$`, `$$…$$` | LaTeX maths |
 | `> [!note] Title` | A callout (`note`, `tip`, `warning`, `question`, `example` and others) |
 | `> [!green] Title` | A coloured block, in any of the [colours](#kinds-and-fields) of kinds |
-| `> [!green\|half] Title` | A block half as wide. Two in a row stand side by side |
+| `> [!green\|half] Title` | A block half as wide. Two in a row stand side by side, and three with `\|third` |
 | `- [ ] text due:2026-12-31` | A [task](#tasks) |
 | `==text==` | Highlighted text |
 
