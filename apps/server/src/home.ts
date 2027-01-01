@@ -8,8 +8,6 @@ import {
   NotFoundError,
   parseRef,
   safeZone,
-  shortTitle,
-  kindOf,
   StaleError,
   ConflictError,
   type Find,
@@ -232,6 +230,3 @@ export function homeRoutes(ctx: ServerContext) {
 
   return app;
 }
-
-/** An item's name where its kind is already plain to see. */
-export const shortName = (ctx: ServerContext, i: ItemSummary) => shortTitle(i.title, kindOf(i, ctx.lib.kinds()));

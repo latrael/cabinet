@@ -276,9 +276,6 @@
     padding: 0 8px;
     font-size: 12.5px;
   }
-  .btn-danger {
-    color: var(--color-alert);
-  }
   /* Sans by default; content fields (titles, notes) add `font-serif`. */
   .field {
     width: 100%;
@@ -309,11 +306,6 @@
     color: var(--color-ink-soft);
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-pill);
-  }
-  .chip-active {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
-    color: var(--color-on-ink);
   }
   .label {
     font-family: var(--font-sans);

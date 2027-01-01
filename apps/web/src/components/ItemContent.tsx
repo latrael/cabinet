@@ -1,5 +1,5 @@
-// Item rendering shared by the item page and the canvas reader panel (#43): the body split,
-// Markdown with wikilinks, the source line, media players and a whole read-only view.
+// Item rendering shared by the item page and the page panel: the body split,
+// Markdown with wikilinks, the source line and media players.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
@@ -10,7 +10,7 @@ import { useKinds, useToday } from '../lib/base.ts';
 import { fillEmbeds } from '../lib/embeds.ts';
 import { howOf, useGo, type How } from '../lib/go.tsx';
 import { detailResolver, linkTo, renderMarkdown } from '../lib/markdown.ts';
-import { host, longDate, TYPE_LABEL } from '../lib/meta.ts';
+import { host, longDate } from '../lib/meta.ts';
 import { videoIds } from '../lib/video.ts';
 import '../lib/embeds.css';
 
@@ -40,22 +40,19 @@ export function composeBody(notes: string, rest: string): string {
 
 /**
  * Rendered Markdown. Wikilinks open what they point at: here, in a new tab (⌘-click) or beside (⇧-click).
- * A plain click goes through `onOpenItem` when given (the canvas reader opens it in place). `note`
- * turns on what only the owner's own writing has: equations, coloured blocks, highlights and notes shown in place.
+ * `note` turns on what only the owner's own writing has: equations, coloured blocks, highlights and notes shown in place.
  */
 export function Markdown({
   md,
   detail,
   className,
   note,
-  onOpenItem,
   onOpenLink,
 }: {
   md: string;
   detail?: ItemDetail;
   className?: string;
   note?: boolean;
-  onOpenItem?: (id: string) => void;
   /** Gets links to what isn't there yet. */
   onOpenLink?: (target: string, opts: { newTab: boolean; heading?: string }) => void;
 }) {
@@ -75,10 +72,9 @@ export function Markdown({
     const a = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.wikilink, a.embed-card');
     if (!a) return;
     e.preventDefault();
-    const { id, target, heading } = a.dataset;
+    const { target, heading } = a.dataset;
     const to = linkTo(a.dataset);
-    if (id && onOpenItem && !how) onOpenItem(id);
-    else if (to) go(to.ref, how, to);
+    if (to) go(to.ref, how, to);
     else if (target) onOpenLink?.(target, { newTab: how === 'tab', heading });
   };
   return (
@@ -142,13 +138,12 @@ export function parseTimestamps(body: string): Timestamp[] {
  * The embedded player (YouTube or Vimeo) and its timestamps; a timestamp seeks the player.
  * `children` go under the list (the item page's add form).
  */
-export function VideoPlayer({ item, children, hideEmptyTimestamps }: { item: Item; children?: ReactNode; hideEmptyTimestamps?: boolean }) {
+export function VideoPlayer({ item, children }: { item: Item; children?: ReactNode }) {
   const url = ((item.frontmatter.source ?? {}) as Source).url;
   const { yt, vm } = videoIds(url);
   const [start, setStart] = useState<number | undefined>(undefined);
   const stamps = parseTimestamps(item.body);
   const src = yt ? `https://www.youtube-nocookie.com/embed/${yt}?rel=0${start !== undefined ? `&start=${start}&autoplay=1` : ''}` : vm ? `https://player.vimeo.com/video/${vm}${start !== undefined ? `#t=${start}s` : ''}` : null;
-  const showStamps = stamps.length > 0 || !hideEmptyTimestamps;
   return (
     <div>
       {src ? (
@@ -156,29 +151,23 @@ export function VideoPlayer({ item, children, hideEmptyTimestamps }: { item: Ite
           <iframe key={src} src={src} title={item.title} className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" />
         </div>
       ) : null}
-      {(showStamps || children) && (
-        <div className="mt-4">
-          {showStamps && (
-            <>
-              <h2 className="mb-2 font-sans text-[13px] font-semibold text-ink-soft">Timestamps</h2>
-              <ul className="flex flex-col" data-testid="timestamps">
-                {stamps.map((s, i) => (
-                  <li key={i} className="flex gap-3 border-b border-rule py-1.5 text-[14.5px]">
-                    <button className="w-14 shrink-0 text-left font-semibold text-lamp tabular-nums hover:underline" onClick={() => setStart(s.sec)}>
-                      {s.label}
-                    </button>
-                    <span>{s.note}</span>
-                    <a href={s.url} target="_blank" rel="noreferrer" className="ml-auto text-faded hover:text-lamp" aria-label="Open at this time">
-                      <ExternalLink size={13} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {children}
-        </div>
-      )}
+      <div className="mt-4">
+        <h2 className="mb-2 font-sans text-[13px] font-semibold text-ink-soft">Timestamps</h2>
+        <ul className="flex flex-col" data-testid="timestamps">
+          {stamps.map((s, i) => (
+            <li key={i} className="flex gap-3 border-b border-rule py-1.5 text-[14.5px]">
+              <button className="w-14 shrink-0 text-left font-semibold text-lamp tabular-nums hover:underline" onClick={() => setStart(s.sec)}>
+                {s.label}
+              </button>
+              <span>{s.note}</span>
+              <a href={s.url} target="_blank" rel="noreferrer" className="ml-auto text-faded hover:text-lamp" aria-label="Open at this time">
+                <ExternalLink size={13} />
+              </a>
+            </li>
+          ))}
+        </ul>
+        {children}
+      </div>
     </div>
   );
 }
@@ -206,60 +195,4 @@ export function AttachmentMedia({ item, pdfHeight = '72vh' }: { item: Item; pdfH
 /** "Saved content", "Text from the PDF" or "Transcript": what Cabinet extracted from the source. */
 export function contentHeading(type: string) {
   return type === 'pdf' ? 'Text from the PDF' : type === 'audio' ? 'Transcript' : 'Saved content';
-}
-
-// ------------------------------------------------------------------ read-only view
-
-/**
- * An item, read-only: kind, title, source, why it was saved, tags, media, the owner's notes and
- * the saved content. Used by the canvas reader panel (#43); the item page edits the same parts.
- */
-export function ItemReader({ detail, onOpenItem }: { detail: ItemDetail; onOpenItem?: (id: string) => void }) {
-  const { item } = detail;
-  const isNoteLike = item.type === 'note';
-  const { notes } = splitBody(item.body, item.type);
-  const content = getSection(item.body, 'Content');
-  const showContent = !!content && item.type !== 'video';
-  return (
-    <article className="item-reader" data-testid="item-reader">
-      <span className="kicker">{TYPE_LABEL[item.type]}</span>
-      <h1 className="mt-1 font-serif text-[27px] leading-tight font-[560] text-ink" data-testid="item-reader-title">
-        {item.title}
-      </h1>
-      <ItemSourceLine item={item} className="mt-2" />
-      {!isNoteLike && item.why && (
-        <div className="mt-4 border-l-2 border-lamp/40 pl-3">
-          <span className="label block">Why I saved this</span>
-          <Markdown md={item.why} detail={detail} onOpenItem={onOpenItem} className="!text-[16px] italic" />
-        </div>
-      )}
-      {item.tags.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Tags">
-          {item.tags.map((t) => (
-            <li key={t} className="chip">
-              {t}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-5 empty:hidden">
-        {item.type === 'video' ? <VideoPlayer item={item} hideEmptyTimestamps /> : <AttachmentMedia item={item} pdfHeight="60vh" />}
-      </div>
-      {notes.trim() && (
-        <section className="mt-6">
-          {!isNoteLike && <h2 className="mb-1 font-sans text-[13px] font-semibold text-ink-soft">Your notes</h2>}
-          <Markdown md={notes} detail={detail} onOpenItem={onOpenItem} note />
-        </section>
-      )}
-      {showContent && (
-        <section className="mt-8 border-t border-rule pt-5" data-testid="item-reader-content">
-          <h2 className="mb-3 font-sans text-[13px] font-semibold text-ink-soft">{contentHeading(item.type)}</h2>
-          <Markdown md={content} detail={detail} onOpenItem={onOpenItem} />
-        </section>
-      )}
-      {!notes.trim() && !showContent && !item.why && item.type !== 'video' && item.type !== 'image' && item.type !== 'pdf' && item.type !== 'audio' && (
-        <p className="mt-6 text-[14.5px] text-faded">Nothing written here yet.</p>
-      )}
-    </article>
-  );
 }

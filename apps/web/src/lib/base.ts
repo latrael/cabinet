@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { dayOf } from '@cabinet/core/days';
-import { DEFAULT_KINDS, kindOf, type Kind } from '@cabinet/core/kinds';
+import { DEFAULT_KINDS, type Kind } from '@cabinet/core/kinds';
 import { defaultLayout, type HomeColumn, type Layout, type Ref } from '@cabinet/core/layout';
 import type { FindQuery } from '@cabinet/core/find';
 import { appendTask, changeTask as changeTaskIn, type TaskChange } from '@cabinet/core/tasks';
@@ -85,12 +85,6 @@ export function useKinds(): Kind[] {
 export function useKindsView(): KindsView {
   return useQuery(kindsQuery).data ?? { kinds: DEFAULT_KINDS, hash: '', counts: {}, suggested: {} };
 }
-/** The kind an item is of: its name, colour, icon and fields. */
-export function useKindOf(item: Pick<ItemSummary, 'type' | 'kind'> | undefined): Kind {
-  const kinds = useKinds();
-  return kindOf(item ?? { type: 'note' }, kinds);
-}
-
 /** Save all the kinds (add, change, reorder, remove). Throws `ApiError` 409 when they changed somewhere else meanwhile. */
 export const saveKinds = (kinds: Array<Partial<Kind>>, baseHash?: string) => api<{ kinds: Kind[]; hash: string }>('/api/kinds', { method: 'PUT', json: { kinds, baseHash } });
 

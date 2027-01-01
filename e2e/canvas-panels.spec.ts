@@ -140,7 +140,7 @@ test('the page beside opens in full, and Back returns to the card on the canvas'
 });
 
 // Needs the page beside to show the page itself, not only its title.
-test.fixme('links in the page beside a canvas open there, with Back', async ({ page }) => {
+test('links in the page beside a canvas open there, with Back', async ({ page }) => {
   await open(page);
   await card(page, 'n-calm').click();
   await page.keyboard.press('r');
