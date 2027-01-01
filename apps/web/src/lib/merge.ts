@@ -1,5 +1,5 @@
 // Two edits of one text, made at the same time, put together line by line. For a day's note: you are writing in
-// it while an agent, another tab or the phone adds something. Nothing anyone wrote is left out; at worst a line
+// it while an agent, another tab or the phone adds something. Also how any editor takes in such an edit. Nothing anyone wrote is left out; at worst a line
 // that was changed in both places is there twice.
 
 /** Lines `from` up to `to` of the base became `lines`. */

@@ -367,6 +367,22 @@ test('a title typed offline is kept and saved later', async ({ page }) => {
   expect(file('notes/better-title.md')).toContain('Some text.');
 });
 
+test('undo takes back what you typed and leaves what someone else added', async ({ page }) => {
+  const item = await make(page, { title: 'Two writers', body: 'First line.\n\nLast line.' });
+  await atEnd(page);
+  await page.keyboard.type('\nMine.');
+  await saved(page);
+  await expect.poll(() => file(item.path)).toContain('Mine.');
+  writeFileSync(join(lib.dir, item.path), file(item.path).replace('First line.', 'First line.\n\nTheirs.'));
+  await expect(editor(page)).toContainText('Theirs.');
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor(page)).not.toContainText('Mine.');
+  await expect.poll(() => file(item.path)).not.toContain('Mine.');
+  expect(file(item.path)).toContain('First line.\n\nTheirs.\n\nLast line.');
+});
+
 test('a note deleted elsewhere while you type can be saved again', async ({ page }) => {
   const item = await make(page, { title: 'Shared', body: 'Start.', folder: 'Group' });
   const back = await cutOff(page);

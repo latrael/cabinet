@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { EditorState, Prec, type Extension } from '@codemirror/state';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { EditorState, Prec, Transaction, type Extension } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -21,6 +21,7 @@ import { isDay } from '@cabinet/core/days';
 import { useKinds, useToday } from '../lib/base.ts';
 import { howOf, refOf, useGo } from '../lib/go.tsx';
 import { linkTo } from '../lib/markdown.ts';
+import { editsTo } from '../lib/merge.ts';
 import { steady } from './blocks.ts';
 import { formatKeys } from './format-keys.ts';
 import { livePreview } from './live.ts';
@@ -93,7 +94,8 @@ export type OpenLink = (target: string, opts: { newTab: boolean; heading?: strin
 
 export interface EditorProps {
   value: string;
-  onChange?: (v: string) => void;
+  /** `was`: what it said before. */
+  onChange?: (v: string, was: string) => void;
   placeholder?: string;
   onSave?: () => void;
   onSubmit?: () => void; // Mod-Enter
@@ -181,7 +183,7 @@ export function Editor(props: EditorProps) {
           '.cm-content': { minHeight: props.minHeight ?? 'auto' },
         }),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) latest.current.onChange?.(u.state.doc.toString());
+          if (u.docChanged) latest.current.onChange?.(u.state.doc.toString(), u.startState.doc.toString());
         }),
         EditorView.domEventHandlers({
           mousedown: (e) => {
@@ -213,18 +215,12 @@ export function Editor(props: EditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
+  // What was written somewhere else goes in before anything more can be typed. Undo leaves it alone: taking back
+  // your own words must not take theirs out of the note.
+  useLayoutEffect(() => {
     const v = view.current;
-    if (!v) return;
-    const cur = v.state.doc.toString();
-    if (props.value === cur) return;
-    // Only the part that differs, so the cursor and the scroll position stay put.
-    const next = props.value;
-    let start = 0;
-    while (start < cur.length && start < next.length && cur[start] === next[start]) start++;
-    let end = 0;
-    while (end < cur.length - start && end < next.length - start && cur[cur.length - 1 - end] === next[next.length - 1 - end]) end++;
-    v.dispatch({ changes: { from: start, to: cur.length - end, insert: next.slice(start, next.length - end) } });
+    const cur = v?.state.doc.toString();
+    if (v && cur !== props.value) v.dispatch({ changes: editsTo(cur!, props.value), annotations: Transaction.addToHistory.of(false) });
   }, [props.value]);
 
   return <div ref={host} className={props.className} data-editor />;

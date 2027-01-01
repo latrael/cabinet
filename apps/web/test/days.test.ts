@@ -5,7 +5,7 @@ import type { ItemSummary } from '@cabinet/core/types';
 import { comingUp } from '../src/days/coming.ts';
 import { addMonths, agoName, monthGrid, monthTitle, step, weekOf, weekTitle } from '../src/days/dates.ts';
 import { leftLabel, leftOver, putTask, takeTask } from '../src/days/leftover.ts';
-import { editsTo, mergeText } from '../src/days/merge.ts';
+import { editsTo, mergeText } from '../src/lib/merge.ts';
 import type { TaskView } from '../src/lib/base.ts';
 
 describe('weeks and months', () => {

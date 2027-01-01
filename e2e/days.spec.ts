@@ -221,7 +221,7 @@ test('a day beside the page, also when it is on Home already', async ({ page }) 
   // A day that is linked but has no note yet opens as a day, not as a new note.
   await send('POST', '/api/notes', { title: 'Next bake', kind: 'note', body: `On [[${day}]].` });
   await page.goto(`${srv.url}/notes/next-bake`);
-  await page.locator('.cm-content').getByText(day).click({ modifiers: ['ControlOrMeta'] });
+  await page.locator(`.cm-content a[data-day="${day}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/day/${day}$`));
   expect(written(day)).toBeNull();
 

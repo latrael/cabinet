@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { openSearchPanel } from '@codemirror/search';
-import { Transaction } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
+import type { EditorView } from '@codemirror/view';
 import { dayTitle } from '@cabinet/core/days';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
-import { Editor } from '../editor/Editor.tsx';
-import type { OpenLink } from '../editor/live.ts';
+import { Editor, type OpenLink } from '../editor/Editor.tsx';
 import type { Backlink } from '../lib/api.ts';
 import { useKinds, useToday } from '../lib/base.ts';
 import { itemInfo } from '../lib/go.tsx';
+import { mergeText } from '../lib/merge.ts';
 import { useNoteActions } from '../notes/actions.ts';
 import { useNoteText } from '../notes/useNoteText.ts';
 import { Button, RefRow } from '../ui/ui.tsx';
 import { weekdayName } from './dates.ts';
-import { editsTo, mergeText } from './merge.ts';
 import { useDayItem } from './useDayItem.ts';
 import { useWritingToday } from './useWritingToday.ts';
 import './days.css';
@@ -70,20 +68,6 @@ function NoteText({ day, it, placeholder = 'Write today’s note', links }: DayN
   const merge = useCallback((base: string, mine: string, theirs: string) => mergeText(base, editor.current?.hasFocus ? mine : mine.replace(/\n+$/, ''), theirs), []);
   const note = useNoteText(it, { merge, also: it.noteId });
 
-  const change = useRef(note.change);
-  change.current = note.change;
-  const [typed] = useState(() => [EditorView.updateListener.of((u) => u.docChanged && change.current(u.state.doc.toString(), u.startState.doc.toString()))]);
-
-  // What others add goes into the editor here, before anything more can be typed, and undo leaves it alone: taking
-  // back your own words must not take theirs out of the note. The editor itself only hears what it starts with.
-  const [first] = useState(note.text);
-  useLayoutEffect(() => {
-    const view = editor.current;
-    if (!view) return;
-    const was = view.state.doc.toString();
-    if (was !== note.text) view.dispatch({ changes: editsTo(was, note.text), annotations: Transaction.addToHistory.of(false) });
-  }, [note.text]);
-
   const open = useCallback<OpenLink>((target, opts) => void actions.follow(target, opts), [actions]);
 
   useEffect(() => {
@@ -99,7 +83,7 @@ function NoteText({ day, it, placeholder = 'Write today’s note', links }: DayN
   return (
     <>
       <div data-dropzone>
-        <Editor live value={first} extensions={typed} onSave={() => void note.save()} placeholder={placeholder} excludeId={it.noteId} ariaLabel={`Note for ${dayTitle(day)}`} title={dayTitle(day)} onOpenLink={open} onView={(v) => (editor.current = v)} />
+        <Editor live value={note.text} onChange={note.change} onSave={() => void note.save()} placeholder={placeholder} excludeId={it.noteId} ariaLabel={`Note for ${dayTitle(day)}`} title={dayTitle(day)} onOpenLink={open} onView={(v) => (editor.current = v)} />
       </div>
       {note.state === 'offline' && (
         <p className="dy-offline" role="status">

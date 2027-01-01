@@ -334,19 +334,8 @@ section:first-child > .dy-head {
 }
 
 /* ------------------------------------------------------------ the note */
-.dy-note .cm-editor {
-  font-size: 14.5px;
-}
-.dy-note .cm-editor :is(.cm-scroller, .cm-content) {
-  font-family: var(--font-sans);
-  line-height: 1.62;
-}
 .dy-note .cm-editor .cm-content {
   padding: 2px 0;
-}
-.dy-note .cm-editor .cm-l-heading {
-  font-family: var(--font-serif);
-  font-weight: 600;
 }
 .dy-page .dy-note .cm-editor .cm-content {
   min-height: 74px;
