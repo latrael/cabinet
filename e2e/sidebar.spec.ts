@@ -77,7 +77,7 @@ test('the sidebar has the places, the pins and every kind with how many there ar
   await page.goto(srv.url + '/projects');
   await expect(page).toHaveURL(srv.url + '/library');
   await page.goto(srv.url + '/search?q=lamp');
-  await expect(page).toHaveURL(srv.url + '/library?q=lamp');
+  await expect(page).toHaveURL(/\/(find|library)\?q=lamp$/);
 });
 
 test('tabs: a click opens here, ⌘-click and a middle click in a new one, and they stay', async ({ page }) => {

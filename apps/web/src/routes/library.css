@@ -386,3 +386,6 @@
   font-family: ui-monospace, monospace;
   font-size: 11px;
 }
+[data-theme='catalogue'] .library-line * {
+  font-size: inherit;
+}
