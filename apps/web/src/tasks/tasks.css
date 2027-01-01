@@ -10,6 +10,7 @@
 .tk-text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .tk-row[data-done] > .tk-text {
   color: var(--color-faded);
@@ -35,4 +36,270 @@
   min-width: 0;
   background: none;
   outline: 0;
+}
+.tk-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.tk-link:hover {
+  text-decoration-color: currentColor;
+}
+.tk-text code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--hover);
+  font-size: 0.92em;
+}
+
+/* ------------------------------------------------------------ one that can be changed right there */
+/* The box is next to the first line of a long one. */
+.tk-row[data-full] {
+  align-items: flex-start;
+  padding: 3px 0;
+  line-height: 1.45;
+}
+.tk-row[data-full] > .tk-text {
+  padding: 2px 0;
+  cursor: text;
+}
+.tk-row[data-full] > .ui-check {
+  margin-top: 4px;
+}
+.tk-row[data-full] > .ui-check,
+.tk-row[data-full] > .ui-check ~ * {
+  flex-shrink: 0;
+}
+.tk-row[data-full] > .tk-text,
+.tk-row[data-full] > .ui-chip {
+  flex-shrink: 1;
+}
+.tk-words {
+  flex: 1;
+  min-width: 0;
+  margin: -1px -7px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 7px;
+  background: var(--color-card);
+  outline: 0;
+  resize: none;
+  field-sizing: content;
+}
+.tk-row[data-full] > .tk-words {
+  flex-shrink: 1;
+}
+button.tk-due {
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+button.tk-due:hover,
+button.tk-due[data-state='open'] {
+  background: var(--hover);
+}
+.tk-row[data-full] > button.tk-due {
+  min-width: 74px;
+  text-align: right;
+}
+.tk-act {
+  width: 24px;
+  height: 24px;
+  margin: 0 -4px;
+  opacity: 0;
+}
+.tk-act svg {
+  width: 13px;
+  height: 13px;
+}
+.tk-row > .tk-act:last-child {
+  margin: 0 3px 0 47px;
+}
+.tk-row:hover > .tk-act,
+.tk-row:focus-within > .tk-act,
+.tk-act[data-state='open'] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tk-act {
+    opacity: 0.7;
+  }
+  /* Tapping the words does the same. */
+  .tk-text + .tk-act {
+    display: none;
+  }
+}
+
+/* Which day. */
+.tk-when {
+  width: 226px;
+}
+.tk-when form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 31px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 7px;
+}
+.tk-when form:focus-within {
+  border-color: var(--color-rule-strong);
+}
+.tk-when form > input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: 0;
+}
+.tk-when form > small {
+  flex: none;
+  color: var(--color-faded);
+  font-size: 11.5px;
+}
+.tk-when .ui-menu-item:focus-visible {
+  background: var(--hover);
+}
+.tk-month {
+  margin: 5px 0;
+  padding: 6px 3px;
+  border-top: 1px solid var(--color-rule);
+  border-bottom: 1px solid var(--color-rule);
+}
+.tk-month:last-child {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* ------------------------------------------------------------ the page */
+.tk-head > .kd-find {
+  margin-left: auto;
+}
+.tk-count {
+  padding-top: 4px;
+  color: var(--color-faded);
+  white-space: nowrap;
+}
+.tk-page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 2px 24px 60px;
+}
+.tk-page > .tk-add {
+  min-height: 38px;
+  padding: 0 6px 0 11px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.tk-page > .tk-add:focus-within {
+  border-color: var(--color-rule-strong);
+}
+.tk-list h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 24px 0 5px;
+  font-size: 15.5px;
+}
+.tk-list h2[data-when='late'] {
+  color: var(--color-alert);
+}
+.tk-list h2 > small {
+  color: var(--color-faded);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+}
+.tk-list h2 > a,
+.tk-list h2 > button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  border-radius: 6px;
+}
+.tk-list h2 > a > .ui-tile {
+  position: relative;
+  top: 4px;
+  align-self: flex-start;
+}
+.tk-list h2 > a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk-list h2 > a:hover > span {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.tk-list [data-task] {
+  border-bottom: 1px solid var(--color-rule);
+}
+.tk-list [data-task] .ui-check {
+  position: relative;
+}
+/* Easier to hit than it looks. */
+.tk-list [data-task] .ui-check::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+.tk-more {
+  height: 30px;
+  padding: 0 2px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.tk-more:hover {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tk-done h2 {
+  color: var(--color-ink-soft);
+}
+.tk-done h2 svg {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  transition: rotate 0.12s;
+}
+.tk-done h2 > button[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-done h2 svg {
+    transition: none;
+  }
+}
+@container sheet (max-width: 620px) {
+  .tk-page {
+    padding: 2px 16px 48px;
+  }
+}
+@container sheet (max-width: 500px) {
+  /* The page and the day go on a line of their own under the words. */
+  .tk-row[data-full]:has(> .ui-chip) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding: 6px 0;
+  }
+  .tk-row[data-full]:has(> .ui-chip) > .tk-text,
+  .tk-row[data-full]:has(> .ui-chip) > .tk-words {
+    flex: 1 1 calc(100% - 60px);
+  }
+  .tk-row[data-full] > .ui-chip {
+    max-width: 62%;
+    margin: 3px auto 0 24px;
+  }
+  .tk-row[data-full] > button.tk-due {
+    min-width: 0;
+  }
 }
