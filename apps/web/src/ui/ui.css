@@ -472,17 +472,30 @@ button.ui-menu-item:hover,
 }
 
 /* Picking a picture. */
+.ui-picker {
+  max-height: min(var(--radix-popover-content-available-height, 480px), 480px);
+}
+.ui-picker[data-over] {
+  border-color: var(--color-lamp);
+}
 .ui-pictures {
   display: grid;
   grid-template-columns: repeat(4, 74px);
   gap: 6px;
   padding: 4px;
 }
+.ui-menu-head + .ui-pictures {
+  padding-top: 1px;
+}
 .ui-pictures button {
   height: 54px;
   overflow: hidden;
-  border-radius: 7px;
+  border-radius: 9px;
   background: var(--color-paper-deep);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 12%);
+}
+.ui-pictures button:hover img {
+  opacity: 0.86;
 }
 .ui-pictures button[aria-pressed='true'] {
   outline: 2px solid var(--color-lamp);
@@ -495,8 +508,28 @@ button.ui-menu-item:hover,
 }
 .ui-pictures-foot {
   display: flex;
-  gap: 6px;
-  padding: 6px 4px 4px;
+  align-items: center;
+  gap: 2px;
+  margin: 6px 4px 0;
+  padding: 5px 0 1px;
+  border-top: 1px solid var(--color-rule);
+}
+.ui-pictures-foot > .ui-menu-item {
+  width: auto;
+}
+.ui-pictures-foot > .ui-menu-item:disabled {
+  opacity: 0.5;
+}
+.ui-pictures-foot > .ui-group {
+  flex: 1;
+  margin: 3px 0;
+}
+.ui-pictures-foot > .ui-group > input {
+  flex: 1;
+  height: 100%;
+}
+.ui-pictures-foot > .ui-button {
+  margin-left: 4px;
 }
 
 /* Nothing to show. */
