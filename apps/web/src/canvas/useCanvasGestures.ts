@@ -27,6 +27,8 @@ export interface GestureApi {
   setMarquee: (b: Box | null) => void;
   place: (kind: CreateKind, at: Point) => void;
   open: (id: string) => void;
+  /** What ⇧-click does on a card: opens its item beside, or null when there is nothing to open. */
+  besideOf: (id: string) => (() => void) | null;
   announce: (message: string) => void;
 }
 
@@ -34,7 +36,7 @@ type Gesture =
   | { kind: 'pan'; id: number; start: Point; cam: Camera; moved: boolean }
   | { kind: 'pinch'; ids: [number, number]; startDist: number; startMid: Point; cam: Camera }
   | { kind: 'marquee'; id: number; start: Point; startWorld: Point; base: ReadonlySet<string>; moved: boolean }
-  | { kind: 'move'; id: number; start: Point; ids: ReadonlySet<string>; anchor: { x: number; y: number }; delta: Point; moved: boolean; clicked: string; reselect: boolean; count: number }
+  | { kind: 'move'; id: number; start: Point; ids: ReadonlySet<string>; anchor: { x: number; y: number }; delta: Point; moved: boolean; clicked: string; reselect: boolean; count: number; beside: (() => void) | null }
   | { kind: 'tap'; id: number; start: Point; node: string; cam: Camera }
   | { kind: 'resize'; id: number; start: Point; node: string; from: Box; handle: Handle; min: Size; box: Box; moved: boolean };
 
@@ -153,7 +155,10 @@ export function useCanvasGestures(apiValue: GestureApi) {
         gesture.current = { kind: 'tap', id: e.pointerId, start, node: id, cam: a.getCamera() };
         return;
       }
-      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      // ⌘-click adds to the selection. So does ⇧-click, except on a library card: that opens it beside, as everywhere.
+      const beside = e.shiftKey && !e.metaKey && !e.ctrlKey ? a.besideOf(id) : null;
+      const more = !beside && (e.shiftKey || e.metaKey || e.ctrlKey);
+      if (more) {
         store.select([id], 'toggle');
         if (!store.selection.has(id)) return;
       } else if (!wasSelected) store.select([id]);
@@ -168,8 +173,9 @@ export function useCanvasGestures(apiValue: GestureApi) {
         delta: [0, 0],
         moved: false,
         clicked: id,
-        reselect: wasSelected && !(e.shiftKey || e.metaKey || e.ctrlKey) && store.selection.size > 1,
+        reselect: wasSelected && !more && store.selection.size > 1,
         count: store.selection.size,
+        beside,
       };
       return;
     }
@@ -271,7 +277,10 @@ export function useCanvasGestures(apiValue: GestureApi) {
         if (g.moved && (g.delta[0] || g.delta[1])) {
           a.store.moveNodes(`Move ${cards(g.count)}`, g.ids, g.delta[0], g.delta[1]);
           a.announce(`Moved ${cards(g.count)}`);
-        } else if (!g.moved && g.reselect) a.store.select([g.clicked]);
+        } else if (!g.moved) {
+          if (g.reselect) a.store.select([g.clicked]);
+          g.beside?.();
+        }
         break;
       case 'resize':
         if (g.moved) {

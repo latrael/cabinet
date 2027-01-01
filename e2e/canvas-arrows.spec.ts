@@ -200,7 +200,7 @@ test('keyboard: C, arrow keys and Enter connect with no mouse; Connect in the se
   // Connect in the selection bar, by keyboard.
   await card(page, 'n-primer').click();
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Read', 'Connect', 'Colour', 'Remove']);
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Beside', 'Connect', 'Colour', 'Remove']);
   await bar.getByRole('button', { name: 'Connect' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('connect-target')).toHaveAttribute('data-node', 'n-rooms');
@@ -320,7 +320,7 @@ test('dragging an arrow end onto another card re-attaches it; onto its other end
 test('duplicate and copy-paste bring the arrows whose two ends are both copied', async ({ page }) => {
   await open(page);
   await card(page, 'n-primer').click();
-  await card(page, 'n-calm').click({ modifiers: ['Shift'] });
+  await card(page, 'n-calm').click({ modifiers: ['ControlOrMeta'] });
   await page.keyboard.press('ControlOrMeta+d');
   await expect.poll(() => edges().length).toBe(5);
   const copy = edges().at(-1)!;

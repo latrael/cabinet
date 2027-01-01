@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import type { CanvasDocument, CanvasNode } from '../packages/core/src/canvas.ts';
-import { largeCanvas, mainCanvasDoc } from './fixtures/canvas.ts';
+import { expectOpened, largeCanvas, mainCanvasDoc } from './fixtures/canvas.ts';
 import { blockInternet, pasteText, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -114,17 +114,21 @@ test('resize with the handles snaps and respects the minimum size; undo restores
   await expect.poll(() => [nodeIn('n-rooms')!.width, nodeIn('n-rooms')!.height]).toEqual([264, 144]);
 });
 
-test('select, shift-click, marquee, select all, nudge, keyboard resize, delete and undo', async ({ page }) => {
+test('select, ⌘-click, marquee, select all, nudge, keyboard resize, delete and undo', async ({ page }) => {
   await open(page);
   await card(page, 'n-rooms').click();
   await expect(card(page, 'n-rooms')).toHaveAttribute('aria-pressed', 'true');
   const bar = page.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar.getByRole('button')).toHaveText(['Open', 'Read', 'Connect', 'Colour', 'Remove']);
-  await card(page, 'n-primer').click({ modifiers: ['Shift'] });
+  await expect(bar.getByRole('button')).toHaveText(['Open', 'Beside', 'Connect', 'Colour', 'Remove']);
+  await card(page, 'n-primer').click({ modifiers: ['ControlOrMeta'] });
   await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(2);
   await expect(bar.getByRole('button')).toHaveText(['Colour', 'Remove']);
-  await card(page, 'n-primer').click({ modifiers: ['Shift'] });
+  await card(page, 'n-primer').click({ modifiers: ['ControlOrMeta'] });
   await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(1);
+
+  // ⇧-click does the same with what has no page of its own to open beside.
+  await card(page, 't-question').click({ modifiers: ['Shift'] });
+  await expect(page.locator('[data-node-id][aria-pressed="true"]')).toHaveCount(2);
 
   // Marquee from empty canvas around the two bottom cards.
   const calm = (await card(page, 'n-calm').boundingBox())!;
@@ -193,11 +197,11 @@ test('Enter and double-click open the item; the camera comes back', async ({ pag
   const transform = await page.getByTestId('canvas-plane').evaluate((el) => el.style.transform);
   await card(page, 'n-rooms').click();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('item-title')).toHaveValue('Japanese listening rooms');
+  await expectOpened(page, 'Japanese listening rooms');
   await page.goBack();
   await expect(page.getByTestId('canvas-plane')).toHaveAttribute('style', new RegExp(transform.replace(/[().]/g, '\\$&')));
   await card(page, 'n-primer').dblclick();
-  await expect(page.getByTestId('item-title')).toHaveValue('A primer on small-room acoustics');
+  await expectOpened(page, 'A primer on small-room acoustics');
 });
 
 test('zoom buttons, menu, fit, keyboard and the Mac View menu; the camera survives a reload and never touches the file', async ({ page }) => {

@@ -4,7 +4,7 @@
 import type { CanvasFileNode, CanvasGroupNode, CanvasNode, CanvasTextNode } from '@cabinet/core/canvas';
 import type { Item } from '@cabinet/core/types';
 import { copyFragment, instantiateFragment, newId, nodeBox, withGroupContents, type CanvasFragment, type NodePatch } from './doc-ops.ts';
-import { DUPLICATE_OFFSET, GROUP_PADDING, minSize, NEW_SIZE, sizeFix, snap, unionBoxes, type Point } from './geometry.ts';
+import { DUPLICATE_OFFSET, GROUP_PADDING, minSize, NEW_SIZE, sizeFix, snap, unionBoxes, type Point, type Size } from './geometry.ts';
 import type { CanvasStore } from './store.ts';
 
 export type CreateKind = 'text' | 'plain' | 'group';
@@ -38,8 +38,7 @@ export function groupSelection(store: CanvasStore): string | null {
 }
 
 /** Place a library item as a file card centred on `at`. */
-export function placeItem(store: CanvasStore, item: Pick<Item, 'path' | 'type'>, at: Point): string {
-  const size = item.type === 'image' ? NEW_SIZE.image : item.type === 'link' ? NEW_SIZE.link : NEW_SIZE.file;
+export function placeItem(store: CanvasStore, item: Pick<Item, 'path' | 'type'>, at: Point, size: Size = item.type === 'image' ? NEW_SIZE.image : item.type === 'link' ? NEW_SIZE.link : NEW_SIZE.file): string {
   const node: CanvasFileNode = { id: newId(), type: 'file', file: item.path, x: snap(at[0] - size.width / 2), y: snap(at[1] - size.height / 2), width: size.width, height: size.height };
   store.addNodes('Add card', [node]);
   return node.id;

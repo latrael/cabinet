@@ -1,6 +1,6 @@
-// The library drawer (#36, mockup 02): lists the library so items can be dragged onto the
-// canvas, or clicked to land at the centre of what is visible. 330px on the right, over the
-// canvas; a bottom sheet with tap-to-add on phones (below 900px).
+// The library drawer (#36): lists the library so items can be dragged onto the canvas, or clicked
+// to land at the centre of what is visible. 330px on the right, over the canvas; a bottom sheet
+// with tap-to-add on a narrow page.
 //
 // The drag payload is the shared one from lib/library-drag.ts. The drawer listens for drops on
 // the canvas viewport itself, draws the dashed drop preview there, and commits the new cards
@@ -10,23 +10,29 @@ import { useEffect, useId, useMemo, useRef, useState, type DragEvent as ReactDra
 import { flushSync } from 'react-dom';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Search, X } from 'lucide-react';
+import { parseRef } from '@cabinet/core/layout';
 import type { CanvasFileNode } from '@cabinet/core/canvas';
 import { SOURCE_KINDS, type ItemType } from '@cabinet/core/types';
 import { api, type ItemSummary } from '../lib/api.ts';
 import { revealBox, screenToWorld, worldToScreen } from '../lib/camera.ts';
 import { onLibraryEvent } from '../lib/events.ts';
+import { toast } from '../lib/store.ts';
+import { useKinds } from '../lib/base.ts';
+import { itemInfo, REF_MIME } from '../lib/go.tsx';
 import { acceptLibraryItemDrag, readLibraryItemDrag, writeLibraryItemDrag } from '../lib/library-drag.ts';
-import { host, shortDate, TYPE_ICON, TYPE_LABEL } from '../lib/meta.ts';
+import { shortDate } from '../lib/meta.ts';
+import { Face, IconButton } from '../ui/ui.tsx';
 import { itemRef, type DrawerProps } from './CanvasEditor.tsx';
 import { cards } from './commands.ts';
 import { addNodes, nodeBox, updateNodes } from './doc-ops.ts';
 import { center, unionBoxes, type Box, type Point } from './geometry.ts';
-import { cardSize, planPlacement } from './library-place.ts';
+import { cardSource, newCardSize } from './kinds.ts';
+import { planPlacement, type PlaceEntry } from './library-place.ts';
+import { useNarrow } from './narrow.ts';
 import { NodeView } from './NodeView.tsx';
 import './library-drawer.css';
 
 const PAGE = 40;
-const PHONE_QUERY = '(max-width: 899px)';
 const EXCLUDED: ReadonlySet<ItemType> = new Set(['project', 'collection']);
 const ADDABLE: ItemType[] = ['note', ...SOURCE_KINDS];
 
@@ -64,17 +70,21 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-function useMediaQuery(query: string): boolean {
-  const [match, setMatch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const on = () => setMatch(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, [query]);
-  return match;
+/** Take a drag of a library item, or of anything else in the app that has a ref. */
+function acceptDrag(e: DragEvent): boolean {
+  if (acceptLibraryItemDrag(e)) return true;
+  if (!e.dataTransfer?.types.includes(REF_MIME)) return false;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  return true;
+}
+
+/** The item that was dragged: its id, or for a day the name of its note. */
+function draggedItem(data: DataTransfer): string | null {
+  const item = readLibraryItemDrag(data);
+  if (item) return item.id;
+  const ref = parseRef(data.getData(REF_MIME));
+  return ref?.type === 'item' || ref?.type === 'day' ? ref.value : null;
 }
 
 interface Preview {
@@ -96,8 +106,9 @@ export function libraryDrawer(props: DrawerProps) {
 export function LibraryDrawer({ open, close, store, placed, registerItems, clientToWorld, viewport, camera, setCamera, announce }: DrawerProps) {
   const qc = useQueryClient();
   const uid = useId();
-  const phone = useMediaQuery(PHONE_QUERY);
+  const kinds = useKinds();
   const drawerRef = useRef<HTMLElement>(null);
+  const phone = useNarrow(drawerRef);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -222,6 +233,7 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
    * Add cards for `items`: at a drop point (`at`) or the visible centre. Items already on the
    * canvas are shown instead of added, unless `duplicate` (Alt).
    */
+  const entry = (item: ItemSummary): PlaceEntry => ({ path: item.path, type: item.type, size: newCardSize(item, kinds) });
   const add = (items: ItemSummary[], opts: { at?: Point; duplicate: boolean }) => {
     const fresh = opts.duplicate ? items : items.filter((i) => !placed.has(i.path));
     const existing = opts.duplicate ? [] : items.filter((i) => placed.has(i.path));
@@ -230,7 +242,7 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
       showExisting(existing);
       return;
     }
-    const plan = planPlacement(store.doc, fresh, { at: opts.at, centre: visibleCentre() });
+    const plan = planPlacement(store.doc, fresh.map(entry), { at: opts.at, centre: visibleCentre() });
     if (!plan) return;
     registerItems(fresh);
     const { group } = plan;
@@ -251,10 +263,10 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
 
   const updatePreview = (clientX: number, clientY: number, alt: boolean) => {
     const d = dragRef.current;
-    if (!d) return;
     const at = clientToWorld(clientX, clientY);
-    const items = alt ? d.items : d.items.filter((i) => !placed.has(i.path));
-    const plan = items.length ? planPlacement(store.doc, items, { at, centre: at }, () => '') : null;
+    // Dragged from elsewhere in the app, what it is isn't known before it is dropped: one plain card.
+    const entries: PlaceEntry[] = d ? (alt ? d.items : d.items.filter((i) => !placed.has(i.path))).map(entry) : [{ path: '', type: 'note' }];
+    const plan = entries.length ? planPlacement(store.doc, entries, { at, centre: at }, () => '') : null;
     const groupNode = plan?.group ? store.doc.nodes.find((n) => n.id === plan.group!.id) : undefined;
     const next: Preview = {
       boxes: plan ? plan.nodes.map(nodeBox) : [],
@@ -282,7 +294,7 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
     const el = viewport.current;
     if (!el) return;
     const over = (e: DragEvent) => {
-      if (!acceptLibraryItemDrag(e)) return;
+      if (!acceptDrag(e)) return;
       live.current.updatePreview(e.clientX, e.clientY, e.altKey || !!dragRef.current?.alt);
     };
     const leave = (e: DragEvent) => {
@@ -291,19 +303,19 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
       setPreview(null);
     };
     const drop = (e: DragEvent) => {
-      if (!acceptLibraryItemDrag(e)) return;
+      if (!acceptDrag(e)) return;
       e.stopPropagation(); // not the app's file and link drop
       const at = live.current.clientToWorld(e.clientX, e.clientY);
       const d = dragRef.current;
       const alt = e.altKey || !!d?.alt;
       live.current.endDrag();
       if (d) return live.current.add(d.items, { at, duplicate: alt });
-      // Dragged from somewhere else in the app (a library tile): look the item up first.
-      const payload = e.dataTransfer && readLibraryItemDrag(e.dataTransfer);
-      if (!payload) return;
-      void api<{ item: ItemSummary }>(`/api/items/${encodeURIComponent(payload.id)}`)
-        .then(({ item }) => live.current.add([item], { at, duplicate: alt }))
-        .catch(() => announce(`Could not add ${payload.title}`));
+      // Dragged from somewhere else in the app (the sidebar, a list, the search): look the item up first.
+      const id = e.dataTransfer && draggedItem(e.dataTransfer);
+      if (!id) return void toast('Only things in your library can go on a canvas');
+      void api<{ item: ItemSummary | null }>(`/api/resolve?ref=${encodeURIComponent(id)}`)
+        .then(({ item }) => (item ? live.current.add([item], { at, duplicate: alt }) : toast('There is nothing to put on the canvas yet')))
+        .catch(() => toast('Couldn’t add that to the canvas', { tone: 'error' }));
     };
     el.addEventListener('dragover', over);
     el.addEventListener('dragleave', leave);
@@ -313,7 +325,7 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
       el.removeEventListener('dragleave', leave);
       el.removeEventListener('drop', drop);
     };
-  }, [announce, viewport]);
+  }, [viewport]);
 
   /** Rows a drag or click acts on: the whole multi-selection when the row is part of it. */
   const targetsFor = (row: ItemSummary) => (selected.has(row.id) && selected.size > 1 ? [row, ...rowsFor(selected).filter((r) => r.id !== row.id)] : [row]);
@@ -423,7 +435,7 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
     return () => window.removeEventListener('keydown', onKey, true);
   }, [close, open, store]);
 
-  // Focus moves into the drawer when it opens and back to the Library button when it closes.
+  // Focus moves into the drawer when it opens and back to its button when it closes.
   const wasOpen = useRef(open);
   useEffect(() => {
     if (wasOpen.current === open) return;
@@ -436,7 +448,7 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
     setSelected(new Set());
     endDrag();
     const focus = document.activeElement;
-    if (!focus || focus === document.body || drawer?.contains(focus)) drawer?.closest('.cv-root')?.querySelector<HTMLElement>('.cv-library-btn')?.focus();
+    if (!focus || focus === document.body || drawer?.contains(focus)) drawer?.closest('.cv-root')?.querySelector<HTMLElement>('[data-tool="library"]')?.focus();
   }, [open]);
 
   useEffect(() => {
@@ -509,12 +521,10 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
         </div>
         <header className="cv-lib-head">
           <h2 className="cv-lib-title">Library</h2>
-          <button type="button" className="cv-lib-close" aria-label="Close library" title="Close (Esc)" onClick={close}>
-            <X size={18} strokeWidth={1.7} aria-hidden />
-          </button>
+          <IconButton icon={X} label="Close library" title="Close (Esc)" onClick={close} />
         </header>
         <label className="cv-lib-filter">
-          <Search size={16} strokeWidth={1.8} aria-hidden />
+          <Search strokeWidth={1.8} aria-hidden />
           <input
             ref={inputRef}
             type="search"
@@ -576,8 +586,8 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
           >
             {rows.map((row) => {
               const onCanvas = placed.has(row.path);
-              const Icon = TYPE_ICON[row.type];
-              const source = row.site ?? host(row.url);
+              const info = itemInfo(row, kinds);
+              const source = cardSource(row);
               return (
                 <div
                   key={row.id}
@@ -604,14 +614,14 @@ export function LibraryDrawer({ open, close, store, placed, registerItems, clien
                   onDragEnd={endDrag}
                   onClick={(e) => onRowClick(row, e)}
                 >
-                  <Icon className="cv-lib-icon" size={17} strokeWidth={1.6} aria-hidden />
+                  <Face info={info} size="md" />
                   <span className="cv-lib-text">
                     <span className="cv-lib-name">{row.title}</span>
                     <span className="cv-lib-meta" id={`${uid}-m-${row.id}`}>
-                      <span className="cv-lib-type">{TYPE_LABEL[row.type]}</span>
-                      {source && <> · {source}</>}
-                      {row.created && <> · {shortDate(row.created)}</>}
-                      {row.status === 'inbox' && <> · Inbox</>}
+                      <span>{info.kind!.name}</span>
+                      {source && <span className="cv-lib-source">{source}</span>}
+                      {row.created && <span>{shortDate(row.created)}</span>}
+                      {row.status === 'inbox' && <span>Inbox</span>}
                     </span>
                   </span>
                   {onCanvas && (
@@ -681,7 +691,7 @@ function SkeletonRows({ n, label }: { n: number; label: string }) {
  */
 function DragGhost({ ref, items, scale }: { ref: Ref<HTMLDivElement>; items: ItemSummary[]; scale: number }) {
   const [first] = items;
-  const size = cardSize(first.type);
+  const size = newCardSize(first, useKinds());
   const node: CanvasFileNode = { id: `ghost-${first.id}`, type: 'file', file: first.path, x: 0, y: 0, ...size };
   return (
     <div ref={ref} className="cv-lib-ghost" data-item={first.id} data-many={items.length > 1 || undefined} aria-hidden inert style={{ width: size.width * scale + 12, height: size.height * scale + 12 }}>

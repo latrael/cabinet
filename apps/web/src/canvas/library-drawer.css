@@ -1,5 +1,5 @@
-/* The library drawer (#36, mockup 02) and the drop preview on the canvas. 330px over the
-   right edge of the canvas; a bottom sheet below 900px (mockup 08). */
+/* The library drawer and the drop preview on the canvas: 330px over the right edge of the
+   canvas, a bottom sheet when the page is narrow (see narrow.ts). */
 
 .cv-drawer {
   position: absolute;
@@ -34,25 +34,33 @@
   }
 }
 
-/* The Library button sits just left of the open drawer; the toolbar centres on what is left. */
-.cv-library-btn,
-.cv-toolbar {
+/* The tools centre on what is left of the canvas, and zoom moves over. */
+.cv-toolbar,
+.cv-zoom,
+.cv-minimap {
   transition:
     right var(--motion-fast) ease-out,
     left var(--motion-fast) ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cv-library-btn,
-  .cv-toolbar {
+  .cv-toolbar,
+  .cv-zoom,
+  .cv-minimap {
     transition: none;
   }
 }
-@media (min-width: 900px) {
-  .cv-root:has(> .cv-drawer[data-open]) .cv-library-btn {
-    right: calc(330px + 16px);
+@container sheet (min-width: 700.1px) {
+  .cv-root:has(> .cv-drawer[data-open]) :is(.cv-zoom, .cv-float.cv-minimap) {
+    right: calc(330px + 13px);
   }
   .cv-root:has(> .cv-drawer[data-open]) .cv-toolbar {
     left: calc((100% - 330px) / 2);
+  }
+}
+/* What is left is too narrow for both in one line: zoom goes above the tools. */
+@container canvas (max-width: 970px) {
+  .cv-root:has(> .cv-drawer[data-open]) .cv-zoom {
+    bottom: 58px;
   }
 }
 
@@ -65,44 +73,35 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 12px 0 20px;
+  padding: 12px 10px 0 16px;
 }
 .cv-lib-title {
-  font-family: var(--font-serif);
-  font-size: 27px;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-}
-.cv-lib-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  color: var(--color-ink-soft);
-}
-.cv-lib-close:hover {
-  background: var(--color-paper-deep);
-  color: var(--color-ink);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .cv-lib-filter {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 9px;
-  height: 36px;
-  margin: 10px 16px 0;
-  padding: 0 12px;
+  gap: 8px;
+  height: 32px;
+  margin: 8px 12px 0;
+  padding: 0 10px;
   border: 1px solid var(--color-rule-strong);
   border-radius: 8px;
   background: var(--color-card);
   color: var(--color-faded);
 }
+.cv-lib-filter > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
 .cv-lib-filter:focus-within {
-  border-color: var(--color-ink);
+  border-color: var(--color-lamp);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-lamp) 22%, transparent);
 }
 .cv-lib-filter input {
   flex: 1;
@@ -110,7 +109,7 @@
   height: 100%;
   border: 0;
   background: transparent;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--color-ink);
   outline: none;
   -webkit-user-select: text;
@@ -127,41 +126,42 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 5px;
-  margin: 12px 14px 0 16px;
+  gap: 4px;
+  margin: 9px 12px 0;
 }
 .cv-lib-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 26px;
+  gap: 5px;
+  height: 25px;
   padding: 0 9px;
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-pill);
-  font-size: 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12.5px;
   color: var(--color-ink-soft);
 }
 .cv-lib-chip:hover {
-  border-color: var(--color-rule-strong);
+  background: var(--hover);
   color: var(--color-ink);
 }
 .cv-lib-chip[aria-pressed='true'] {
-  border-color: var(--color-ink);
-  background: var(--color-ink);
-  color: var(--color-on-ink);
+  background: var(--press);
+  color: var(--color-ink);
+  font-weight: 500;
 }
 .cv-lib-chip:focus-visible {
   outline: 2px solid var(--color-lamp);
   outline-offset: 2px;
 }
 .cv-lib-count {
+  color: var(--color-faded);
   font-variant-numeric: tabular-nums;
 }
 
 .cv-lib-hint {
   flex: none;
-  margin: 10px 16px 6px 18px;
-  font-size: 12.5px;
+  margin: 8px 16px 6px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--color-faded);
 }
@@ -171,7 +171,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 4px 16px;
+  padding: 0 8px 16px;
 }
 .cv-lib-list {
   outline: none;
@@ -179,17 +179,17 @@
 .cv-lib-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 12px 8px 12px;
-  border-bottom: 1px solid var(--color-rule);
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 8px;
   cursor: pointer;
 }
 .cv-lib-row[draggable='true'] {
   cursor: grab;
 }
 .cv-lib-row:hover {
-  background: color-mix(in srgb, var(--color-paper-deep) 55%, transparent);
+  background: var(--hover);
 }
 .cv-lib-row[aria-selected='true'],
 .cv-lib-row[data-dragging] {
@@ -201,10 +201,6 @@
   outline-offset: -2px;
   border-radius: 6px;
 }
-.cv-lib-icon {
-  flex: none;
-  color: var(--color-faded);
-}
 .cv-lib-text {
   display: flex;
   flex: 1;
@@ -213,32 +209,37 @@
   min-width: 0;
 }
 .cv-lib-name {
-  overflow: hidden;
-  font-family: var(--font-serif);
-  font-size: 16px;
-  line-height: 1.3;
-  color: var(--color-ink);
-  text-overflow: ellipsis;
   display: -webkit-box;
+  overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--color-ink);
 }
 .cv-lib-meta {
+  display: flex;
+  gap: 8px;
   overflow: hidden;
   font-size: 11.5px;
   line-height: 1.35;
   color: var(--color-faded);
   white-space: nowrap;
+}
+.cv-lib-meta > span {
+  flex: none;
+}
+.cv-lib-meta > .cv-lib-source {
+  flex: 0 1 auto;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
-.cv-lib-type {
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
 /* Already on this canvas: dimmed, with a text label (not opacity alone). */
-.cv-lib-row[data-placed] .cv-lib-name,
-.cv-lib-row[data-placed] .cv-lib-icon {
+.cv-lib-row[data-placed] .cv-lib-name {
   color: var(--color-faded);
+}
+.cv-lib-row[data-placed] .ui-tile {
+  opacity: 0.55;
 }
 .cv-lib-on {
   display: inline-flex;
@@ -267,9 +268,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 52px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--color-rule);
+  height: 44px;
+  padding: 0 8px;
 }
 .cv-lib-skel-icon,
 .cv-lib-skel-lines span {
@@ -279,8 +279,8 @@
 }
 .cv-lib-skel-icon {
   flex: none;
-  width: 17px;
-  height: 17px;
+  width: 22px;
+  height: 22px;
 }
 .cv-lib-skel-lines {
   display: grid;
@@ -327,7 +327,7 @@
   position: absolute;
   inset: 6px -6px -6px 6px;
   border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
+  border-radius: 9px;
   background: var(--color-card);
 }
 .cv-lib-ghost-count {
@@ -367,7 +367,7 @@
 }
 .cv-drop-label {
   position: absolute;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--color-lamp);
   white-space: nowrap;
@@ -382,8 +382,8 @@
   transform: translate(-50%, 12px);
 }
 
-/* ------------------------------------------------------------ phone: bottom sheet */
-@media (max-width: 899px) {
+/* ------------------------------------------------------------ narrow: a bottom sheet */
+@container sheet (max-width: 700px) {
   .cv-drawer {
     top: auto;
     left: 0;
@@ -420,12 +420,11 @@
   }
   .cv-lib-chip {
     height: 32px;
-    padding: 0 13px;
-    font-size: 14px;
+    padding: 0 12px;
+    font-size: 13.5px;
   }
   .cv-lib-row {
-    min-height: 58px;
-    cursor: pointer;
+    min-height: 52px;
   }
   .cv-lib-scroll {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));

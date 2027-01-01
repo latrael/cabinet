@@ -82,4 +82,9 @@ describe('library placement', () => {
     }
     expect(plan.nodes[0].height).toBe(cardSize('image').height);
   });
+
+  it('gives an entry the size it asks for', () => {
+    const plan = planPlacement({ nodes: [], edges: [] }, [{ path: 'notes/a.md', type: 'note', size: { width: 250, height: 232 } }], { at: [0, 0], centre: [0, 0] }, ids())!;
+    expect(plan.nodes[0]).toMatchObject({ width: 250, height: 232 });
+  });
 });

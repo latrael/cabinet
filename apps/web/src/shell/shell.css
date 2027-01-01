@@ -538,6 +538,9 @@ section:is(:hover, :focus-within) > .sh-sec > button {
   max-width: 60%;
   container: beside / inline-size;
 }
+.sh-beside:focus-visible {
+  outline-offset: -2px;
+}
 .sh-beside > header {
   display: flex;
   align-items: center;

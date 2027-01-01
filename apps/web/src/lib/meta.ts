@@ -29,6 +29,9 @@ export const TYPE_LABEL: Record<ItemType, string> = {
   collection: 'collection',
 };
 
+/** The name of a type where it stands on its own, not in a sentence. */
+export const typeName = (type: ItemType): string => TYPE_LABEL[type][0].toUpperCase() + TYPE_LABEL[type].slice(1);
+
 export const TYPE_ICON: Record<ItemType, LucideIcon> = {
   note: NotebookPen,
   article: BookOpen,

@@ -1,9 +1,10 @@
-/* The canvas page (mockups 01, 04, 07, 08). Floating controls sit inside .cv-root, which fills
-   the main area edge to edge (route flag `fullBleed`). The phone layout below 900px matches
-   the sidebar drawer breakpoint. */
+/* The canvas page: cards on a dot grid in the colour of the window, with its name top left, the
+   tools at the bottom and zoom in the corner. The controls fit themselves to the canvas area
+   (`@container canvas`), which the panels beside it make narrower. */
 
 .cv-root {
   position: relative;
+  container: canvas / inline-size;
   height: 100%;
   overflow: hidden;
   background: var(--color-sidebar);
@@ -47,34 +48,48 @@
   top: 0;
 }
 
-/* ------------------------------------------------------------ nodes (mockups 01 and 06) */
+/* ------------------------------------------------------------ nodes */
 .cv-node {
   position: absolute;
   box-sizing: border-box;
   outline: none;
 }
-/* Cards sit on a shadow, not a hairline (the faint rim only keeps the edge in dark mode). */
 .cv-node[data-chrome='card'] {
+  --card: var(--color-card);
   overflow: hidden;
-  background: var(--color-card);
-  border: 1px solid color-mix(in srgb, var(--color-rule) 55%, transparent);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-float);
+  background: var(--card);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 9px;
+  box-shadow: var(--shadow-card);
+}
+/* A colour (a JSON Canvas preset, or a hex from another tool) washes the card. --node-color-shown is
+   the tone that reads on this paper. Text cards without one are gold (.c-gold, see NodeView). */
+.cv-node[data-color] {
+  --node-color-shown: var(--node-color);
+}
+:is([data-theme='dark'], [data-theme='catalogue']) .cv-node[data-color^='#'] {
+  --node-color-shown: color-mix(in srgb, var(--node-color) 62%, white);
+}
+.cv-node[data-chrome='card'][data-color] {
+  --card: color-mix(in srgb, var(--node-color-shown) 11%, var(--color-card));
+  border-color: color-mix(in srgb, var(--node-color-shown) 44%, var(--color-card));
+}
+.cv-node[data-kind='text'].c-gold {
+  --card: color-mix(in srgb, var(--h) 17%, var(--color-card));
+  border-color: color-mix(in srgb, var(--h) 40%, var(--color-card));
+}
+:is([data-theme='dark'], [data-theme='catalogue']) .cv-node[data-kind='text'].c-gold {
+  --card: color-mix(in srgb, var(--c) 15%, var(--color-card));
+  border-color: color-mix(in srgb, var(--c) 32%, var(--color-card));
 }
 .cv-node[data-chrome='card'][data-selected] {
   border-color: var(--color-lamp);
-  box-shadow:
-    0 0 0 1.5px var(--color-lamp),
-    var(--shadow-float);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-lamp) 32%, transparent);
 }
 .cv-node[data-missing] {
+  --card: color-mix(in srgb, var(--color-card) 45%, transparent);
   border: 1.5px dashed var(--color-rule-strong);
-  background: color-mix(in srgb, var(--color-card) 45%, transparent);
   box-shadow: none;
-}
-.cv-node[data-missing][data-selected] {
-  border-color: var(--color-lamp);
-  box-shadow: 0 0 0 1px var(--color-lamp);
 }
 .cv-node[data-kind='plain'][data-selected] {
   outline: 1.5px solid var(--color-lamp);
@@ -85,27 +100,7 @@
   outline: 2px solid var(--color-lamp);
   outline-offset: 4px;
 }
-/* Colour tints a card's left edge (JSON Canvas presets or a hex colour from another tool). */
-.cv-node[data-chrome='card'][data-color]::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: 1;
-  width: 4px;
-  background: var(--node-color-shown, var(--node-color));
-  pointer-events: none;
-}
 .cv-node[data-kind='plain'][data-color] .cv-plain {
-  color: var(--node-color);
-}
-/* Presets have their own dark tones (--color-canvas-1 … 6); a hex colour from another tool is
-   lightened on dark paper so it still reads. */
-:root[data-theme='dark'] .cv-node[data-color^='#'],
-:root[data-theme='catalogue'] .cv-node[data-color^='#'] {
-  --node-color-shown: color-mix(in srgb, var(--node-color) 62%, white);
-}
-:root[data-theme='dark'] .cv-node[data-kind='plain'][data-color^='#'] .cv-plain,
-:root[data-theme='catalogue'] .cv-node[data-kind='plain'][data-color^='#'] .cv-plain {
   color: var(--node-color-shown);
 }
 
@@ -138,17 +133,17 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   height: 100%;
   min-height: 0;
-  padding: 14px 16px 12px;
+  padding: 11px 13px;
   overflow: hidden;
 }
 .cv-file[data-cover] .cv-card-body {
   flex: none;
   height: auto;
   max-height: 100%;
-  padding-top: 12px;
+  padding-top: 10px;
 }
 /* A card too short for its text fades the cut line out instead of slicing through it. */
 .cv-node:not([data-missing]):not([data-editing]) .cv-card-body:not(.cv-loading)::after {
@@ -156,7 +151,7 @@
   position: absolute;
   inset: auto 0 0;
   height: 14px;
-  background: linear-gradient(to bottom, transparent, var(--color-card));
+  background: linear-gradient(to bottom, transparent, var(--card));
   pointer-events: none;
 }
 .cv-cover {
@@ -181,24 +176,21 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 10.5px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 11.5px;
+  line-height: 1.35;
   color: var(--color-faded);
   white-space: nowrap;
 }
-.cv-kicker svg {
+.cv-kicker > svg {
+  flex: none;
+}
+.cv-kicker-type {
   flex: none;
 }
 .cv-kicker-source {
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 11.5px;
-  font-weight: 450;
-  letter-spacing: 0;
-  text-transform: none;
+  color: color-mix(in srgb, var(--color-faded) 88%, var(--card));
 }
 .cv-title {
   flex: none;
@@ -207,24 +199,28 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   font-family: var(--font-serif);
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 1.22;
-  letter-spacing: -0.01em;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: -0.005em;
   color: var(--color-ink);
   overflow-wrap: anywhere;
 }
-.cv-url {
-  font-size: 16px;
+/* An image: its name on one line under it. */
+.cv-kicker .cv-title {
+  flex: 1;
+  display: block;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
 }
 .cv-missing-path {
-  font-weight: 450;
+  font-size: 14px;
   color: var(--color-ink-soft);
   -webkit-line-clamp: 2;
 }
+.cv-url,
 .cv-unknown-text {
-  font-size: 16px;
-  font-weight: 450;
+  font-size: 15px;
 }
 .cv-why {
   display: -webkit-box;
@@ -232,13 +228,13 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  margin-top: 2px;
-  font-family: var(--font-serif);
-  font-size: 15px;
-  font-style: italic;
-  line-height: 1.35;
+  font-size: 12.5px;
+  line-height: 1.45;
   color: var(--color-ink-soft);
   overflow-wrap: anywhere;
+}
+.cv-file:not([data-cover]) .cv-why {
+  -webkit-line-clamp: 3;
 }
 .cv-node[data-missing] .cv-why {
   color: var(--color-faded);
@@ -266,19 +262,24 @@
 /* ---- text cards and free text: Markdown, edited in place */
 .cv-text {
   gap: 0;
-  font-family: var(--font-serif);
-  font-size: 16px;
-  line-height: 1.42;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--color-ink);
   overflow-wrap: anywhere;
+}
+.cv-text[data-short] {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
 }
 .cv-plain {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 26px;
-  font-style: italic;
-  line-height: 1.22;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--color-ink);
   overflow-wrap: anywhere;
@@ -300,20 +301,19 @@
 .cv-md h2,
 .cv-md h3,
 .cv-md h4 {
-  margin: 0.4em 0 0.25em;
-  font-weight: 550;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  margin: 0.5em 0 0.25em;
+  font-weight: 600;
+  line-height: 1.24;
 }
 .cv-text .cv-md h1 {
-  font-size: 23px;
+  font-size: 19px;
 }
 .cv-text .cv-md h2 {
-  font-size: 20px;
+  font-size: 17px;
 }
 .cv-text .cv-md h3,
 .cv-text .cv-md h4 {
-  font-size: 17.5px;
+  font-size: 15px;
 }
 .cv-plain .cv-md h1 {
   font-size: 1.25em;
@@ -365,7 +365,6 @@
 }
 .cv-placeholder {
   color: var(--color-faded);
-  font-style: italic;
 }
 .cv-editing {
   height: auto;
@@ -390,7 +389,6 @@
 }
 .cv-textarea::placeholder {
   color: var(--color-faded);
-  font-style: italic;
 }
 
 /* ---- groups: only the name tab picks the frame up, so drags inside it reach the canvas. */
@@ -400,42 +398,42 @@
 .cv-group {
   position: absolute;
   inset: 0;
-  border: 1.5px dashed var(--color-rule-strong);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--color-paper-deep) 34%, transparent);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-ink) 2.5%, transparent);
 }
 .cv-node[data-kind='group'][data-color] .cv-group {
-  border-color: var(--node-color-shown, var(--node-color));
-  background: color-mix(in srgb, var(--node-color) 6%, transparent);
+  border-color: color-mix(in srgb, var(--node-color-shown) 44%, var(--color-sidebar));
+  background: color-mix(in srgb, var(--node-color-shown) 7%, transparent);
 }
 .cv-node[data-kind='group'][data-selected] .cv-group {
   border-color: var(--color-lamp);
 }
 .cv-group-label {
   position: absolute;
-  top: -14px;
-  left: 18px;
+  top: -13px;
+  left: 14px;
   display: inline-flex;
   align-items: center;
-  max-width: calc(100% - 36px);
-  height: 27px;
+  max-width: calc(100% - 28px);
+  height: 26px;
   padding: 0 10px;
   overflow: hidden;
   border: 1px solid var(--color-rule-strong);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--color-card);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--color-ink);
+  color: var(--color-ink-soft);
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: auto;
   cursor: default;
 }
 .cv-node[data-kind='group'][data-color] .cv-group-label {
-  border-color: var(--node-color-shown, var(--node-color));
-  color: var(--node-color-shown, var(--node-color));
+  border-color: color-mix(in srgb, var(--node-color-shown) 44%, var(--color-card));
+  background: color-mix(in srgb, var(--node-color-shown) 11%, var(--color-card));
+  color: var(--node-color-shown);
 }
 .cv-node[data-kind='group'][data-selected] .cv-group-label {
   border-color: var(--color-lamp);
@@ -446,8 +444,8 @@
   min-width: 72px;
   outline: none;
   border-color: var(--color-lamp);
-  box-shadow: 0 0 0 1px var(--color-lamp);
-  line-height: 25px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-lamp) 32%, transparent);
+  line-height: 24px;
   -webkit-user-select: text;
   user-select: text;
   cursor: text;
@@ -508,17 +506,23 @@
   overflow: visible;
   pointer-events: none;
 }
-/* Ink at #3b3b39, 1.6px; selected: accent, 1.8px. A preset colour sets `color` inline. */
+/* A quiet ink, a little stronger at the head; selected: accent. A preset colour sets `color` inline. */
 .cv-edge {
-  color: var(--color-ink-soft);
+  --line: color-mix(in srgb, var(--color-ink) 32%, var(--color-sidebar));
+  --head: color-mix(in srgb, var(--color-ink) 46%, var(--color-sidebar));
+}
+.cv-edge[data-colored] {
+  --line: color-mix(in srgb, currentColor 72%, var(--color-sidebar));
+  --head: currentColor;
 }
 .cv-edge[data-selected] {
-  color: var(--color-lamp);
+  --line: var(--color-lamp);
+  --head: var(--color-lamp);
 }
 .cv-edge-line {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
+  stroke: var(--line);
+  stroke-width: 1.7;
 }
 .cv-edge-hit {
   fill: none;
@@ -528,19 +532,21 @@
   cursor: pointer;
 }
 .cv-edge[data-selected] .cv-edge-line {
-  stroke-width: 1.8;
+  stroke-width: 2;
 }
 .cv-edge[data-moving] {
   transform: translate(var(--drag-dx), var(--drag-dy));
 }
 .cv-arrowhead {
-  fill: currentColor;
+  fill: none;
+  stroke: var(--head);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-/* The label: a pill on the paper colour with a hairline border, never rotated. */
+/* The label breaks the line, in the colour of the canvas. Never rotated. */
 .cv-edge-label rect {
-  fill: var(--color-paper);
-  stroke: var(--color-rule-strong);
-  stroke-width: 1;
+  fill: var(--color-sidebar);
   pointer-events: all;
   cursor: pointer;
 }
@@ -548,14 +554,11 @@
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
-  fill: var(--color-ink);
+  fill: var(--color-faded);
   pointer-events: none;
 }
 .cv-edge[data-colored] .cv-edge-label text {
   fill: currentColor;
-}
-.cv-edge[data-selected] .cv-edge-label rect {
-  stroke: var(--color-lamp);
 }
 .cv-edge[data-selected] .cv-edge-label text {
   fill: var(--color-lamp);
@@ -649,11 +652,12 @@
   z-index: 10;
   display: flex;
   align-items: center;
-  border: 1px solid var(--color-rule);
-  border-radius: 12px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 11px;
   background: var(--color-card);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-card);
   color: var(--color-ink);
+  font-size: 12.5px;
 }
 .cv-float button:focus-visible {
   outline: 2px solid var(--color-lamp);
@@ -662,79 +666,105 @@
 .cv-divider {
   flex: none;
   width: 1px;
-  height: 22px;
+  height: 18px;
   margin: 0 4px;
   background: var(--color-rule);
 }
 
+/* The name of the canvas, straight on it. Cards can pass under. */
 .cv-top-left {
   position: absolute;
-  top: 16px;
-  left: 16px;
+  top: 14px;
+  left: 10px;
   z-index: 10;
-  max-width: calc(50% - 160px);
+  max-width: calc(100% - 24px);
+  pointer-events: none;
 }
 .cv-name {
-  position: static;
-  gap: 8px;
-  height: 38px;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
   max-width: 100%;
-  padding: 0 14px 0 12px;
 }
-.cv-name-icon {
-  flex: none;
-  color: var(--color-ink-soft);
+.cv-name > * {
+  pointer-events: auto;
+}
+.cv-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding-left: 6px;
+}
+.cv-name-line .ui-pill svg {
+  width: 11px;
+  height: 11px;
 }
 .cv-name-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  height: 30px;
-  padding: 0 4px;
-  border-radius: 7px;
+  max-width: 100%;
+  padding: 1px 7px 2px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-sidebar) 80%, transparent);
+  color: var(--color-ink);
+}
+.cv-name-trigger > svg {
+  flex: none;
+  color: var(--color-faded);
 }
 .cv-name-trigger:hover,
 .cv-name-trigger[data-state='open'] {
-  background: var(--color-paper-deep);
+  background: color-mix(in srgb, var(--color-ink) 7%, var(--color-sidebar));
+}
+.cv-name-trigger:focus-visible {
+  outline: 2px solid var(--color-lamp);
 }
 .cv-name-text {
   overflow: hidden;
   font-family: var(--font-serif);
-  font-size: 18px;
+  font-size: 27px;
   font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .cv-name-input {
-  min-width: 80px;
-  max-width: 260px;
-  height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--color-ink);
-  border-radius: 6px;
-  background: var(--color-paper);
+  min-width: 120px;
+  max-width: 100%;
+  padding: 0 5px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 8px;
+  background: var(--color-card);
   font-family: var(--font-serif);
-  font-size: 17px;
+  font-size: 27px;
   font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
   color: var(--color-ink);
   -webkit-user-select: text;
   user-select: text;
 }
 .cv-name-input:focus {
-  outline: none;
+  outline: 2px solid color-mix(in srgb, var(--color-lamp) 45%, transparent);
+  outline-offset: 0;
 }
 .cv-status {
   flex: none;
-  margin-left: 6px;
-  font-size: 13.5px;
+  font-size: 12px;
   color: var(--color-faded);
   white-space: nowrap;
 }
 .cv-status[data-status='error'],
 .cv-status[data-status='conflict'] {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--color-alert-wash);
   color: var(--color-alert);
 }
 .cv-retry {
@@ -744,24 +774,33 @@
   color: inherit;
 }
 
+/* The tools, bottom centre. */
 .cv-toolbar {
-  top: 16px;
+  bottom: 13px;
   left: 50%;
   gap: 2px;
-  padding: 4px;
+  height: 36px;
+  padding: 0 4px;
   transform: translateX(-50%);
 }
-.cv-tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 36px;
-  border-radius: 8px;
+.cv-tool,
+.cv-zoom-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   color: var(--color-ink-soft);
 }
-.cv-tool:hover {
-  background: var(--color-paper-deep);
+.cv-tool svg,
+.cv-zoom-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.cv-tool:hover,
+.cv-zoom-btn:hover:not(:disabled) {
+  background: var(--hover);
   color: var(--color-ink);
 }
 .cv-tool[aria-busy='true'] {
@@ -769,47 +808,17 @@
   cursor: progress;
 }
 .cv-tool[aria-pressed='true'] {
-  background: var(--color-lamp-wash);
-  color: var(--color-lamp);
+  background: var(--press);
+  color: var(--color-ink);
 }
 
-.cv-library-btn {
-  top: 16px;
-  right: 16px;
-  gap: 8px;
-  height: 38px;
-  padding: 0 14px 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.cv-library-btn:hover {
-  background: var(--color-paper-deep);
-}
-.cv-library-btn[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--color-lamp) 40%, var(--color-rule));
-  background: var(--color-lamp-wash);
-  color: var(--color-lamp);
-}
-
+/* Zoom, bottom right. */
 .cv-zoom {
-  left: 16px;
-  bottom: 16px;
-  height: 40px;
+  right: 13px;
+  bottom: 13px;
+  height: 36px;
   padding: 0 4px;
   font-variant-numeric: tabular-nums;
-}
-.cv-zoom-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 32px;
-  border-radius: 8px;
-  color: var(--color-ink-soft);
-}
-.cv-zoom-btn:hover:not(:disabled) {
-  background: var(--color-paper-deep);
-  color: var(--color-ink);
 }
 .cv-zoom-btn:disabled {
   opacity: 0.4;
@@ -818,30 +827,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-width: 70px;
-  height: 32px;
-  padding: 0 6px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
+  min-width: 42px;
+  height: 28px;
+  padding: 0 5px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--color-ink-soft);
 }
 .cv-zoom-level:hover,
 .cv-zoom-level[data-state='open'] {
-  background: var(--color-paper-deep);
-}
-.cv-zoom-level:focus-visible {
-  outline: 2px solid var(--color-lamp);
-  outline-offset: 1px;
-}
-.cv-zoom-chevron {
-  color: var(--color-faded);
+  background: var(--hover);
+  color: var(--color-ink);
 }
 
+/* What you can do with the selected cards, above them. */
 .cv-selection-bar {
   z-index: 11;
-  gap: 2px;
-  padding: 4px;
+  gap: 1px;
+  padding: 3px;
+  box-shadow: var(--shadow-float);
 }
 .cv-root[data-gesture] .cv-selection-bar {
   display: none;
@@ -849,18 +853,24 @@
 .cv-bar-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 14px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
   font-weight: 500;
   white-space: nowrap;
 }
-.cv-bar-btn:hover {
-  background: var(--color-paper-deep);
+.cv-bar-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--color-ink-soft);
 }
-.cv-bar-btn[data-tone='danger'] {
+.cv-bar-btn:hover,
+.cv-bar-btn[data-state='open'] {
+  background: var(--hover);
+}
+.cv-bar-btn[data-tone='danger'],
+.cv-bar-btn[data-tone='danger'] svg {
   color: var(--color-alert);
 }
 
@@ -870,39 +880,40 @@
   top: 50%;
   left: 50%;
   z-index: 1;
-  width: min(380px, calc(100% - 48px));
+  width: min(360px, calc(100% - 48px));
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 .cv-empty-title {
   font-family: var(--font-serif);
-  font-size: 27px;
-  line-height: 1.15;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 .cv-empty-text {
-  margin-top: 8px;
-  font-size: 14.5px;
-  line-height: 1.45;
+  margin-top: 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
   color: var(--color-faded);
 }
 .cv-empty-list {
   display: grid;
-  gap: 9px;
-  margin-top: 16px;
-  font-size: 14.5px;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13.5px;
   color: var(--color-ink-soft);
 }
 .cv-empty-list li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 .cv-empty-list kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 22px;
-  height: 22px;
+  height: 21px;
   padding: 0 5px;
   border: 1px solid var(--color-rule-strong);
   border-radius: 5px;
@@ -920,54 +931,48 @@
   user-select: text;
 }
 
-/* ------------------------------------------------------------ phone (sidebar is a drawer) */
-@media (max-width: 899px) {
-  .cv-top-left {
-    top: 14px;
-    left: 14px;
-    max-width: calc(100% - 90px);
+/* ------------------------------------------------------------ touch: bigger targets */
+@media (pointer: coarse) {
+  .cv-toolbar,
+  .cv-zoom {
+    height: 46px;
   }
-  .cv-name {
-    height: 44px;
-  }
-  .cv-name-text {
-    font-size: 20px;
-  }
-  .cv-status[data-status='saved'],
-  .cv-status[data-status='saving'] {
-    display: none;
-  }
-  .cv-toolbar {
-    top: auto;
-    bottom: 76px;
-    padding: 5px;
-  }
-  .cv-toolbar .cv-divider,
-  .cv-tool[data-wide] {
-    display: none;
-  }
-  .cv-tool {
+  .cv-tool,
+  .cv-zoom-btn {
     width: 40px;
     height: 40px;
   }
-  .cv-zoom {
-    left: 14px;
-    bottom: 14px;
-    height: 44px;
+  .cv-tool svg,
+  .cv-zoom-btn svg {
+    width: 19px;
+    height: 19px;
   }
-  .cv-zoom-fit,
-  .cv-zoom-fit-divider,
-  .cv-zoom-chevron {
+  .cv-zoom-level {
+    min-width: 50px;
+    height: 40px;
+    font-size: 13px;
+  }
+  .cv-bar-btn {
+    height: 38px;
+  }
+}
+
+/* ------------------------------------------------------------ a narrow canvas: phones, or beside panels */
+@container canvas (max-width: 640px) {
+  .cv-name-text,
+  .cv-name-input {
+    font-size: 22px;
+  }
+  .cv-toolbar .cv-divider,
+  .cv-tool[data-wide],
+  .cv-zoom-fit {
     display: none;
   }
-  .cv-library-btn {
-    top: auto;
-    right: 14px;
-    bottom: 14px;
-    height: 44px;
-    font-size: 15px;
+  /* No room beside the tools: zoom goes above them. */
+  .cv-zoom {
+    bottom: 58px;
   }
-  /* Four actions must fit a 390px screen: tighter buttons, and never wider than the canvas. */
+  /* Every action has to fit 390px: some show only their icon, and it is never wider than the canvas. */
   .cv-selection-bar {
     max-width: calc(100% - 24px);
     overflow-x: auto;
@@ -977,5 +982,22 @@
     flex: none;
     gap: 5px;
     padding: 0 8px;
+  }
+  .cv-bar-btn:is([data-action='open'], [data-action='beside']) {
+    gap: 0;
+    font-size: 0;
+  }
+}
+@container canvas (max-width: 640px) {
+  @media (pointer: coarse) {
+    .cv-zoom {
+      bottom: 68px;
+    }
+  }
+}
+/* On phones the canvas reaches the top of the screen. */
+@media (max-width: 760px) {
+  .cv-top-left {
+    top: calc(14px + env(safe-area-inset-top));
   }
 }

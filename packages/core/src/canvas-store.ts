@@ -312,6 +312,7 @@ export class CanvasStore {
         id: s.id,
         slug: s.slug,
         type: s.type,
+        kind: s.kind,
         title: s.title,
         status: s.status,
         updated: s.updated,

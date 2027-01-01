@@ -70,6 +70,16 @@ describe('canvas folder', () => {
 });
 
 describe('canvas store', () => {
+  test('a card knows the kind its item says it is', async () => {
+    const lib = await openSample();
+    const idea = lib.create({ type: 'note', title: 'Booth of felt', frontmatter: { kind: 'idea' } as never });
+    const made = lib.canvases.create('Booths');
+    const { canvas } = lib.canvases.save(made.slug, { nodes: [card('n1', idea.path), card('n2', 'sources/japanese-listening-rooms.md', 300)], edges: [] });
+    expect(canvas.items[idea.path]).toMatchObject({ missing: false, kind: 'idea' });
+    expect(canvas.items['sources/japanese-listening-rooms.md']).toMatchObject({ missing: false });
+    expect(canvas.items['sources/japanese-listening-rooms.md']?.kind).toBeUndefined();
+  });
+
   test('create, get, save with conflict detection, duplicate, rename, delete', async () => {
     const lib = await openSample();
     const created = lib.canvases.create('Listening Room');

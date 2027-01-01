@@ -230,7 +230,7 @@ test('export the whole canvas as a PNG: real cards at the chosen scale', async (
 test('export the selection as a PDF, one page or tiled', async ({ page }, info) => {
   await open(page);
   await page.locator('[data-node-id="n-calm"]').click();
-  await page.locator('[data-node-id="n-primer"]').click({ modifiers: ['Shift'] });
+  await page.locator('[data-node-id="n-primer"]').click({ modifiers: ['ControlOrMeta'] });
   await openExport(page);
   const dialog = page.getByTestId('canvas-export-dialog');
   await expect(dialog.getByRole('radio', { name: 'Selection (2)' })).toBeChecked();

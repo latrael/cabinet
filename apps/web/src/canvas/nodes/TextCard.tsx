@@ -10,6 +10,12 @@ function firstLine(text: string) {
   return text.trim().split('\n')[0].replace(/^#+\s*/, '').slice(0, 80);
 }
 
+/** A card with only a few words on it is set like a title; anything longer reads as text. */
+export function isShortText(text: string): boolean {
+  const t = text.trim();
+  return t.length <= 70 && !t.includes('\n') && !/^([#>*+-]|\d+[.)])\s/.test(t);
+}
+
 export function textCardLabel(node: CanvasNode) {
   const t = node as CanvasTextNode;
   const kind = t.cabinetStyle === 'plain' ? 'Free text' : 'Text card';
@@ -78,7 +84,7 @@ function TextView({ id, text, plain, height, justEdited }: { id: string; text: s
   };
 
   return (
-    <div ref={ref} className={plain ? 'cv-plain' : 'cv-card-body cv-text'} data-wheel-scroll onPointerDown={onPointerDown} onClick={onClick}>
+    <div ref={ref} className={plain ? 'cv-plain' : 'cv-card-body cv-text'} data-short={isShortText(text) || undefined} data-wheel-scroll onPointerDown={onPointerDown} onClick={onClick}>
       {html ? <div className="cv-md" dangerouslySetInnerHTML={{ __html: html }} /> : <span className="cv-placeholder">{plain ? 'Free text' : 'Text card'}</span>}
     </div>
   );
@@ -119,7 +125,7 @@ function TextEditor({ id, initial, plain }: { id: string; initial: string; plain
   };
 
   return (
-    <div className={plain ? 'cv-plain cv-editing' : 'cv-card-body cv-text cv-editing'}>
+    <div className={plain ? 'cv-plain cv-editing' : 'cv-card-body cv-text cv-editing'} data-short={isShortText(value) || undefined}>
       <textarea
         ref={ref}
         className="cv-textarea"

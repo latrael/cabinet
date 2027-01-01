@@ -19,7 +19,7 @@ interface Props {
   onLinkNotes?: (on: boolean) => void;
 }
 
-/** Canvas name, its menu (rename, duplicate, export, delete) and the save status. Top left. */
+/** The canvas's name with its menu (rename, duplicate, export, delete), and above it whether it is saved. Top left. */
 export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelete, exportSource, linkNotes = false, onLinkNotes }: Props) {
   const [editing, setEditing] = useState(false);
   const [exporting, setExporting] = useState<ExportSource | null>(null);
@@ -43,8 +43,28 @@ export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelet
   };
 
   return (
-    <div className="cv-float cv-name" data-canvas-control data-testid="canvas-name">
-      <Frame className="cv-name-icon" size={17} strokeWidth={1.7} aria-hidden />
+    <div className="cv-name" data-canvas-control data-testid="canvas-name">
+      <div className="cv-name-line">
+        <span className="ui-pill c-teal" data-size="sm">
+          <Frame strokeWidth={1.8} aria-hidden /> Canvas
+        </span>
+        <span className="cv-status" role="status" data-status={status} data-testid="save-status">
+          {status === 'saving' ? (
+            'Saving…'
+          ) : status === 'error' ? (
+            <>
+              Couldn’t save.{' '}
+              <button type="button" className="cv-retry" onClick={onRetry}>
+                Retry
+              </button>
+            </>
+          ) : status === 'conflict' ? (
+            'Not saved'
+          ) : (
+            'Saved'
+          )}
+        </span>
+      </div>
       {editing ? (
         <input
           className="cv-name-input"
@@ -73,7 +93,7 @@ export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelet
         <DropdownMenu.Root modal={false}>
           <DropdownMenu.Trigger className="cv-name-trigger" aria-label={`${name}, canvas menu`}>
             <h1 className="cv-name-text">{name}</h1>
-            <ChevronDown size={15} strokeWidth={1.8} aria-hidden />
+            <ChevronDown size={16} strokeWidth={1.8} aria-hidden />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content className="cv-menu" align="start" sideOffset={8}>
@@ -121,22 +141,6 @@ export function NameChip({ name, status, onRetry, onRename, onDuplicate, onDelet
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       )}
-      <span className="cv-status" role="status" data-status={status} data-testid="save-status">
-        {status === 'saving' ? (
-          'Saving…'
-        ) : status === 'error' ? (
-          <>
-            Couldn’t save.{' '}
-            <button type="button" className="cv-retry" onClick={onRetry}>
-              Retry
-            </button>
-          </>
-        ) : status === 'conflict' ? (
-          'Not saved'
-        ) : (
-          'Saved'
-        )}
-      </span>
       {exportSource && <ExportDialog source={exporting} onClose={() => setExporting(null)} />}
     </div>
   );

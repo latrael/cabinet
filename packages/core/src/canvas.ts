@@ -191,6 +191,7 @@ export interface CanvasItemRef {
   id: string;
   slug: string;
   type: ItemType;
+  kind?: string;
   title: string;
   status: Status;
   updated: string;

@@ -12,11 +12,13 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import type { CanvasDocument, CanvasEdge, CanvasFileRef, CanvasNode } from '@cabinet/core/canvas';
 import { isKnownCanvasNode } from '@cabinet/core/canvas';
+import type { Kind } from '@cabinet/core/kinds';
 import type { Box } from '../lib/camera.ts';
 import type { Resolver } from '../lib/markdown.ts';
 import { EdgeView, labelWidth } from './EdgeLayer.tsx';
 import { exportFileName, exportPlan, parseUnicodeRange, pdfPages, PDF_PAGE_LIMITS, rasterSize, SHADOW_SLACK, tiles, type ExportPlan, type PdfPaper } from './export-layout.ts';
 import { intersects } from './geometry.ts';
+import { CanvasKindsContext } from './kinds.ts';
 import { LinkTitlesContext } from './link-titles.ts';
 import { NodeView } from './NodeView.tsx';
 import { isBackLayer } from './nodes/index.tsx';
@@ -28,6 +30,7 @@ export interface ExportSource {
   selection: ReadonlySet<string>;
   items: Record<string, CanvasFileRef>;
   linkTitles: Resolver;
+  kinds: Kind[];
 }
 
 export type ExportTheme = 'light' | 'dark' | 'catalogue';
@@ -141,23 +144,25 @@ async function prepare(plan: ExportPlan, source: ExportSource, options: ExportOp
   const front = plan.nodes.filter((n) => !isBackLayer(n));
   flushSync(() =>
     root.render(
-      <LinkTitlesContext.Provider value={source.linkTitles}>
-        <div data-layer="back">
-          {back.map((n) => (
-            <NodeView key={n.id} node={n} selected={false} moving={false} describedBy="" />
-          ))}
-        </div>
-        <svg data-layer="edges">
-          {plan.edges.map((e: CanvasEdge) => (
-            <EdgeView key={e.id} edge={e} from={byId.get(e.fromNode)!} to={byId.get(e.toNode)!} selected={false} />
-          ))}
-        </svg>
-        <div data-layer="front">
-          {front.map((n) => (
-            <NodeView key={n.id} node={n} item={itemFor(n)} selected={false} moving={false} describedBy="" />
-          ))}
-        </div>
-      </LinkTitlesContext.Provider>,
+      <CanvasKindsContext.Provider value={source.kinds}>
+        <LinkTitlesContext.Provider value={source.linkTitles}>
+          <div data-layer="back">
+            {back.map((n) => (
+              <NodeView key={n.id} node={n} selected={false} moving={false} describedBy="" />
+            ))}
+          </div>
+          <svg data-layer="edges">
+            {plan.edges.map((e: CanvasEdge) => (
+              <EdgeView key={e.id} edge={e} from={byId.get(e.fromNode)!} to={byId.get(e.toNode)!} selected={false} />
+            ))}
+          </svg>
+          <div data-layer="front">
+            {front.map((n) => (
+              <NodeView key={n.id} node={n} item={itemFor(n)} selected={false} moving={false} describedBy="" />
+            ))}
+          </div>
+        </LinkTitlesContext.Provider>
+      </CanvasKindsContext.Provider>,
     ),
   );
 

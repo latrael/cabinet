@@ -58,8 +58,8 @@ describe('curve', () => {
   });
 
   test('arrowheads point into the card, against the side’s normal', () => {
-    expect(arrowheadPath([100, 50], 'left', 9, 4)).toBe('M100,50 L91,46 L91,54 Z');
-    expect(arrowheadPath([100, 50], 'top', 9, 4)).toBe('M100,50 L104,41 L96,41 Z');
+    expect(arrowheadPath([100, 50], 'left', 9, 4)).toBe('M91,46 L100,50 L91,54');
+    expect(arrowheadPath([100, 50], 'top', 9, 4)).toBe('M104,41 L100,50 L96,41');
   });
 });
 

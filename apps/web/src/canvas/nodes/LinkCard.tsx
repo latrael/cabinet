@@ -1,7 +1,7 @@
 import { memo } from 'react';
-import { Link2 } from 'lucide-react';
 import type { CanvasLinkNode, CanvasNode } from '@cabinet/core/canvas';
 import { host } from '../../lib/meta.ts';
+import { Tile } from '../../ui/ui.tsx';
 import type { NodeRenderProps } from './index.tsx';
 
 export function linkCardLabel(node: CanvasNode) {
@@ -33,8 +33,8 @@ export const LinkCard = memo(function LinkCard({ node }: NodeRenderProps) {
   return (
     <div className="cv-card-body">
       <div className="cv-kicker">
-        <Link2 size={13} strokeWidth={1.8} aria-hidden /> <span className="cv-kicker-type">Link</span>
-        {source && <span className="cv-kicker-source">/ {source}</span>}
+        <Tile icon="link" color="gray" size="xs" /> <span className="cv-kicker-type">Link</span>
+        {source && <span className="cv-kicker-source">{source}</span>}
       </div>
       <div className="cv-title cv-url">{path ? decodeSafe(path) : prettyUrl(url) || url}</div>
       <p className="cv-why">Not saved in your library</p>

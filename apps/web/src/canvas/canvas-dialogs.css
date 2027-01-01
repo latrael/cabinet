@@ -3,7 +3,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgb(0 0 0 / 28%);
 }
 .cv-dialog {
   position: fixed;
@@ -12,13 +12,31 @@
   z-index: 50;
   display: grid;
   gap: 10px;
-  width: min(420px, calc(100vw - 32px));
-  padding: 20px;
+  width: min(400px, calc(100vw - 32px));
+  padding: 16px 18px 18px;
   transform: translateX(-50%);
+  border-radius: 13px;
   box-shadow: var(--shadow-sheet);
+  font-size: 13.5px;
 }
 .cv-dialog:focus {
   outline: none;
+}
+.cv-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.cv-dialog h2 {
+  font-size: 19px;
+  line-height: 1.25;
+}
+.cv-dialog label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-faded);
+  font-size: 12.5px;
 }
 .cv-dialog-actions {
   display: flex;
@@ -26,51 +44,57 @@
   gap: 8px;
   margin-top: 14px;
 }
-.cv-dialog-danger {
-  background: var(--color-alert);
+.cv-dialog .cv-dialog-danger {
   border-color: var(--color-alert);
+  background: var(--color-alert);
   color: var(--color-on-alert);
 }
-.cv-dialog-danger:hover {
-  background: color-mix(in srgb, var(--color-alert) 85%, black);
+.cv-dialog .cv-dialog-danger:hover {
+  background: color-mix(in srgb, var(--color-alert) 88%, var(--color-ink));
 }
 
-/* Dropdown menus on the canvas page and the list (Radix DropdownMenu). */
+/* Menus on the canvas with checkboxes and zoom levels in them; the same look as ui-menu. */
 .cv-menu {
   z-index: 60;
-  min-width: 168px;
+  min-width: 188px;
   padding: 5px;
-  border: 1px solid var(--color-rule);
-  border-radius: 12px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 11px;
   background: var(--color-card);
-  box-shadow: var(--shadow-float);
-  font-family: var(--font-sans);
-  font-size: 13.5px;
+  box-shadow: var(--shadow-lift);
   color: var(--color-ink);
+  font-size: 12.5px;
 }
 .cv-menu-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 32px;
-  padding: 0 10px;
+  gap: 8px;
+  min-height: 29px;
+  padding: 0 8px;
   border-radius: 7px;
-  cursor: default;
+  cursor: pointer;
   outline: none;
   user-select: none;
 }
+.cv-menu-item > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 2px;
+  color: var(--color-ink-soft);
+}
 .cv-menu-item[data-highlighted] {
-  background: var(--color-paper-deep);
+  background: var(--hover);
 }
-.cv-menu-item:focus-visible {
-  outline: 2px solid var(--color-lamp);
-  outline-offset: -2px;
-}
-.cv-menu-danger {
+.cv-menu-danger,
+.cv-menu-danger > svg {
   color: var(--color-alert);
+}
+.cv-menu-danger[data-highlighted] {
+  background: var(--color-alert-wash);
 }
 .cv-menu-sep {
   height: 1px;
-  margin: 4px 6px;
+  margin: 5px 0;
   background: var(--color-rule);
 }

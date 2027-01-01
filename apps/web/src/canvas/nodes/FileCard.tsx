@@ -1,9 +1,12 @@
-import { memo, useRef, type SyntheticEvent } from 'react';
+import { memo, useContext, useRef, type SyntheticEvent } from 'react';
 import { File as FileIcon, FileQuestion } from 'lucide-react';
 import type { CanvasFileNode, CanvasFileRef, CanvasItemRef, CanvasNode } from '@cabinet/core/canvas';
+import { kindOf, shortTitle } from '@cabinet/core/kinds';
 import { fileUrl, thumbUrl } from '../../lib/api.ts';
-import { host, TYPE_ICON, TYPE_LABEL } from '../../lib/meta.ts';
-import { LINK_COVER_MIN_HEIGHT } from '../geometry.ts';
+import { coverOf, pictureUrl } from '../../lib/pictures.ts';
+import { Tile } from '../../ui/ui.tsx';
+import { COVER_MIN_HEIGHT } from '../geometry.ts';
+import { CanvasKindsContext, cardSource } from '../kinds.ts';
 import { useNodeEvents } from '../NodeView.tsx';
 import type { NodeRenderProps } from './index.tsx';
 
@@ -46,17 +49,10 @@ export function contextLine(item: Pick<CanvasItemRef, 'why' | 'excerpt'>): strin
   return first ? plainLinks(first) : undefined;
 }
 
-/** The picture on a card: the image itself for an image item, the page's cover for a saved link. */
-export function coverFor(item: CanvasItemRef): string | undefined {
-  if (item.type === 'image') return item.cover ?? item.attachment;
-  if (item.type === 'link') return item.cover;
-  return undefined;
-}
-
 /**
- * A library item, laid out by type like `ItemCard` (type label and source, title, one line of
- * context) but with no tags or date. Image cards lead with the picture; saved links show their
- * cover when the card is tall enough. Missing items keep their place with a dashed outline.
+ * A library item: its kind and where it is from, the title and a line of context. Its cover shows
+ * when the card is tall enough. An image is its picture, with its name on one line under it.
+ * Missing items keep their place with a dashed outline.
  */
 export const FileCard = memo(function FileCard({ node, item }: NodeRenderProps) {
   const path = (node as CanvasFileNode).file ?? '';
@@ -68,21 +64,22 @@ export const FileCard = memo(function FileCard({ node, item }: NodeRenderProps) 
 function ItemCardBody({ node, item }: { node: CanvasNode; item: CanvasItemRef }) {
   const events = useNodeEvents();
   const body = useRef<HTMLDivElement>(null);
-  const Icon = TYPE_ICON[item.type];
-  const source = item.site ?? host(item.url);
-  const cover = coverFor(item);
-  const showCover = !!cover && (item.type === 'image' || node.height >= LINK_COVER_MIN_HEIGHT);
+  const kind = kindOf(item, useContext(CanvasKindsContext));
+  const source = cardSource(item);
+  const cover = coverOf(item, kind);
+  const image = item.type === 'image';
+  const showCover = !!cover && (image || node.height >= COVER_MIN_HEIGHT);
   const context = contextLine(item);
   const onLoad = (e: SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget;
-    if (item.type === 'image' && img.naturalWidth && img.naturalHeight) events.imageLoaded(node.id, { width: img.naturalWidth, height: img.naturalHeight }, body.current?.offsetHeight ?? 0);
+    if (image && img.naturalWidth && img.naturalHeight) events.imageLoaded(node.id, { width: img.naturalWidth, height: img.naturalHeight }, body.current?.offsetHeight ?? 0);
   };
   return (
     <div className="cv-file" data-type={item.type} data-cover={showCover || undefined}>
       {showCover && (
         <div className="cv-cover">
           <img
-            src={thumbUrl(cover!, 480)}
+            src={pictureUrl(cover!, 480)}
             alt=""
             draggable={false}
             loading="lazy"
@@ -92,11 +89,19 @@ function ItemCardBody({ node, item }: { node: CanvasNode; item: CanvasItemRef })
         </div>
       )}
       <div ref={body} className="cv-card-body">
-        <div className="cv-kicker">
-          <Icon size={13} strokeWidth={1.8} aria-hidden /> <span className="cv-kicker-type">{TYPE_LABEL[item.type]}</span>
-          {source && <span className="cv-kicker-source">/ {source}</span>}
-        </div>
-        <div className="cv-title">{item.title}</div>
+        {image && showCover ? (
+          <div className="cv-kicker">
+            <Tile icon={kind.icon} color={kind.color} size="xs" /> <span className="cv-title">{item.title}</span>
+          </div>
+        ) : (
+          <>
+            <div className="cv-kicker">
+              <Tile icon={kind.icon} color={kind.color} size="xs" /> <span className="cv-kicker-type">{kind.name}</span>
+              {source && <span className="cv-kicker-source">{source}</span>}
+            </div>
+            <div className="cv-title">{shortTitle(item.title, kind)}</div>
+          </>
+        )}
         {context && <p className="cv-why">{context}</p>}
       </div>
     </div>

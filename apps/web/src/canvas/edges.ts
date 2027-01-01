@@ -114,17 +114,17 @@ export function nearestSide(box: Box, point: Point): CanvasSide {
 }
 
 /** Length of an arrowhead along the curve. */
-export const ARROWHEAD = 9;
+export const ARROWHEAD = 8;
 
 /**
- * An arrowhead with its tip at `tip`, pointing against `side`'s normal (into the card). Curves
- * always arrive along the normal, so the head is axis-aligned.
+ * An open arrowhead (two strokes) with its tip at `tip`, pointing against `side`'s normal (into the
+ * card). Curves always arrive along the normal, so the head is axis-aligned.
  */
-export function arrowheadPath(tip: Point, side: CanvasSide, length = ARROWHEAD, halfWidth = 4.2): string {
+export function arrowheadPath(tip: Point, side: CanvasSide, length = ARROWHEAD, halfWidth = 4.8): string {
   const [nx, ny] = NORMAL[side];
   const bx = tip[0] + nx * length;
   const by = tip[1] + ny * length;
-  return `M${r(tip[0])},${r(tip[1])} L${r(bx - ny * halfWidth)},${r(by + nx * halfWidth)} L${r(bx + ny * halfWidth)},${r(by - nx * halfWidth)} Z`;
+  return `M${r(bx - ny * halfWidth)},${r(by + nx * halfWidth)} L${r(tip[0])},${r(tip[1])} L${r(bx + ny * halfWidth)},${r(by - nx * halfWidth)}`;
 }
 
 /** Move a point `by` pixels out along a side's normal (to stop a line short of an arrowhead's tip). */

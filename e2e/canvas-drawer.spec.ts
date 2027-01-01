@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { CanvasDocument, CanvasNode } from '../packages/core/src/canvas.ts';
-import { mainCanvasDoc } from './fixtures/canvas.ts';
+import { drawerSettled, mainCanvasDoc } from './fixtures/canvas.ts';
 import { blockInternet, startCabinet, tempLibrary, type ServerHandle } from './helpers.ts';
 
 
@@ -48,17 +48,11 @@ async function open(page: Page) {
   await expect(page.getByTestId('canvas')).toBeVisible();
 }
 
-/** Wait for the 180ms slide to finish, so clicks land where the rows end up. */
-async function settled(page: Page) {
-  const width = page.viewportSize()!.width;
-  await expect.poll(async () => Math.round((await drawer(page).boundingBox())!.x)).toBe(width - 330);
-}
-
 async function openDrawer(page: Page) {
   await libraryButton(page).click();
   await expect(drawer(page)).toBeVisible();
   await expect(row(page, 'Add Vinyl care')).toBeVisible();
-  await settled(page);
+  await drawerSettled(page); // so clicks land where the rows end up
 }
 
 /** Drag a row with the mouse (Chromium turns this into HTML drag and drop) to a client point. */
@@ -85,7 +79,7 @@ test('L, the button and Esc open and close it, focus moves in and back, and it s
   await expect(filter(page)).toBeFocused();
   await expect(drawer(page).getByRole('heading', { name: 'Library' })).toBeVisible();
   await expect(drawer(page)).toContainText('Drag onto the canvas, or click to add at the centre.');
-  // The drawer is 330px over the right edge; the Library button sits just left of it.
+  // The drawer is 330px over the right edge; the Library button is in the dock, clear of it.
   const d = (await drawer(page).boundingBox())!;
   const btn = (await libraryButton(page).boundingBox())!;
   expect(d.width).toBe(330);
@@ -124,8 +118,8 @@ test('filter, chips and exclusions work against the real library', async ({ page
 
   // Everything: newest first, no projects, collections or memories.
   expect(await options.count()).toBeGreaterThan(10);
-  const types = await drawer(page).locator('.cv-lib-type').allTextContents();
-  for (const t of ['project', 'collection', 'memory']) expect(types).not.toContain(t);
+  const kinds = await drawer(page).locator('.cv-lib-meta > span:first-child').allTextContents();
+  for (const k of ['Project', 'Collection', 'Memory']) expect(kinds).not.toContain(k);
   await expect(drawer(page).getByRole('option', { name: /Reading corner|Listening rooms essay/ })).toHaveCount(0);
 
   await expect(drawer(page).getByRole('button', { name: 'Inbox 2' })).toBeVisible();
@@ -136,7 +130,8 @@ test('filter, chips and exclusions work against the real library', async ({ page
 
   await drawer(page).getByRole('button', { name: 'Notes', exact: true }).click();
   await expect(options).toHaveCount(4);
-  await expect(drawer(page).locator('.cv-lib-type')).toHaveText(['note', 'note', 'note', 'note']);
+  // A note of your own has nowhere it came from; a source always says so.
+  await expect(drawer(page).locator('.cv-lib-source')).toHaveCount(0);
 
   await drawer(page).getByRole('button', { name: 'Sources' }).click();
   await expect(row(page, 'Add Vinyl care')).toHaveCount(0);
@@ -146,7 +141,8 @@ test('filter, chips and exclusions work against the real library', async ({ page
   await filter(page).fill('lacquer');
   await expect(options).toHaveCount(1);
   await expect(options.first()).toHaveAccessibleName('Add How a lacquer master is cut');
-  await expect(options.first()).toContainText(/video/i);
+  await expect(options.first()).toContainText('Reading');
+  await expect(options.first()).toContainText('YouTube');
   await expect(filter(page)).toBeFocused();
 
   await filter(page).fill('qqxzzv');
@@ -200,6 +196,37 @@ test('drag a filtered item onto the canvas: dashed preview, snapped drop, still 
 
   await page.reload();
   await expect(page.locator(`[data-node-id="${node.id}"]`)).toContainText('Listening bar counter');
+});
+
+test('something from the sidebar, or a list, can be dropped on the canvas', async ({ page }) => {
+  await open(page);
+  const vp = (await page.getByRole('region', { name: 'Canvas Main' }).boundingBox())!;
+  const at = { x: vp.x + vp.width - 220, y: vp.y + 200 };
+  const from = page.getByTestId('kinds').getByRole('link', { name: 'Reading corner', exact: true });
+  const b = (await from.boundingBox())!;
+  await page.mouse.move(b.x + 40, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 20, at.y - 20, { steps: 12 });
+  await page.mouse.move(at.x, at.y, { steps: 4 });
+  await expect(page.getByTestId('canvas-drop-preview')).toContainText('Release to place here');
+  await page.mouse.up();
+  const path = (await api('/api/resolve?ref=reading-corner')).item.path as string;
+  await expect.poll(() => fileNodes(path).length).toBe(1);
+  const [node] = fileNodes(path);
+  await expect(page.locator(`[data-node-id="${node.id}"]`)).toContainText('Reading corner');
+  // It came with its picture, so the card is tall enough to show it.
+  expect(node.height).toBeGreaterThanOrEqual(200);
+  await expect(page.locator(`[data-node-id="${node.id}"] .cv-cover img`)).toBeVisible();
+
+  // A place has nothing to put on a canvas.
+  const home = (await page.getByTestId('sidebar').getByRole('link', { name: 'Today' }).boundingBox())!;
+  await page.mouse.move(home.x + 40, home.y + home.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 20, at.y + 300, { steps: 12 });
+  await page.mouse.move(at.x, at.y + 320, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByText('Only things in your library can go on a canvas')).toBeVisible();
+  expect(file().nodes).toHaveLength(8);
 });
 
 test('click adds at the visible centre without overlapping, and reveals the card', async ({ page }) => {

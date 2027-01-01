@@ -1,7 +1,8 @@
-/* The canvas side panels (#43 reader, #44 Ask): columns beside the canvas area, which shrinks
-   to make room. Full-screen sheets below 900px, like the library drawer's sheet. */
+/* Ask (#44): a column beside the canvas area, which shrinks to make room. On a narrow page it lies
+   over the canvas (see narrow.ts). */
 
 .cv-shell {
+  position: relative;
   display: flex;
   height: 100%;
   overflow: hidden;
@@ -20,66 +21,37 @@
   flex-direction: column;
   min-width: 0;
   height: 100%;
-  background: var(--color-card);
+  background: var(--color-paper);
   color: var(--color-ink);
-  font-family: var(--font-sans);
 }
 .cv-panel[hidden] {
   display: none;
 }
-.cv-panel[data-side='left'] {
-  order: -1;
-  border-right: 1px solid var(--color-rule);
-}
 .cv-panel[data-side='right'] {
   order: 1;
-  border-left: 1px solid var(--color-rule);
+  border-left: 1px solid var(--color-rule-strong);
 }
-
-/* ---- header */
 .cv-panel-head {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  min-height: 56px;
-  padding: 10px 10px 10px 16px;
-  border-bottom: 1px solid var(--color-rule);
-}
-.cv-panel-icon {
-  flex: none;
-  color: var(--color-ink-soft);
+  gap: 2px;
+  height: 42px;
+  padding: 0 8px 0 16px;
 }
 .cv-panel-title {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-serif);
-  font-size: 18px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
-.cv-panel-btn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  color: var(--color-ink-soft);
+.cv-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
 }
-.cv-panel-btn:hover:not(:disabled) {
-  background: var(--color-paper-deep);
-  color: var(--color-ink);
-}
-.cv-panel-btn:disabled {
-  opacity: 0.4;
-}
-.cv-panel-btn:focus-visible,
 .cv-ask-scope-btn:focus-visible,
 .cv-ask-source:focus-visible,
 .cv-ask-add:focus-visible,
@@ -88,50 +60,21 @@
   outline-offset: 1px;
 }
 
-.cv-panel-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  outline: none;
-}
-.cv-panel-note {
-  font-family: var(--font-serif);
-  font-size: 16px;
-  color: var(--color-faded);
-}
-
-/* ---- reader */
-.cv-reader-body {
-  padding: 22px 28px 48px;
-  -webkit-user-select: text;
-  user-select: text;
-}
-.cv-reader-body:focus-visible {
-  box-shadow: inset 0 2px 0 var(--color-lamp);
-}
-.cv-reader-body .prose-cabinet {
-  max-width: none;
-}
-.cv-reader-body img {
-  max-width: 100%;
-}
-
 /* ---- Ask */
 .cv-ask-scope {
   display: flex;
   flex: none;
   gap: 2px;
-  margin: 10px 16px 0;
+  margin: 2px 14px 0;
   padding: 3px;
-  border-radius: 10px;
-  background: var(--color-paper-deep);
+  border-radius: 9px;
+  background: var(--hover);
 }
 .cv-ask-scope-btn {
   flex: 1;
-  height: 30px;
+  height: 26px;
   border-radius: 7px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--color-ink-soft);
 }
@@ -144,22 +87,23 @@
 .cv-ask-log {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 18px 18px 24px;
+  gap: 16px;
+  padding: 16px 16px 24px;
   -webkit-user-select: text;
   user-select: text;
 }
 .cv-ask-empty,
 .cv-ask-callout {
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--color-faded);
 }
 .cv-ask-empty-title {
   margin-bottom: 4px;
   font-family: var(--font-serif);
-  font-size: 22px;
-  line-height: 1.2;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
   color: var(--color-ink);
 }
 .cv-ask-callout {
@@ -182,11 +126,11 @@
   align-self: flex-end;
   max-width: 88%;
   padding: 9px 13px;
-  border-radius: 12px 12px 3px 12px;
-  background: var(--color-ink);
-  font-size: 14.5px;
-  line-height: 1.45;
-  color: var(--color-on-ink);
+  border-radius: 12px 12px 4px 12px;
+  background: var(--press);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--color-ink);
   white-space: pre-wrap;
 }
 .cv-ask-answer {
@@ -209,7 +153,7 @@
 }
 .cv-ask-text {
   max-width: none;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1.6;
 }
 .cv-ask-text a.wikilink[data-on-canvas] {
@@ -229,6 +173,11 @@
   margin-bottom: 4px;
   font-size: 12.5px;
   font-weight: 600;
+  color: var(--color-ink-soft);
+}
+.cv-ask-sources-head span {
+  margin-left: 4px;
+  font-weight: 400;
   color: var(--color-faded);
 }
 .cv-ask-sources ul {
@@ -243,7 +192,7 @@
   min-height: 32px;
   padding: 4px 8px;
   border-radius: 7px;
-  font-size: 13.5px;
+  font-size: 13px;
   text-align: left;
   color: var(--color-ink);
 }
@@ -255,7 +204,7 @@
   color: var(--color-faded);
 }
 .cv-ask-source:hover {
-  background: var(--color-paper-deep);
+  background: var(--hover);
 }
 .cv-ask-source-note {
   flex: none;
@@ -267,16 +216,16 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 10px;
   border: 1px solid var(--color-rule-strong);
   border-radius: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--color-ink-soft);
 }
 .cv-ask-add:hover {
-  background: var(--color-paper-deep);
+  background: var(--hover);
   color: var(--color-ink);
 }
 
@@ -293,7 +242,8 @@
   box-shadow: var(--shadow-card);
 }
 .cv-ask-form:focus-within {
-  border-color: var(--color-ink);
+  border-color: var(--color-lamp);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-lamp) 22%, transparent);
 }
 .cv-ask-input {
   flex: 1;
@@ -303,9 +253,8 @@
   padding: 4px 0;
   border: 0;
   background: transparent;
-  font-family: var(--font-serif);
-  font-size: 16px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--color-ink);
   resize: none;
   outline: none;
@@ -320,78 +269,28 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: var(--color-ink);
-  color: var(--color-on-ink);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--dark);
+  color: var(--color-paper);
 }
 .cv-ask-send:disabled {
   opacity: 0.35;
 }
 
-/* ---- a narrow canvas area beside the panels: the controls take their phone places */
-@media (min-width: 900px) {
-  .cv-shell[data-compact] .cv-top-left {
-    max-width: calc(100% - 32px);
-  }
-  .cv-shell[data-compact] .cv-toolbar {
-    top: auto;
-    bottom: 72px;
-  }
-  .cv-shell[data-compact] .cv-toolbar .cv-divider,
-  .cv-shell[data-compact] .cv-tool[data-wide] {
-    display: none;
-  }
-  .cv-shell[data-compact] .cv-library-btn {
-    top: auto;
-    bottom: 16px;
-  }
-  /* Icons only; the words stay as each button's name. */
-  .cv-shell[data-compact] .cv-bar-btn {
-    gap: 0;
-    padding: 0 9px;
-    font-size: 0;
-  }
-  /* The toolbar takes the minimap's place above the zoom control. */
-  .cv-shell[data-compact] .cv-float.cv-minimap {
-    display: none;
-  }
-  .cv-shell[data-compact] .cv-zoom-fit,
-  .cv-shell[data-compact] .cv-zoom-fit-divider,
-  .cv-shell[data-compact] .cv-zoom-chevron {
-    display: none;
-  }
-}
-
-/* ------------------------------------------------------------ phone: full-screen sheets */
-@media (max-width: 899px) {
+/* ------------------------------------------------------------ narrow: over the canvas */
+@container sheet (max-width: 700px) {
   .cv-panel {
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 45;
     width: auto !important;
     border: 0 !important;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-top: env(safe-area-inset-top);
   }
   .cv-panel > .resize-edge {
     display: none;
-  }
-  /* Read makes five actions: Open and Read show their icons only, so Remove stays on screen. */
-  .cv-selection-bar:has(.cv-bar-btn[data-action='read']) .cv-bar-btn:is([data-action='open'], [data-action='read']) {
-    gap: 0;
-    font-size: 0;
-  }
-  .cv-panel-head {
-    min-height: 60px;
-    padding-top: calc(10px + env(safe-area-inset-top));
-  }
-  .cv-panel-btn {
-    width: 40px;
-    height: 40px;
-  }
-  .cv-reader-body {
-    padding: 18px 18px 40px;
   }
   .cv-ask-input {
     font-size: 16px; /* no zoom on focus in iOS Safari */

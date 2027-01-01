@@ -1,9 +1,9 @@
 // Canvas fixtures for the card tests (#34): one card of every kind and state from the sample
-// library, laid out like mockup 06, plus a canvas written by "another tool".
+// library, plus a canvas written by "another tool".
 
 import type { CanvasDocument } from '../../packages/core/src/canvas.ts';
 
-/** Mockup 06: library cards of each type, free text, a group, a missing item, colours. */
+/** Library cards of each type, free text, a group, a missing item, colours. */
 export function cardsCanvasDoc(): CanvasDocument {
   return {
     nodes: [
@@ -26,7 +26,7 @@ export function cardsCanvasDoc(): CanvasDocument {
 }
 
 /**
- * A canvas as another tool (Obsidian, Knovum) writes it: only standard JSON Canvas, plus one
+ * A canvas as another tool writes it: only standard JSON Canvas, plus one
  * node type from a newer spec and extra properties that must survive a save.
  */
 export function foreignCanvasDoc(): CanvasDocument {

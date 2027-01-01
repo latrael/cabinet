@@ -76,7 +76,8 @@ test('canvases made over the API show in the list with their preview', async ({ 
   await presetCamera(page, 'listening-room', { x: 120, y: 90, scale: 0.75 });
   await page.goto(srv.url + '/canvases');
   const tile = page.getByTestId('canvas-list').locator('[data-canvas="listening-room"]');
-  await expect(tile).toContainText(/2 items · 1 arrow · edited /);
+  await expect(tile).toContainText('2 items, 1 arrow');
+  await expect(tile.locator('time')).toHaveText(/just now|ago/);
   // the schematic preview draws the cards and the arrow
   await expect(tile.locator('.cv-tile-card')).toHaveCount(2);
   await expect(tile.locator('.cv-tile-edge')).toHaveCount(1);

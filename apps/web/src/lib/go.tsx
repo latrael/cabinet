@@ -1,6 +1,6 @@
 // Getting around. Everything in Cabinet has a ref (`item:<id>`, `kind:project`, `day:2026-12-31`, `home`; see
 // core's layout.ts). Links, tabs, pins and menus all open refs with `RefLink` or `useGo`.
-import { useCallback, useMemo, type AnchorHTMLAttributes, type DragEvent, type MouseEvent } from 'react';
+import { createContext, useCallback, useContext, useMemo, type AnchorHTMLAttributes, type DragEvent, type MouseEvent } from 'react';
 import { defaultStringifySearch, useRouter, useRouterState } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { dayTitle, isDay } from '@cabinet/core/days';
@@ -9,7 +9,7 @@ import { DAY_KIND, kindOf, shortTitle, type Color, type Kind } from '@cabinet/co
 import { parseRef, type Place, type Ref } from '@cabinet/core/layout';
 import { folderName } from '@cabinet/core/notes';
 import type { ItemSummary } from '@cabinet/core/types';
-import { canOpenBeside, closeBeside, getBeside, openBeside } from '../shell/beside.ts';
+import { canOpenBeside, closeBeside, followBeside, getBeside, openBeside } from '../shell/beside.ts';
 import { getTabs, markNew, openInNewTab, placeOf } from '../shell/tabs.ts';
 import { canvasesQuery } from './api.ts';
 import { createOfKind, knownItem, learn, today, useKinds, useSummaries, useToday } from './base.ts';
@@ -121,20 +121,25 @@ export interface GoOptions {
   replace?: boolean;
 }
 
+/** True in the page beside a canvas: links there stay beside, so the canvas stays where it is. */
+export const LinksStayBeside = createContext(false);
+
 /** `go(ref)`, `go(ref, 'tab')`, `go(ref, 'beside')`. */
 export function useGo() {
   const router = useRouter();
+  const stay = useContext(LinksStayBeside);
   return useCallback(
     (to: Ref, how?: How, opts: GoOptions = {}) => {
       const ref = placeRef(to);
       const shown = getTabs().active;
+      if (stay && !how && canOpenBeside(ref) && ref !== getBeside()?.ref) return followBeside(ref);
       if (how === 'beside' && canOpenBeside(ref) && ref !== shown) return openBeside(ref);
       // Opened in full: it can't stay beside as well.
       if (getBeside()?.ref === ref) closeBeside();
       if (how === 'tab' && ref !== shown && !getTabs().tabs.includes(ref)) openInNewTab();
       void router.navigate({ href: refHref(ref, opts.item) + (opts.heading ? `#${encodeURIComponent(opts.heading)}` : ''), replace: opts.replace });
     },
-    [router],
+    [router, stay],
   );
 }
 
