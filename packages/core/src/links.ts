@@ -49,6 +49,47 @@ export function extractLinks(text: string): WikiLink[] {
   return out;
 }
 
+/**
+ * The sentence a link is in, as it is written, for lists of what links where. Undefined when there are no other words.
+ * A very long one is cut to what is around the link.
+ */
+export function linkSentence(text: string, link: Pick<WikiLink, 'start' | 'end'>, max = 260): string | undefined {
+  const from = text.lastIndexOf('\n', link.start - 1) + 1;
+  const end = text.indexOf('\n', link.end);
+  const line = text.slice(from, end < 0 ? text.length : end);
+  const at = link.start - from;
+  const stop = link.end - from;
+  const links = extractLinks(line);
+  const inLink = (i: number) => links.some((l) => i > l.start && i < l.end);
+  // What a line starts with: list marks, quotes, a checkbox, a heading.
+  let a = Math.min(at, /^(?:\s|>|[-*+]\s|\d+[.)]\s|#{1,6}\s|\[[ xX]\]\s|\[![^\]]*\][+-]?)*/.exec(line)![0].length);
+  let b = line.length;
+  for (const m of line.matchAll(/[.!?…]+["'”’)*_]*\s+/g)) {
+    const next = m.index + m[0].length;
+    if (inLink(m.index)) continue;
+    if (next <= at) a = Math.max(a, next);
+    else if (m.index >= stop) {
+      b = next;
+      break;
+    }
+  }
+  const room = Math.max(0, max - (stop - at)) / 2;
+  const spaceAfter = (i: number) => {
+    while (i < at && (line[i - 1] !== ' ' || inLink(i))) i++;
+    return i;
+  };
+  const spaceBefore = (i: number) => {
+    while (i > stop && (line[i] !== ' ' || inLink(i))) i--;
+    return i;
+  };
+  const cutStart = at - a > room;
+  const cutEnd = b - stop > room;
+  if (cutStart) a = spaceAfter(Math.floor(at - room));
+  if (cutEnd) b = spaceBefore(Math.ceil(stop + room));
+  if (!/[\p{L}\p{N}]/u.test(line.slice(a, at) + line.slice(stop, b))) return undefined;
+  return `${cutStart ? '…' : ''}${line.slice(a, b).trim()}${cutEnd ? '…' : ''}`;
+}
+
 /** Normalize a link target or item name into a lookup key. */
 export function linkKey(s: string): string {
   let k = s.trim().replace(/\\/g, '/');

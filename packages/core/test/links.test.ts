@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { extractLinks, linkKey, openLinkQuery, rewriteLinks } from '../src/links.ts';
+import { extractLinks, linkSentence, linkKey, openLinkQuery, rewriteLinks } from '../src/links.ts';
 
 describe('wikilinks', () => {
   test('extracts links, aliases, headings and embeds', () => {
@@ -31,5 +31,26 @@ describe('wikilinks', () => {
   test('open link query for autocomplete', () => {
     expect(openLinkQuery('hello [[wor', 11)).toEqual({ from: 8, query: 'wor' });
     expect(openLinkQuery('hello [[done]] x', 16)).toBeNull();
+  });
+});
+
+describe('the sentence a link is in', () => {
+  const sentence = (text: string, max?: number) => linkSentence(text, extractLinks(text)[0], max);
+  test('is the one around it, without what the line starts with', () => {
+    expect(sentence('Six people, one oven. The timing comes from [[sourdough-log]]. Grew out of [[idea-shared-oven]].')).toBe('The timing comes from [[sourdough-log]].');
+    expect(sentence('First line.\n\n- [ ] Ask [[theo-lindqvist|Theo]] about the hall key\n- [ ] Something else')).toBe('Ask [[theo-lindqvist|Theo]] about the hall key');
+    expect(sentence('> [!blue|half] How [[light]] works')).toBe('How [[light]] works');
+    expect(sentence('See [[a.b. c]]! Then go on.')).toBe('See [[a.b. c]]!');
+  });
+  test('is nothing when the link stands alone', () => {
+    expect(sentence('1. [[lecture-1|What a wall does]]')).toBeUndefined();
+    expect(sentence('Read this.\n\n[[vinyl-care]]')).toBeUndefined();
+  });
+  test('is cut around the link when it is very long, and never through another link', () => {
+    const long = `${'before '.repeat(60)}[[lamp]] ${'after '.repeat(10)}[[a note with a long name]] ${'after '.repeat(60)}`;
+    const cut = sentence(long, 140)!;
+    expect(cut.length).toBeLessThan(200);
+    expect(cut).toMatch(/^…before .*\[\[lamp\]\] after .*…$/);
+    expect(cut.split('[[').length).toBe(cut.split(']]').length);
   });
 });

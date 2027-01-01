@@ -1,7 +1,7 @@
 import { findSection, getPreamble, opening, parseMarkdown, splitNotesAndContent } from './format.ts';
 import { sha1 } from './ids.ts';
 import { fieldList, fieldsOf } from './kinds.ts';
-import { attachmentKey, extractLinks, isAttachmentTarget, linkKey } from './links.ts';
+import { attachmentKey, extractLinks, linkSentence, isAttachmentTarget, linkKey } from './links.ts';
 import { folderKey, isFolderTarget } from './notes.ts';
 import { parseMaterial } from './project.ts';
 import { parseTasks, type ParsedTask } from './tasks.ts';
@@ -182,12 +182,12 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
       key,
       kind: info ? 'material' : l.embed ? 'embed' : 'link',
       alias: l.alias,
-      context: info?.context,
+      context: info ? info.context : linkSentence(item.body, l),
       section: info ? info.section : undefined,
     });
   }
   if (item.why) {
-    for (const l of extractLinks(item.why)) links.push({ target: l.target, key: targetKey(l.target), kind: 'link', alias: l.alias });
+    for (const l of extractLinks(item.why)) links.push({ target: l.target, key: targetKey(l.target), kind: 'link', alias: l.alias, context: linkSentence(item.why, l) });
   }
 
   // Fields can point at other items too: `people: ["[[dad]]"]`.

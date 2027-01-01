@@ -612,7 +612,7 @@ export class Library extends EventEmitter {
     const { items } = this.index.list({ type: 'note', status: ['inbox', 'library'], limit: 100_000, sort: 'title' });
     return {
       folders: this.noteFolders(),
-      notes: items.map((i) => ({ id: i.id, slug: i.slug, title: i.title, folder: folderOfPath(i.path), updated: i.updated, created: i.created })),
+      notes: items.map((i) => ({ id: i.id, slug: i.slug, title: i.title, folder: folderOfPath(i.path), updated: i.updated, created: i.created, kind: i.kind })),
     };
   }
 

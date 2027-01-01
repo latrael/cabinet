@@ -86,6 +86,7 @@ describe('sections', () => {
 
   test('plain text strips markdown and keeps link labels', () => {
     expect(toPlainText('**Bold** [[a-b|Label]] and [[c]] [x](http://y)')).toBe('Bold Label and c x');
+    expect(toPlainText('> [!green|half] Build order\n> - [x] Draw it\n> - [ ] Cut it\n\n> [!tip]- Later\n>> Quoted twice')).toBe('Build order Draw it Cut it Later Quoted twice');
   });
 
   test('the opening of a note drops dates and leaves bare links to be named', () => {

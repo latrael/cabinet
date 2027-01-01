@@ -144,7 +144,7 @@ export const DEFAULT_KINDS: Kind[] = [
 
 /** Frontmatter keys with a meaning of their own, so a field can't be called one of these. */
 export const RESERVED_KEYS: ReadonlySet<string> = new Set([
-  ...['id', 'type', 'title', 'status', 'created', 'updated', 'why', 'tags', 'collections', 'aliases', 'source', 'captured_via', 'attachment', 'cover', 'icon'],
+  ...['id', 'type', 'title', 'status', 'created', 'updated', 'why', 'tags', 'collections', 'aliases', 'source', 'captured_via', 'attachment', 'cover', 'cover_y', 'icon'],
   ...['extraction', 'page_count', 'summary', 'category', 'duration_seconds', 'kind', 'project_status', 'intent', 'view', 'board'],
 ]);
 
