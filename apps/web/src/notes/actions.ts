@@ -10,6 +10,7 @@ import { createFolder, createNote, deleteFolder, folderQuery, type FolderDetail,
 import { forgetDrafts, readDrafts, sameText } from './drafts.ts';
 import { closeTabs, getTabs, markNew, moveFolderTabs, noteKey, openInNewTab, replaceTab, setTabs, tabFolder } from '../shell/tabs.ts';
 import { fillTemplate, STARTERS } from './templates.ts';
+import { withFolders } from './with-folders.ts';
 
 const problem = (e: unknown) => toast((e as Error).message, { tone: 'error', ms: 6000 });
 
@@ -22,8 +23,8 @@ export function folderAndContents(name: string, contents: FolderDetail['contents
   return parts.length === 1 ? `“${name}” and ${parts[0]}` : `“${name}”, ${parts.join(' and ')}`;
 }
 
-/** Everything the tree, the tabs, the menus and the links in a note can do. */
-export function useNoteActions() {
+/** Everything the folders, the menus and the links in a note can do. `folders`: notes open with the folders next to them. */
+export function useNoteActions({ folders = false }: { folders?: boolean } = {}) {
   const navigate = useNavigate();
   const router = useRouter();
   const qc = useQueryClient();
@@ -32,7 +33,9 @@ export function useNoteActions() {
 
     const openNote = (id: string, opts: { newTab?: boolean; heading?: string } = {}) => {
       if (opts.newTab) openInNewTab();
-      void navigate({ to: '/notes/$id', params: { id }, hash: opts.heading ? encodeURIComponent(opts.heading) : undefined });
+      if (folders) withFolders(id, true);
+      // Kept with the visit as well, so going back to it shows it the same way.
+      void navigate({ to: '/notes/$id', params: { id }, hash: opts.heading ? encodeURIComponent(opts.heading) : undefined, state: { cabinetFolders: folders || undefined } as never });
     };
     const openFolder = (folder: string, opts: { newTab?: boolean } = {}) => {
       if (opts.newTab) openInNewTab();
@@ -149,8 +152,9 @@ export function useNoteActions() {
           problem(e);
         }
       },
-      removeNote: async (id: string, title: string) => {
-        if (!confirm(`Delete “${title}”? The library’s history keeps a copy.`)) return;
+      /** True when it is gone, and false when you changed your mind or it couldn't be deleted. */
+      removeNote: async (id: string, title: string): Promise<boolean> => {
+        if (!confirm(`Delete “${title}”? The library’s history keeps a copy.`)) return false;
         try {
           await api(`/api/items/${id}`, { method: 'DELETE' });
           forgetDrafts(id);
@@ -159,8 +163,10 @@ export function useNoteActions() {
           await refresh();
           toast(`Deleted “${title}”`);
           if (getTabs().active !== wasActive) goToActive();
+          return true;
         } catch (e) {
           problem(e);
+          return false;
         }
       },
 
@@ -199,7 +205,7 @@ export function useNoteActions() {
         }
       },
     };
-  }, [navigate, qc, router]);
+  }, [folders, navigate, qc, router]);
 }
 
 export type NoteActions = ReturnType<typeof useNoteActions>;

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Dialog } from 'radix-ui';
-import { Folder, FolderPlus, House } from 'lucide-react';
+import { Folder, FolderPlus, Folders } from 'lucide-react';
 import { folderName, isInFolder, parentFolder } from '@cabinet/core/notes';
 import { notesQuery } from './api.ts';
 import type { NoteActions } from './actions.ts';
+import '../page/page.css';
+import '../ui/ui.css';
+import './notes.css';
 
 export type Moving = { kind: 'note'; id: string; title: string; folder: string } | { kind: 'folder'; path: string };
 
@@ -18,7 +21,7 @@ export function MoveDialog({ moving, actions, onClose }: { moving: Moving; actio
   const all = tree.data?.folders ?? [];
   const query = q.trim().replace(/^\/+|\/+$/g, '');
   const options = [
-    ...(from && !query ? [{ path: '', label: 'Notes (top level)', fresh: false }] : []),
+    ...(from && !query ? [{ path: '', label: 'Top level, in no folder', fresh: false }] : []),
     ...all
       .filter((f) => f !== from && !(moving.kind === 'folder' && isInFolder(f, moving.path)) && f.toLowerCase().includes(query.toLowerCase()))
       .map((f) => ({ path: f, label: f, fresh: false })),
@@ -33,9 +36,9 @@ export function MoveDialog({ moving, actions, onClose }: { moving: Moving; actio
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[rgba(0,0,0,0.3)]" />
-        <Dialog.Content aria-describedby={undefined} className="nt-move" data-testid="move-dialog">
-          <Dialog.Title className="nt-move-title">Move “{name}” to</Dialog.Title>
+        <Dialog.Overlay className="pg-veil" />
+        <Dialog.Content aria-describedby={undefined} className="pg-dialog nt-move" data-testid="move-dialog">
+          <Dialog.Title>Move “{name}” to</Dialog.Title>
           <input
             className="field"
             autoFocus
@@ -58,10 +61,10 @@ export function MoveDialog({ moving, actions, onClose }: { moving: Moving; actio
           />
           <ul className="nt-move-list" role="listbox" aria-label="Folders">
             {options.map((o, i) => {
-              const Icon = o.fresh ? FolderPlus : o.path ? Folder : House;
+              const Icon = o.fresh ? FolderPlus : o.path ? Folder : Folders;
               return (
-                <li key={o.path + o.fresh} role="option" aria-selected={i === at} className="nt-move-option" onClick={() => void go(o.path)} onMouseMove={() => setSel(i)}>
-                  <Icon size={15} strokeWidth={1.7} aria-hidden /> {o.label}
+                <li key={o.path + o.fresh} role="option" aria-selected={i === at} className="ui-menu-item" onClick={() => void go(o.path)} onMouseMove={() => setSel(i)}>
+                  <Icon strokeWidth={1.8} aria-hidden /> {o.label}
                 </li>
               );
             })}

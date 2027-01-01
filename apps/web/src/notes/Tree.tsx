@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Copy, FilePlus2, FolderInput, FolderPlus, LayoutTemplate, MoreHorizontal, PanelLeftClose, PencilLine, SquareArrowOutUpRight, SquarePen, Trash2, X } from 'lucide-react';
+import { ChevronRight, Columns2, Copy, Ellipsis, FolderInput, FolderPlus, LayoutTemplate, PanelLeftClose, PencilLine, Plus, Search, SquareArrowOutUpRight, SquarePen, Trash2, X } from 'lucide-react';
+import { kindOf } from '@cabinet/core/kinds';
 import { folderName, isInFolder, parentFolder, TEMPLATES_FOLDER, type NoteEntry, type NotesTree } from '@cabinet/core/notes';
 import { api, type SearchHit } from '../lib/api.ts';
+import { useKinds } from '../lib/base.ts';
+import { dragRef, howOf, useGo, type How } from '../lib/go.tsx';
 import { MOD } from '../lib/meta.ts';
 import { toast } from '../lib/store.ts';
-import type { NoteActions } from './actions.ts';
 import { MenuButton, RightClick, type MenuEntry } from '../ui/menus.tsx';
+import { IconButton, Tile } from '../ui/ui.tsx';
+import type { NoteActions } from './actions.ts';
 import type { Moving } from './MoveDialog.tsx';
 import { ancestors, treeRows, type TreeRow } from './rows.ts';
 import { folderTab, noteKey, type TabKey } from '../shell/tabs.ts';
@@ -45,6 +49,7 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
   const [editing, setEditing] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const go = useGo();
   const list = useRef<HTMLDivElement>(null);
   const hover = useRef<{ path: string; timer: ReturnType<typeof setTimeout> } | null>(null);
 
@@ -63,7 +68,7 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
   const toggle = (path: string) => setFolders((s) => void (s.delete(path) || s.add(path)));
 
   // Open the folders around what is on screen, once each time it changes.
-  const around = active?.startsWith('f:') ? parentFolder(folder) : folder;
+  const around = active?.startsWith('folder:') ? parentFolder(folder) : folder;
   useEffect(() => {
     if (around) expand(around);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,6 +114,7 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
         ]
       : [
           { label: 'Open in a new tab', icon: SquareArrowOutUpRight, run: () => actions.openNote(row.note.id, { newTab: true }) },
+          { label: 'Open beside', icon: Columns2, run: () => activate(row, 'beside') },
           { label: 'Copy link', icon: Copy, run: () => copyLink(row.note.slug) },
           { label: 'Rename', icon: PencilLine, run: () => setEditing(noteKey(row.note.id)) },
           { label: 'Move to…', icon: FolderInput, run: () => onMove({ kind: 'note', id: row.note.id, title: row.note.title, folder: row.note.folder }) },
@@ -151,7 +157,8 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
   };
   const startDrag = (e: DragEvent, row: TreeRow) => {
     dragged = row.kind === 'note' ? { kind: 'note', note: row.note } : { kind: 'folder', path: row.path };
-    e.dataTransfer.effectAllowed = 'copyMove';
+    // Onto the pins, or onto a canvas.
+    dragRef(e, row.kind === 'note' ? noteKey(row.note.id) : folderTab(row.path), row.kind === 'note' ? row.note : undefined);
     e.dataTransfer.setData(row.kind === 'note' ? NOTE : FOLDER, row.kind === 'note' ? row.note.id : row.path);
     // Dropped in the text of a note, it becomes a link.
     e.dataTransfer.setData('text/plain', row.kind === 'note' ? `[[${row.note.slug}]]` : `[[${row.path}/]]`);
@@ -178,7 +185,7 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
         const parent = row.kind === 'folder' ? parentFolder(row.path) : row.note.folder;
         all.find((el) => el.dataset.folder === parent)?.focus();
       }
-    } else if (e.key === 'Enter' || e.key === ' ') activate(row, e.metaKey || e.ctrlKey);
+    } else if (e.key === 'Enter' || e.key === ' ') activate(row, howOf(e));
     else if (e.key === 'F2') setEditing(key);
     else if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) {
       if (row.kind === 'folder') void actions.removeFolder(row.path);
@@ -186,9 +193,10 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
     } else return;
     e.preventDefault();
   };
-  const activate = (row: TreeRow, newTab: boolean) => {
-    if (row.kind === 'note') actions.openNote(row.note.id, { newTab });
-    else if (newTab) actions.openFolder(row.path, { newTab });
+  const activate = (row: TreeRow, how?: How) => {
+    if (row.kind === 'note' && how === 'beside') go(noteKey(row.note.id), how, { item: { type: 'note' } });
+    else if (row.kind === 'note') actions.openNote(row.note.id, { newTab: how === 'tab' });
+    else if (how) actions.openFolder(row.path, { newTab: how === 'tab' });
     else toggle(row.path);
   };
 
@@ -198,7 +206,9 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
   const drawn: ReactNode[] = [];
   const naming = (parent: string, depth: number) => (
     <div key="new" className="nt-row" style={{ '--depth': depth } as React.CSSProperties}>
-      <ChevronRight className="nt-chevron" size={14} aria-hidden />
+      <span className="nt-chevron">
+        <ChevronRight aria-hidden />
+      </span>
       <NameField initial="" label="Folder name" placeholder="Folder name" onDone={(name) => void createNamed(parent, name ?? '')} />
     </div>
   );
@@ -226,8 +236,8 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
           onDragStart={(e) => startDrag(e, row)}
           onDragEnd={endDrag}
           {...dropTarget(target)}
-          onClick={(e) => editing !== key && activate(row, e.metaKey || e.ctrlKey)}
-          onAuxClick={(e) => e.button === 1 && activate(row, true)}
+          onClick={(e) => editing !== key && activate(row, howOf(e))}
+          onAuxClick={(e) => e.button === 1 && activate(row, 'tab')}
           onDoubleClick={() => setEditing(key)}
           onKeyDown={(e) => onKey(e, row)}
         >
@@ -244,9 +254,11 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
               }}
               onDoubleClick={(e) => e.stopPropagation()}
             >
-              <ChevronRight size={14} aria-hidden />
+              <ChevronRight aria-hidden />
             </button>
-          ) : null}
+          ) : (
+            <NoteTile note={row.note} />
+          )}
           {editing === key ? (
             <NameField
               initial={name}
@@ -271,23 +283,19 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
           {editing !== key && (
             <span className="nt-row-actions">
               {row.kind === 'folder' && (
-                <button
-                  type="button"
+                <IconButton
+                  icon={Plus}
+                  label={`New note in ${row.name}`}
                   tabIndex={-1}
-                  className="nt-iconbtn"
-                  aria-label={`New note in ${row.name}`}
-                  title="New note"
                   onClick={(e) => {
                     e.stopPropagation();
                     if (!row.open) toggle(row.path);
                     void actions.newNote({ folder: row.path });
                   }}
-                >
-                  <FilePlus2 size={14} strokeWidth={1.8} aria-hidden />
-                </button>
+                />
               )}
               <MenuButton label={`More for ${name}`} entries={menuFor(row)}>
-                <MoreHorizontal size={14} aria-hidden />
+                <Ellipsis strokeWidth={1.8} aria-hidden />
               </MenuButton>
             </span>
           )}
@@ -300,23 +308,19 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
   return (
     <>
       <header className="nt-tree-head">
-        <h1 className="nt-tree-title">Notes</h1>
-        <button type="button" className="nt-iconbtn" onClick={() => void actions.newNote({ folder })} aria-label="New note" title={folder ? `New note in ${folderName(folder)}` : 'New note'}>
-          <SquarePen size={16} strokeWidth={1.8} aria-hidden />
+        <button type="button" className="nt-tree-title" aria-current={active ? undefined : 'page'} onClick={() => actions.openFolder('')}>
+          Folders
         </button>
-        <button type="button" className="nt-iconbtn" onClick={() => nameFolder('')} aria-label="New folder" title="New folder">
-          <FolderPlus size={16} strokeWidth={1.8} aria-hidden />
-        </button>
+        <IconButton icon={SquarePen} label="New note" title={folder ? `New note in ${folderName(folder)}` : 'New note'} onClick={() => void actions.newNote({ folder })} />
+        <IconButton icon={FolderPlus} label="New folder" onClick={() => nameFolder('')} />
         <MenuButton label="New note from a template" entries={fromTemplate(folder.split('/')[0] === TEMPLATES_FOLDER ? '' : folder)}>
-          <LayoutTemplate size={16} strokeWidth={1.8} aria-hidden />
+          <LayoutTemplate strokeWidth={1.8} aria-hidden />
         </MenuButton>
-        <button type="button" className="nt-iconbtn nt-fold" onMouseDown={(e) => e.preventDefault()} onClick={onFold} aria-label="Fold notes list" title={`Fold this list (⇧ ${MOD} \\)`}>
-          <PanelLeftClose size={16} strokeWidth={1.8} aria-hidden />
-        </button>
+        <IconButton icon={PanelLeftClose} className="nt-fold" label="Hide folders" title={`Hide folders (⇧ ${MOD} \\)`} onMouseDown={(e) => e.preventDefault()} onClick={onFold} />
       </header>
-      <div className="nt-filter">
+      <div className="ui-group nt-filter">
+        <Search strokeWidth={1.8} aria-hidden />
         <input
-          className="field"
           type="search"
           placeholder="Find in notes"
           aria-label="Find in notes"
@@ -325,21 +329,24 @@ export function Tree({ tree, active, folder, actions, onMove, onFold }: TreeProp
           onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
         />
         {query && (
-          <button type="button" className="nt-iconbtn" aria-label="Clear" onClick={() => setQuery('')}>
-            <X size={14} aria-hidden />
-          </button>
+          <IconButton icon={X} label="Clear" onClick={() => setQuery('')} />
         )}
       </div>
       {query.trim() ? (
         <Found query={query.trim()} tree={tree} active={active} actions={actions} />
       ) : (
-        <div className="nt-list" role="tree" aria-label="Notes" ref={list} data-testid="notes-tree" data-drop={dropOn === '' ? '' : undefined} {...dropTarget('')} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropOn(null)}>
+        <div className="nt-list" role="tree" aria-label="Folders" ref={list} data-testid="notes-tree" data-drop={dropOn === '' ? '' : undefined} {...dropTarget('')} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropOn(null)}>
           {drawn}
           {tree && !rows.length && !editing && <p className="nt-hint">No notes yet. Make a folder for a course, or start with a note.</p>}
         </div>
       )}
     </>
   );
+}
+
+function NoteTile({ note }: { note: NoteEntry }) {
+  const kind = kindOf({ type: 'note', kind: note.kind }, useKinds());
+  return <Tile icon={kind.icon} color={kind.color} size="xs" />;
 }
 
 function copyLink(target: string) {
@@ -405,16 +412,18 @@ function Found({ query, tree, active, actions }: { query: string; tree: NotesTre
   const inText = (text.data?.hits ?? []).flatMap((h) => (shown.has(h.item.id) ? [] : (known.get(h.item.id) ?? [])));
   const row = (n: NoteEntry) => (
     <button key={n.id} type="button" className="nt-found" aria-current={noteKey(n.id) === active || undefined} onClick={(e) => actions.openNote(n.id, { newTab: e.metaKey || e.ctrlKey })}>
+      <NoteTile note={n} />
       <span className="nt-name">{n.title}</span>
-      {n.folder && <span className="nt-found-where">{n.folder}</span>}
+      {n.folder && <small>{n.folder}</small>}
     </button>
   );
   return (
     <div className="nt-list" data-testid="notes-found">
       {folders.map((f) => (
         <button key={f} type="button" className="nt-found" onClick={(e) => actions.openFolder(f, { newTab: e.metaKey || e.ctrlKey })}>
+          <Tile icon="folder" color="gray" size="xs" />
           <span className="nt-name">{folderName(f)}/</span>
-          {parentFolder(f) && <span className="nt-found-where">{parentFolder(f)}</span>}
+          {parentFolder(f) && <small>{parentFolder(f)}</small>}
         </button>
       ))}
       {byName.map(row)}

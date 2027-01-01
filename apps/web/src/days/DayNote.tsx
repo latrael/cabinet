@@ -69,7 +69,7 @@ function NoteText({ day, it, placeholder = 'Write today’s note', links }: DayN
   const editor = useRef<EditorView | null>(null);
   // An empty last line is only worth keeping while the cursor may be on it.
   const merge = useCallback((base: string, mine: string, theirs: string) => mergeText(base, editor.current?.hasFocus ? mine : mine.replace(/\n+$/, ''), theirs), []);
-  const note = useNoteText(it, { merge });
+  const note = useNoteText(it, { merge, also: it.noteId });
 
   const change = useRef(note.change);
   change.current = note.change;

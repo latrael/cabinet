@@ -1,0 +1,906 @@
+/* The page of a thing, in full and beside another: see Page.tsx. It fits itself to its own width, not the window's. */
+.pg {
+  position: relative;
+  height: 100%;
+  container: pg / inline-size;
+}
+.pg[data-beside] {
+  height: auto;
+  min-height: 100%;
+}
+.pg-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.pg[data-fields] > .pg-sheet {
+  grid-template-columns: 216px minmax(0, 1fr);
+}
+.pg-scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+.pg-inner {
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 40px 48px;
+}
+.pg-inner[data-flat] {
+  padding-top: 62px;
+}
+
+/* ------------------------------------------------------------ the cover and what lies over it */
+.pg-cover {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 204px;
+  border-radius: 0;
+}
+.pg[data-beside] > .pg-cover {
+  height: 118px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+}
+.pg-float {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  left: 14px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+.pg-float > * {
+  pointer-events: auto;
+}
+.pg-float > span {
+  flex: 1;
+  pointer-events: none;
+}
+.pg-moving {
+  position: relative;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+}
+.pg-moving:active {
+  cursor: grabbing;
+}
+.pg-moving > span:last-child {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-float);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* ------------------------------------------------------------ the head */
+.pg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.pg-head > .ui-icon {
+  margin: -3px -6px -3px auto;
+}
+.pg-note {
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.pg-title {
+  display: block;
+  width: 100%;
+  margin: 0 0 9px;
+  overflow: hidden;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-serif);
+  font-size: 31px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.017em;
+  text-wrap: balance;
+  resize: none;
+}
+.pg-title:focus {
+  outline: none;
+}
+.pg-title::placeholder {
+  color: color-mix(in srgb, var(--color-faded) 55%, transparent);
+}
+.pg[data-beside] .pg-title {
+  font-size: 22px;
+}
+.pg-byline {
+  margin: -2px 0 10px;
+  font-size: 12.5px;
+}
+.pg-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 17px 0 12px;
+}
+.pg-tabs .ui-muted {
+  font-weight: 400;
+}
+.pg-text {
+  padding-top: 8px;
+}
+.pg-tabs + .pg-text {
+  padding-top: 0;
+}
+.pg-text .prose-cabinet {
+  max-width: none;
+}
+.pg-hint {
+  color: var(--color-faded);
+  font-size: 14.5px;
+}
+.pg-tasks {
+  min-height: 30vh;
+}
+.pg[data-beside] .pg-tasks {
+  min-height: 0;
+}
+.pg-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-self: flex-end;
+  flex: none;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0;
+  padding: 4px 14px 8px;
+  color: var(--color-faded);
+  border-top-left-radius: 9px;
+  background: color-mix(in srgb, var(--color-paper) 88%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.pg-foot:not(:has(> :not(:empty))) {
+  visibility: hidden;
+}
+.pg[data-beside] > .pg-foot {
+  bottom: -18px;
+  width: fit-content;
+  margin-left: auto;
+  padding-inline: 0;
+}
+.pg-foot > :is([data-state='offline'], [data-state='gone']) {
+  color: var(--color-alert);
+}
+
+/* ------------------------------------------------------------ fields */
+.pg-fields {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 14px 12px 24px;
+  border-right: 1px solid var(--color-rule-strong);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  font-size: 12.5px;
+}
+.pg-field {
+  padding: 10px 4px 11px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.pg-field > h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.pg-field > h3 > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--color-ink-soft);
+}
+.pg-field > h3 > small {
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.pg-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.pg-val,
+.pg-grow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 23px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 7px;
+  background: var(--color-card);
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(a, button).pg-val:hover,
+.pg-grow:hover {
+  border-color: var(--color-rule-strong);
+}
+.pg-val > svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--color-faded);
+}
+.pg-empty,
+.pg-grow:has(> textarea:placeholder-shown:not(:focus)) {
+  border-color: transparent;
+  background: none;
+  color: var(--color-faded);
+}
+.pg-empty {
+  min-height: 23px;
+  padding-inline: 0;
+}
+.pg-grow:has(> textarea:placeholder-shown:not(:focus)) {
+  padding-inline: 0;
+}
+:is(.pg-empty, .pg-grow:has(> textarea:placeholder-shown:not(:focus))):hover {
+  color: var(--color-ink);
+}
+.pg-pick {
+  display: inline-flex;
+  border-radius: 99px;
+}
+.pg-pick.pg-empty {
+  align-items: center;
+}
+/* The text, unseen, makes the room; what you type in lies over it. */
+.pg-grow {
+  position: relative;
+  display: inline-grid;
+}
+.pg-grow::after {
+  content: attr(data-text) ' ';
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+.pg-grow > textarea {
+  position: absolute;
+  inset: 2px 7px 2px 8px;
+  overflow: hidden;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  resize: none;
+  outline: 0;
+  overflow-wrap: anywhere;
+}
+.pg-grow:has(> textarea:placeholder-shown:not(:focus)) > textarea {
+  right: -4px;
+  left: 0;
+}
+.pg-grow > textarea::placeholder {
+  color: var(--color-faded);
+}
+.pg-grow:focus-within {
+  border-color: var(--color-lamp);
+  background: var(--color-card);
+}
+.pg-date {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+/* Only there for its calendar, which opens under the words. */
+.pg-date > input {
+  position: absolute;
+  inset: auto auto 0 0;
+  width: 1px;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.pg-mini {
+  width: 21px;
+  height: 21px;
+  color: var(--color-faded);
+}
+.pg-mini svg {
+  width: 12px;
+  height: 12px;
+}
+.pg-date > .pg-mini,
+.pg-val + .pg-mini {
+  opacity: 0;
+}
+.pg-date:hover > .pg-mini,
+.pg-values:hover > .pg-mini,
+.pg-progress .pg-val + .pg-mini,
+.pg-mini:focus-visible {
+  opacity: 1;
+}
+.pg-mini:disabled {
+  opacity: 0.35;
+}
+.pg-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--h) 75%, var(--color-card));
+}
+.pg-progress {
+  width: 100%;
+}
+.pg-progress > div {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.pg-ticks,
+.pg-bar {
+  display: flex;
+  gap: 3px;
+  margin-top: 7px;
+}
+.pg-ticks > i,
+.pg-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--press);
+}
+.pg-ticks > i {
+  flex: 1;
+}
+.pg-ticks > i[data-on],
+.pg-bar > i {
+  background: color-mix(in srgb, #1f9d60 72%, var(--color-card));
+}
+.pg-bar > i {
+  border-radius: 3px;
+}
+.pg-chip {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+.pg-chip > button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  opacity: 0;
+}
+.pg-chip > button svg {
+  width: 9px;
+  height: 9px;
+}
+.pg-chip:hover > button,
+.pg-chip > button:focus-visible {
+  opacity: 1;
+}
+.pg .ui-chip[data-missing] {
+  color: var(--color-faded);
+  border-style: dashed;
+}
+.pg-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+  text-align: left;
+}
+.pg-fields > .pg-more,
+.pg-folded .pg-more {
+  margin-top: 8px;
+}
+.pg-more:hover {
+  color: var(--color-ink);
+}
+.pg-more > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.pg-outline {
+  padding: 12px 4px;
+  border-top: 1px solid var(--color-rule);
+  margin-top: 8px;
+}
+.pg-outline > h3 {
+  margin-bottom: 5px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.pg-outline > button {
+  display: block;
+  width: 100%;
+  padding: 3px 0 3px calc(var(--depth) * 11px);
+  overflow: hidden;
+  border-radius: 4px;
+  color: var(--color-faded);
+  font-size: 12.5px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pg-outline > button:hover {
+  color: var(--color-ink);
+}
+
+/* The fields on one line, which opens: on a phone, and beside. */
+.pg-folded {
+  margin-top: 12px;
+  border-block: 1px solid var(--color-rule);
+  font-size: 12.5px;
+}
+.pg-folded > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  text-align: left;
+}
+.pg-folded > button > svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--color-faded);
+  transition: transform var(--motion-fast) ease;
+}
+.pg-folded[data-open] > button > svg {
+  transform: rotate(90deg);
+}
+.pg-folded > button > b {
+  font-weight: 500;
+}
+.pg-folded > button > span {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-faded);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pg-folded > div {
+  padding-bottom: 8px;
+}
+.pg-folded .pg-field {
+  padding-inline: 0;
+}
+.pg-folded .pg-field:first-child {
+  padding-top: 4px;
+}
+
+/* ------------------------------------------------------------ links */
+.pg-links {
+  margin-top: 34px;
+}
+.pg-links > .pg-tabs {
+  margin: 0 0 6px;
+}
+.pg-lnk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.pg-lnk:last-child {
+  border-bottom: 0;
+}
+.pg-lnk > :is(a, span) {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 9px 0;
+}
+.pg-lnk b {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pg-lnk > a:hover b {
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 3px;
+}
+.pg-lnk p {
+  display: -webkit-box;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--color-faded);
+  font-size: 12.5px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.pg-kind {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-faded);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pg-none {
+  padding: 6px 0;
+  color: var(--color-faded);
+  font-size: 12.5px;
+}
+.pg-suggest {
+  margin-top: 28px;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  font-size: 12.5px;
+}
+.pg-suggest > h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.pg-suggest > h3 > svg {
+  width: 13px;
+  height: 13px;
+}
+.pg-suggest > h3 > small {
+  color: var(--color-faded);
+  font-size: 12px;
+  font-weight: 400;
+}
+.pg-suggest li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 0;
+}
+.pg-suggest li > span {
+  flex: 1;
+  min-width: 0;
+}
+.pg-suggest li b {
+  font-weight: 600;
+}
+
+/* The same lists in the panel on the right, under headings. */
+.pg-panel > section + section {
+  margin-top: 22px;
+}
+.pg-panel > section > h3 {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 2px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.pg-panel > section > h3 > small {
+  color: var(--color-faded);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ------------------------------------------------------------ saved things */
+.pg-summary {
+  margin-bottom: 18px;
+  color: var(--color-ink-soft);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-style: italic;
+  line-height: 1.5;
+}
+.pg-part {
+  margin-top: 24px;
+}
+.pg-part > h2 {
+  margin-bottom: 5px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.pg-part > h2 > small {
+  color: var(--color-faded);
+  font-size: 12px;
+  font-weight: 400;
+}
+.pg-text > :first-child {
+  margin-top: 0;
+}
+.pg-box {
+  padding: 4px 14px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+}
+.pg-box:focus-within {
+  border-color: var(--color-rule-strong);
+}
+.pg-read {
+  padding-top: 20px;
+  border-top: 1px solid var(--color-rule);
+}
+.pg-media:empty {
+  display: none;
+}
+.pg-media :is(.aspect-video, img, iframe) {
+  border-radius: var(--radius-card);
+}
+.pg-stamp {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pg-stamp > input:first-child {
+  flex: none;
+  width: 76px;
+}
+.pg-failed {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-alert) 30%, transparent);
+  border-radius: var(--radius-card);
+  background: var(--color-alert-wash);
+  font-size: 13.5px;
+}
+.pg-failed > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pg-failed > textarea {
+  min-height: 140px;
+  margin-top: 10px;
+}
+
+/* ------------------------------------------------------------ gone, not found, on its way */
+.pg-gone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-rule);
+  background: var(--color-card);
+  font-size: 13px;
+}
+.pg-gone > p {
+  flex: 1 1 260px;
+}
+.pg-gone > pre {
+  flex-basis: 100%;
+  margin: 6px 0;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  white-space: pre-wrap;
+}
+.pg-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 18vh 24px 0;
+  color: var(--color-faded);
+  font-size: 13.5px;
+  text-align: center;
+}
+.pg-loading {
+  margin: 40px auto;
+  color: var(--color-faded);
+}
+
+/* ------------------------------------------------------------ the file and its history */
+.pg-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 30%);
+}
+.pg-dialog {
+  position: fixed;
+  top: 10vh;
+  left: 50%;
+  z-index: 50;
+  box-sizing: border-box;
+  width: min(680px, 94vw);
+  max-height: 76vh;
+  padding: 18px 20px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sheet);
+  background: var(--color-card);
+  box-shadow: var(--shadow-sheet);
+  overflow: auto;
+  outline: none;
+  transform: translateX(-50%);
+}
+.pg-dialog > h2 {
+  margin-bottom: 10px;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+}
+.pg-dialog > p {
+  color: var(--color-faded);
+  font-size: 13px;
+}
+.pg-ask {
+  width: min(460px, 94vw);
+}
+.pg-ask > div {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+}
+.pg-dialog > pre {
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pg-dialog > ul:not([role]) > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--color-rule);
+  font-size: 13px;
+}
+.pg-dialog > ul:not([role]) > li > small {
+  display: block;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------ the drawing of what it is connected to */
+.pg-graph {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.pg-count {
+  text-align: center;
+}
+.pg-graph line {
+  stroke: var(--color-rule-strong);
+  stroke-width: 1.2;
+}
+.pg-graph text {
+  fill: var(--color-ink-soft);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  /* A line that passes behind a name leaves it readable. */
+  paint-order: stroke;
+  stroke: var(--color-paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.pg-graph circle {
+  fill: color-mix(in srgb, var(--c) 18%, var(--color-paper));
+  stroke: var(--c);
+  stroke-width: 1.4;
+}
+.pg-graph .pg-far {
+  opacity: 0.62;
+}
+.pg-graph :is(.pg-far:hover, .pg-far:focus-visible) {
+  opacity: 1;
+}
+.pg-graph :is(a:hover, a:focus-visible) text {
+  fill: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+}
+.pg-graph .pg-me circle {
+  fill: var(--c);
+}
+.pg-graph .pg-me text {
+  fill: var(--color-ink);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ narrow */
+@container pg (max-width: 960px) {
+  .pg-inner {
+    padding-inline: 30px;
+  }
+}
+@container pg (max-width: 780px) {
+  .pg[data-fields] > .pg-sheet {
+    grid-template-columns: 168px minmax(0, 1fr);
+  }
+  .pg-sheet > .pg-fields {
+    padding-inline: 10px;
+  }
+  .pg-inner {
+    padding-inline: 22px;
+  }
+  .pg-sheet .pg-cover {
+    height: 140px;
+  }
+  .pg-sheet .pg-title {
+    font-size: 26px;
+  }
+}
+
+/* A finger can't hover, and a small field makes iOS zoom in. */
+@media (hover: none) {
+  .pg-date > .pg-mini,
+  .pg-val + .pg-mini,
+  .pg-chip > button {
+    opacity: 1;
+  }
+  .pg-values {
+    gap: 9px;
+  }
+}
+@media (max-width: 760px) {
+  .pg-folded,
+  .pg-folded .pg-field > h3 {
+    font-size: 14px;
+  }
+  .pg-folded > button {
+    min-height: 44px;
+  }
+  .pg-grow > textarea,
+  .pg-grow {
+    font-size: 16px;
+  }
+  .pg-mini {
+    width: 32px;
+    height: 32px;
+  }
+  .pg-title {
+    font-size: 27px;
+  }
+}

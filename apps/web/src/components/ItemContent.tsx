@@ -85,8 +85,8 @@ export function Markdown({
 
 type Source = { url?: string; site?: string; author?: string; published?: string };
 
-/** Site link, author, published and saved dates, how it was captured. */
-export function ItemSourceLine({ item, className }: { item: Item; className?: string }) {
+/** Site link, author, published and saved dates, how it was captured. `dates={false}`: where they are shown already. */
+export function ItemSourceLine({ item, className, dates = true }: { item: Item; className?: string; dates?: boolean }) {
   const fm = item.frontmatter as Record<string, unknown>;
   const src = (fm.source ?? {}) as Source;
   return (
@@ -97,8 +97,8 @@ export function ItemSourceLine({ item, className }: { item: Item; className?: st
         </a>
       )}
       {src.author && <span>{src.author}</span>}
-      {src.published && <span>published {longDate(src.published)}</span>}
-      <span>saved {longDate(item.created)}</span>
+      {dates && src.published && <span>published {longDate(src.published)}</span>}
+      {dates && <span>saved {longDate(item.created)}</span>}
       {typeof fm.captured_via === 'string' && fm.captured_via !== 'web' && <span>via {fm.captured_via}</span>}
       {fm.extraction === 'pending' && (
         <span className="inline-flex items-center gap-1 text-brass">
@@ -156,7 +156,7 @@ export function VideoPlayer({ item, children, hideEmptyTimestamps }: { item: Ite
                     <button className="w-14 shrink-0 text-left font-semibold text-lamp tabular-nums hover:underline" onClick={() => setStart(s.sec)}>
                       {s.label}
                     </button>
-                    <span className="font-serif">{s.note}</span>
+                    <span>{s.note}</span>
                     <a href={s.url} target="_blank" rel="noreferrer" className="ml-auto text-faded hover:text-lamp" aria-label="Open at this time">
                       <ExternalLink size={13} />
                     </a>
@@ -247,7 +247,7 @@ export function ItemReader({ detail, onOpenItem }: { detail: ItemDetail; onOpenI
         </section>
       )}
       {!notes.trim() && !showContent && !item.why && item.type !== 'video' && item.type !== 'image' && item.type !== 'pdf' && item.type !== 'audio' && (
-        <p className="mt-6 font-serif text-[16px] text-faded">Nothing written here yet.</p>
+        <p className="mt-6 text-[14.5px] text-faded">Nothing written here yet.</p>
       )}
     </article>
   );

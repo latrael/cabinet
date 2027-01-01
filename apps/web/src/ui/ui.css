@@ -531,6 +531,10 @@ button.ui-menu-item:hover,
 .ui-pictures-foot > .ui-button {
   margin-left: 4px;
 }
+/* So that the three fit in one row. */
+.ui-pictures-foot > .btn {
+  padding-inline: 6px;
+}
 
 /* Nothing to show. */
 .ui-empty {

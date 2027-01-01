@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '../lib/api.ts';
+import { DAY_KIND } from '@cabinet/core/kinds';
+import { ApiError, type Item } from '../lib/api.ts';
 import { onLibraryEvent } from '../lib/events.ts';
+import { holdText } from '../lib/open-text.ts';
 import { toast } from '../lib/store.ts';
 import type { useItem } from '../lib/useItem.ts';
 import { dropDrafts, readDrafts, sameText, toEdit, writeDraft } from './drafts.ts';
@@ -11,7 +13,28 @@ const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 export type SaveState = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'gone';
 
 /** The view that saves a note. A note closed and opened again has a new one, and the old one stops. */
-const owners = new Map<string, object>();
+interface Owner {
+  /** What it is sending to the server right now. */
+  sending: string | null;
+}
+const owners = new Map<string, Owner>();
+
+/** The part of an item's body that is edited, when it isn't all of it: a saved article has the owner's notes and its own text. */
+export interface TextPart {
+  read: (item: Pick<Item, 'body' | 'type'>) => string;
+  /** The whole body, with this as the part. */
+  write: (item: Pick<Item, 'body' | 'type'>, text: string) => string;
+}
+const WHOLE: TextPart = { read: (i) => i.body, write: (_, text) => text };
+
+interface NoteTextOptions {
+  /** Only this part of the body is the text, and the file keeps its name when the title changes. */
+  part?: TextPart;
+  /** Nobody is asked which version to keep: this puts both edits in one text. Such a note can be open twice at once. */
+  merge?: (base: string, mine: string, theirs: string) => string;
+  /** One more id the note is known by. */
+  also?: string;
+}
 
 /** The server understood the request and said no, so sending it again won't help. */
 const refused = (e: unknown): e is ApiError => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
@@ -34,12 +57,13 @@ export function startingPoint(id: string, item: { title: string; body: string })
  * note is closed. Until the server has an edit it is also kept in the browser, so a lost
  * connection, a closed lid or a crash loses nothing: the edit is sent when the server answers
  * again, or restored the next time the note opens. If the note changed somewhere else meanwhile,
- * you choose which version to keep. With `merge` nobody asks: it puts both edits in one text.
+ * you choose which version to keep.
  */
-export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?: (base: string, mine: string, theirs: string) => string } = {}) {
+export function useNoteText(it: ReturnType<typeof useItem>, { part = WHOLE, merge, also }: NoteTextOptions = {}) {
   const item = it.data!.item;
   const id = item.id;
-  const [initial] = useState(() => startingPoint(id, item));
+  const body = part.read(item);
+  const [initial] = useState(() => startingPoint(id, { title: item.title, body }));
   const [text, setText] = useState(initial.text);
   /** The title as typed, or null when it is the note's own. */
   const [name, setName] = useState<string | null>(initial.name);
@@ -54,11 +78,14 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
   latest.current = it;
   /** Waiting for a choice in the conflict dialog. */
   const blocked = useRef(false);
-  const me = useRef({});
+  const me = useRef<Owner>({ sending: null });
+  const mounted = useRef(true);
   const merging = useRef(merge);
   merging.current = merge;
   /** What a save sent that wasn't answered. If the note says this, it is our own edit that arrived after all. */
   const sent = useRef<string | null>(null);
+  /** What the view that had this note before was still sending when it moved here: no one else's edit. */
+  const handed = useRef<string | null>(null);
 
   /** A new title that the server doesn't have. */
   const newName = useCallback(() => {
@@ -77,7 +104,7 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
     timer.current = null;
     const run = async () => {
       try {
-        while (unsaved() && !blocked.current && owners.get(id) === me.current) {
+        while (unsaved() && !blocked.current && (owners.get(id) === me.current || (merging.current && mounted.current))) {
           const value = now.current;
           const edited = !sameText(value, base.current);
           const title = newName();
@@ -85,23 +112,30 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
           const seen: { stale?: typeof item; both?: string } = {};
           setState((s) => (s === 'gone' ? s : 'saving'));
           const res = await latest.current.mutate((cur) => {
-            seen.stale = !edited || sameText(cur.body, from) || sameText(cur.body, value) ? undefined : cur;
+            const theirs = part.read(cur);
+            const known = [from, value, handed.current].some((t) => t !== null && sameText(theirs, t));
+            seen.stale = !edited || known ? undefined : cur;
             seen.both = undefined;
             if (seen.stale && merging.current) {
-              if (sent.current === null || !sameText(cur.body, sent.current)) seen.both = merging.current(from, value, cur.body);
+              if (sent.current === null || !sameText(theirs, sent.current)) seen.both = merging.current(from, value, theirs);
               seen.stale = undefined;
             }
-            if (!seen.stale && edited) sent.current = seen.both ?? value;
-            return seen.stale ? null : { ...(edited && { body: seen.both ?? value }), ...(title !== null && { frontmatter: { title }, renameFile: true }) };
+            if (seen.stale) return null;
+            const next = seen.both ?? value;
+            if (edited) me.current.sending = sent.current = next;
+            return { ...(edited && { body: part.write(cur, next) }), ...(title !== null && { frontmatter: { title }, renameFile: part === WHOLE }) };
           });
           if (!res) {
             blocked.current = true;
-            if (seen.stale) latest.current.raiseConflict({ body: value }, seen.stale);
+            if (seen.stale) latest.current.raiseConflict({ body: part.write(seen.stale, value) }, seen.stale);
             setState('unsaved');
             return;
           }
           sent.current = null;
-          if (edited) base.current = seen.both ?? value;
+          if (edited) {
+            base.current = seen.both ?? value;
+            handed.current = null;
+          }
           // With what was typed since.
           if (seen.both !== undefined) setText((now.current = merging.current!(value, now.current, seen.both)));
           if (title !== null) {
@@ -124,16 +158,18 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
     };
     running.current ??= run().finally(() => {
       running.current = null;
+      me.current.sending = null;
     });
     return running.current;
-  }, [id, keepDraft, newName, unsaved]);
+  }, [id, keepDraft, newName, part, unsaved]);
 
   /** Something was typed: keep it here at once. `offline` and `gone` stay until a save says otherwise. */
   const typed = useCallback(() => {
+    if (merging.current) owners.set(id, me.current);
     keepDraft();
     if (unsaved()) setState((s) => (s === 'offline' || s === 'gone' ? s : 'unsaved'));
     else setState((s) => (s === 'unsaved' ? 'saved' : s));
-  }, [keepDraft, unsaved]);
+  }, [id, keepDraft, unsaved]);
 
   const saveSoon = useCallback(() => {
     latest.current.setDirty(true);
@@ -178,23 +214,24 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
 
   // The note changed on the server: take it over when there is nothing unsaved here.
   useEffect(() => {
-    if (sameText(item.body, base.current)) return;
+    if (sameText(body, base.current)) return;
+    const moved = handed.current !== null && sameText(body, handed.current);
     if (merging.current) {
       // A save that is running looks at what is there by itself.
       if (running.current) return;
-      if (sent.current === null || !sameText(item.body, sent.current)) setText((now.current = merging.current(base.current, now.current, item.body)));
+      if (!moved && (sent.current === null || !sameText(body, sent.current))) setText((now.current = merging.current(base.current, now.current, body)));
       sent.current = null;
-      base.current = item.body;
+      base.current = body;
       keepDraft();
       if (unsaved()) saveSoon();
       else setState((s) => (s === 'idle' ? s : 'saved'));
-    } else if (sameText(now.current, base.current)) adopt(item.body);
-    else if (sameText(item.body, now.current)) {
-      base.current = item.body;
+    } else if (sameText(now.current, base.current)) adopt(body);
+    else if (sameText(body, now.current) || moved) {
+      base.current = body;
       keepDraft();
       if (!unsaved()) setState('saved');
     }
-  }, [item.hash, item.body, adopt, keepDraft, saveSoon, unsaved]);
+  }, [item.hash, body, adopt, keepDraft, saveSoon, unsaved]);
   useEffect(() => {
     baseName.current = item.title;
     keepDraft();
@@ -202,7 +239,10 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
 
   // Edits restored from the browser go out right away; leaving the note saves what is left.
   useEffect(() => {
+    const before = owners.get(id);
+    if (before !== me.current) handed.current = before?.sending ?? null;
     owners.set(id, me.current);
+    mounted.current = true;
     if (keepDraft()) dropDrafts(id, initial.used);
     void save();
     const flush = () => void save();
@@ -211,6 +251,7 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
     window.addEventListener('pagehide', flush);
     window.addEventListener('online', flush);
     return () => {
+      mounted.current = false;
       back();
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('online', flush);
@@ -218,12 +259,26 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
     };
   }, [id, initial, keepDraft, save]);
 
+  // A task ticked or added from a list goes into this text.
+  const day = (item.frontmatter as Record<string, unknown>).kind === DAY_KIND ? item.slug : null;
+  useEffect(
+    () =>
+      holdText([id, ...(day ? [`day:${day}`] : []), ...(also ? [also] : [])], {
+        read: () => now.current,
+        write: (value) => {
+          if (value !== now.current) change(toEdit(value));
+          return save();
+        },
+      }),
+    [also, change, day, id, save],
+  );
+
   const resolve = useCallback(
     async (choice: 'mine' | 'disk' | 'copy') => {
       const conflict = latest.current.conflict;
       if (!conflict) return;
       const mine = now.current;
-      conflict.mine.body = mine; // with whatever was typed since
+      conflict.mine.body = part.write(conflict.current, mine); // with whatever was typed since
       try {
         await latest.current.resolveConflict(choice);
       } catch (e) {
@@ -237,11 +292,11 @@ export function useNoteText(it: ReturnType<typeof useItem>, { merge }: { merge?:
       if (choice === 'mine') {
         base.current = mine;
         keepDraft();
-      } else adopt(conflict.current.body);
+      } else adopt(part.read(conflict.current));
       setState('saved');
       void save(); // a new title, if there is one
     },
-    [adopt, keepDraft, save],
+    [adopt, keepDraft, part, save],
   );
 
   return { text, change, title: name ?? (item.title === 'Untitled' ? '' : item.title), setTitle, saveTitle, save, state, resolve };

@@ -5,9 +5,10 @@ import { dayOf } from '@cabinet/core/days';
 import { DEFAULT_KINDS, kindOf, type Kind } from '@cabinet/core/kinds';
 import { defaultLayout, type HomeColumn, type Layout, type Ref } from '@cabinet/core/layout';
 import type { FindQuery } from '@cabinet/core/find';
-import type { TaskChange } from '@cabinet/core/tasks';
+import { appendTask, changeTask as changeTaskIn, type TaskChange } from '@cabinet/core/tasks';
 import type { Task } from '@cabinet/core/types';
 import { api, type ItemDetail, type ItemSummary, type SearchHit } from './api.ts';
+import { editOpenText } from './open-text.ts';
 import { toast } from './store.ts';
 
 /** The browser's time zone. The server needs it to know what day it is here. */
@@ -193,8 +194,9 @@ export const tasksQuery = { queryKey: ['tasks'] as const, queryFn: async () => (
 /** What to do next, best first. */
 export const deckQuery = (limit = 6) => ({ queryKey: ['tasks', 'deck', limit] as const, queryFn: async () => (await api<{ tasks: TaskView[] }>(`/api/tasks/deck?${q({ limit, tz: TZ })}`)).tasks });
 
-/** Without `itemId` or `day` it goes in today's note. */
-export const addTask = (task: { text: string; due?: string; itemId?: string; day?: string }) => api(`/api/tasks?${q({ tz: TZ })}`, { method: 'POST', json: task });
+/** Without `itemId` or `day` it goes in today's note. In a note that is open it goes into the text on screen. */
+export const addTask = async (task: { text: string; due?: string; itemId?: string; day?: string }): Promise<unknown> =>
+  editOpenText(task.itemId ?? `day:${task.day ?? today()}`, (body) => appendTask(body, task.text, task.due)) ?? api(`/api/tasks?${q({ tz: TZ })}`, { method: 'POST', json: task });
 
 /**
  * Tick off, reword (`text`) or date (`due`, null to clear) a task. Lists on screen show it at once.
@@ -204,6 +206,8 @@ export async function changeTask(qc: QueryClient, t: Pick<Task, 'itemId' | 'line
   const same = (x: Task) => x.itemId === t.itemId && x.line === t.line && x.text === t.text;
   const patch = (l: TaskView[] | undefined) => l?.map((x) => (same(x) ? { ...x, done: change.done ?? x.done, text: change.text ?? x.text, due: change.due === undefined ? x.due : (change.due ?? undefined) } : x));
   qc.setQueriesData<TaskView[]>({ queryKey: ['tasks'] }, patch);
+  const open = editOpenText(t.itemId, (body) => changeTaskIn(body, t, change));
+  if (open) return open;
   try {
     await api('/api/tasks', { method: 'PUT', json: { itemId: t.itemId, line: t.line, text: t.text, done: change.done, newText: change.text, due: change.due } });
   } catch (e) {

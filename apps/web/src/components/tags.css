@@ -1,0 +1,98 @@
+/* Tags being added and taken off. See TagInput.tsx. */
+.tg-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-height: 23px;
+}
+.tg-tag {
+  position: relative;
+  display: inline-flex;
+}
+/* The cross sits on the tag's corner, and only when the tag is pointed at or tabbed to. */
+.tg-tag > button:last-child {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 50%;
+  background: var(--color-card);
+  color: var(--color-ink-soft);
+  opacity: 0;
+}
+.tg-tag > button:last-child svg {
+  width: 9px;
+  height: 9px;
+}
+.tg-tag:hover > button:last-child,
+.tg-tag > button:last-child:focus-visible,
+.field .tg-tag > button:last-child {
+  opacity: 1;
+}
+.tg-tag > button:last-child:hover {
+  color: var(--color-ink);
+}
+.tg-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 5px;
+  border-radius: 5px;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.tg-add:hover {
+  background: var(--hover);
+  color: var(--color-ink);
+}
+.tg-add svg {
+  width: 12px;
+  height: 12px;
+}
+.tg-adding {
+  position: relative;
+}
+.tg-adding > input {
+  width: 110px;
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 5px;
+  background: var(--color-card);
+  font-size: 12px;
+}
+.tg-adding > input:focus {
+  outline: none;
+  border-color: var(--color-lamp);
+}
+.tg-found {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 180px;
+  padding: 5px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 11px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-lift);
+  font-size: 12.5px;
+}
+/* A finger can't hover: the cross is always there, next to the tag's name. */
+@media (hover: none) {
+  .tg-tag > button:last-child {
+    opacity: 1;
+  }
+  .tg-line {
+    gap: 9px;
+  }
+  .tg-adding > input {
+    font-size: 16px; /* smaller, and iOS zooms in on the field */
+  }
+}

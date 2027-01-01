@@ -84,7 +84,7 @@ const routeTree = rootRoute.addChildren([
     component: LibraryPage,
     validateSearch: (s: Record<string, unknown>): LibrarySearch => ({ type: str(s.type), tag: str(s.tag), view: str(s.view), sort: str(s.sort), q: str(s.q), inbox: str(s.inbox) }),
   }),
-  createRoute({ getParentRoute: parent, path: '/item/$id', component: ItemPage, validateSearch: (s: Record<string, unknown>) => ({ edit: s.edit ? 1 : undefined }) }),
+  createRoute({ getParentRoute: parent, path: '/item/$id', component: ItemPage, staticData: { fullBleed: true }, validateSearch: (s: Record<string, unknown>) => ({ edit: s.edit ? 1 : undefined }) }),
   notesRoute.addChildren([createRoute({ getParentRoute: () => notesRoute, path: '$id' })]),
   createRoute({ getParentRoute: parent, path: '/canvases', component: CanvasesPage }),
   createRoute({
