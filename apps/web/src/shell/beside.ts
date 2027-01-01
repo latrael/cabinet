@@ -25,8 +25,8 @@ export function useBeside(): Beside | null {
   }, getBeside);
 }
 
-/** Only items open as a page beside; anything else opens in the main sheet. */
-export const canOpenBeside = (ref: Ref) => ref.startsWith('item:');
+/** Items and days open as a page beside; anything else opens in the main sheet. */
+export const canOpenBeside = (ref: Ref) => ref === 'today' || /^(item|day):/.test(ref);
 export const openBeside = (ref: Ref) => set({ tool: 'page', ref });
 export const openTool = (tool: Tool) => set({ tool });
 /** The button of the tool that is open closes it. */

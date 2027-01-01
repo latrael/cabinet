@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { isDay } from '@cabinet/core/days';
 import { isAttachmentTarget } from '@cabinet/core/links';
 import { folderFromTarget, folderName, isFolderTarget, parentFolder, TEMPLATES_FOLDER } from '@cabinet/core/notes';
 import { api, fileUrl, type ItemDetail, type ItemSummary } from '../lib/api.ts';
-import { activeHref } from '../lib/go.tsx';
+import { activeHref, useGo } from '../lib/go.tsx';
 import { toast } from '../lib/store.ts';
 import { createFolder, createNote, deleteFolder, folderQuery, type FolderDetail, moveNote, notesKeys, renameFolder } from './api.ts';
 import { forgetDrafts, readDrafts, sameText } from './drafts.ts';
@@ -28,6 +29,7 @@ export function useNoteActions({ folders = false }: { folders?: boolean } = {}) 
   const navigate = useNavigate();
   const router = useRouter();
   const qc = useQueryClient();
+  const go = useGo();
   return useMemo(() => {
     const refresh = () => qc.invalidateQueries({ queryKey: notesKeys.tree });
 
@@ -195,6 +197,8 @@ export function useNoteActions({ folders = false }: { folders?: boolean } = {}) 
       follow: async (target: string, opts: { newTab?: boolean; heading?: string; folder?: string } = {}) => {
         if (isAttachmentTarget(target)) return void window.open(fileUrl(target), '_blank', 'noopener');
         if (isFolderTarget(target)) return openFolder(folderFromTarget(target), opts);
+        // A day can be linked before it has a note.
+        if (isDay(target)) return go(`day:${target}`, opts.newTab ? 'tab' : undefined, { heading: opts.heading });
         try {
           const { item } = await api<{ item: ItemSummary | null }>(`/api/resolve?ref=${encodeURIComponent(target)}`);
           if (item) openItem(item, opts);
@@ -205,7 +209,7 @@ export function useNoteActions({ folders = false }: { folders?: boolean } = {}) 
         }
       },
     };
-  }, [folders, navigate, qc, router]);
+  }, [folders, go, navigate, qc, router]);
 }
 
 export type NoteActions = ReturnType<typeof useNoteActions>;

@@ -1,10 +1,14 @@
 // Weeks and months for the calendar. A day is a plain `2026-12-31`, never a moment, so the nights the clocks
 // change can't move one. Weeks start on Monday.
 import { addDays, daysBetween, dayTitle, weekday } from '@cabinet/core/days';
+import type { Color } from '@cabinet/core/kinds';
 
 const say = (day: string, how: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...how });
 /** Thursday */
 export const weekdayName = (day: string) => say(day, { weekday: 'long' });
+const COLORS: Color[] = ['blue', 'teal', 'green', 'orange', 'gold', 'red', 'purple'];
+/** Every day of the week has its own. */
+export const weekdayColor = (day: string) => COLORS[weekday(day)];
 /** Thu */
 export const weekdayShort = (day: string) => say(day, { weekday: 'short' });
 /** Dec 31 */

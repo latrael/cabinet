@@ -215,6 +215,41 @@ test('links to a day, and the calendar beside the page', async ({ page }) => {
   await expect(page).toHaveURL(/\/today$/);
 });
 
+test('a day beside the page, also when it is on Home already', async ({ page }) => {
+  const day = addDays(NOW, 3);
+  const beside = page.getByTestId('beside');
+  // A day that is linked but has no note yet opens as a day, not as a new note.
+  await send('POST', '/api/notes', { title: 'Next bake', kind: 'note', body: `On [[${day}]].` });
+  await page.goto(`${srv.url}/notes/next-bake`);
+  await page.locator('.cm-content').getByText(day).click({ modifiers: ['ControlOrMeta'] });
+  await expect(page).toHaveURL(new RegExp(`/day/${day}$`));
+  expect(written(day)).toBeNull();
+
+  await page.goto(srv.url);
+  await page.getByTestId('sidebar').getByRole('link', { name: 'Today' }).click({ modifiers: ['Shift'] });
+  await expect(beside.getByRole('heading', { name: dayTitle(NOW) })).toBeVisible();
+  const home = page.getByTestId('day-note').first().locator('.cm-content');
+  const side = beside.locator('.cm-content');
+  for (const [where, text] of [
+    [home, 'Written on Home.'],
+    [side, 'Written beside.'],
+    [home, 'And on Home again.'],
+  ] as const) {
+    await where.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(`\n${text}`);
+  }
+  for (const text of ['Written on Home.', 'Written beside.', 'And on Home again.']) {
+    await expect.poll(() => written(NOW)!.split(text).length - 1).toBe(1);
+    await expect(home).toContainText(text);
+    await expect(side).toContainText(text);
+  }
+
+  await beside.getByRole('button', { name: 'Open in full' }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(beside).toHaveCount(0);
+});
+
 test('at midnight the page turns, but not while you are writing', async ({ page }) => {
   const [eve, next] = ['2027-06-30', '2027-07-01'];
   for (const d of [eve, next]) rmSync(daily(d), { force: true });

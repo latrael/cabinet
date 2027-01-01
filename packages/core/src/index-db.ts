@@ -8,7 +8,7 @@ import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit, Task } from './types.ts';
 
-const SCHEMA_VERSION = '9';
+const SCHEMA_VERSION = '10';
 
 export interface ListQuery {
   type?: string | string[];

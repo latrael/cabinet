@@ -2,13 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { openSearchPanel } from '@codemirror/search';
 import { Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { dayTitle, isDay } from '@cabinet/core/days';
+import { dayTitle } from '@cabinet/core/days';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { Editor } from '../editor/Editor.tsx';
 import type { OpenLink } from '../editor/live.ts';
 import type { Backlink } from '../lib/api.ts';
 import { useKinds, useToday } from '../lib/base.ts';
-import { itemInfo, useGo } from '../lib/go.tsx';
+import { itemInfo } from '../lib/go.tsx';
 import { useNoteActions } from '../notes/actions.ts';
 import { useNoteText } from '../notes/useNoteText.ts';
 import { Button, RefRow } from '../ui/ui.tsx';
@@ -64,7 +64,6 @@ function OpenNote({ day, ...rest }: DayNoteProps) {
 }
 
 function NoteText({ day, it, placeholder = 'Write today’s note', links }: DayNoteProps & { it: ReturnType<typeof useDayItem> }) {
-  const go = useGo();
   const actions = useNoteActions();
   const editor = useRef<EditorView | null>(null);
   // An empty last line is only worth keeping while the cursor may be on it.
@@ -85,14 +84,7 @@ function NoteText({ day, it, placeholder = 'Write today’s note', links }: DayN
     if (was !== note.text) view.dispatch({ changes: editsTo(was, note.text), annotations: Transaction.addToHistory.of(false) });
   }, [note.text]);
 
-  const open = useCallback<OpenLink>(
-    (target, opts) => {
-      // A day can be linked before it has a note.
-      if (isDay(target)) go(`day:${target}`, opts.newTab ? 'tab' : undefined, { heading: opts.heading });
-      else void actions.follow(target, opts);
-    },
-    [actions, go],
-  );
+  const open = useCallback<OpenLink>((target, opts) => void actions.follow(target, opts), [actions]);
 
   useEffect(() => {
     const onFind = (e: Event) => {

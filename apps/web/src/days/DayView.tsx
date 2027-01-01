@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { addDays, dayTitle, weekday, weekNumber } from '@cabinet/core/days';
-import { DAY_KIND, NOTE_KIND, type Color } from '@cabinet/core/kinds';
+import { addDays, dayTitle, weekNumber } from '@cabinet/core/days';
+import { DAY_KIND, NOTE_KIND } from '@cabinet/core/kinds';
 import type { ItemSummary } from '@cabinet/core/types';
 import { dayQuery, deckQuery, ofKindQuery, tasksQuery, useKinds, useToday, type TaskView } from '../lib/base.ts';
 import { itemInfo, RefLink, refOf, useMake } from '../lib/go.tsx';
@@ -10,13 +10,12 @@ import { RightClick } from '../ui/menus.tsx';
 import { useRefMenu } from '../ui/refmenu.tsx';
 import { Mention, RefRow, TaskCheck, Tile } from '../ui/ui.tsx';
 import { comingUp } from './coming.ts';
-import { shortDay, weekdayName, weekdayShort } from './dates.ts';
+import { shortDay, weekdayColor, weekdayName, weekdayShort } from './dates.ts';
 import { DayNote } from './DayNote.tsx';
 import { Left } from './Left.tsx';
 import { leftOver } from './leftover.ts';
 import { Month } from './Month.tsx';
 
-const WEEKDAYS: Color[] = ['blue', 'teal', 'green', 'orange', 'gold', 'red', 'purple'];
 const TABS = [
   { value: 'all', label: 'All' },
   { value: 'note', label: 'Note' },
@@ -52,7 +51,7 @@ export function DayView({ day }: { day: string }) {
     <div className="dy-day">
       <div className="dy-main sh-scroll" data-scroll-restoration-id="day">
         <div className="dy-page">
-          <p className={`dy-weekday c-${WEEKDAYS[weekday(day)]}`}>
+          <p className={`dy-weekday c-${weekdayColor(day)}`}>
             {weekdayName(day)}
             {near && <span className={day === now ? 'c-pink' : 'c-gray'}>{near}</span>}
           </p>
