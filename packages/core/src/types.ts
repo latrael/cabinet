@@ -1,4 +1,5 @@
 // Shared types. This module is pure (no Node imports) so the web app can use it.
+import type { FieldValue } from './kinds.ts';
 
 export const SOURCE_KINDS = ['article', 'link', 'quote', 'text', 'video', 'image', 'pdf', 'audio'] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
@@ -58,7 +59,8 @@ export interface Frontmatter {
   duration_seconds?: number;
   // projects
   project_status?: ProjectStatus;
-  kind?: ProjectKind;
+  /** A kind's id (see kinds.ts). Projects from older libraries have a `ProjectKind` here. */
+  kind?: string;
   intent?: string;
   view?: 'cards' | 'list' | 'board' | 'graph';
   board?: ProjectBoardPositions;
@@ -126,6 +128,22 @@ export interface ItemSummary {
   capturedVia?: string;
   /** Cabinet's guess: idea, link, video, reference, quote or thought. */
   category?: string;
+  /** What `kind:` says: project, idea, person… Missing when the item doesn't say; see `kindOf` in kinds.ts. */
+  kind?: string;
+  /** The rest of the frontmatter that is plain data: stage, next, people… */
+  fields?: Record<string, FieldValue>;
+  /** Checkboxes in the owner's notes. */
+  tasks?: { open: number; done: number };
+}
+
+/** A checkbox in a note, as the task list shows it. */
+export interface Task {
+  itemId: string;
+  line: number;
+  text: string;
+  done: boolean;
+  /** `2026-12-31`, or `2026-12`. */
+  due?: string;
 }
 
 export type LinkKind = 'link' | 'embed' | 'material';
@@ -164,8 +182,9 @@ export interface LibraryEvent {
   /**
    * `canvas`: a canvas file changed; `data` is a `CanvasEventData` and `path` the canvas file.
    * `folders`: a note folder was added, renamed or removed.
+   * `kinds`: the kinds or their fields changed. `layout`: Home or the pins changed. `finds`: something was found, kept or dismissed.
    */
-  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'canvas' | 'profile' | 'folders';
+  kind: 'created' | 'updated' | 'deleted' | 'renamed' | 'rebuilt' | 'suggestions' | 'digest' | 'job' | 'canvas' | 'profile' | 'folders' | 'kinds' | 'layout' | 'finds';
   id?: string;
   path?: string;
   oldPath?: string;

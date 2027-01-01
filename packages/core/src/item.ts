@@ -1,8 +1,10 @@
 import { excerpt, findSection, getPreamble, parseMarkdown, splitNotesAndContent } from './format.ts';
 import { sha1 } from './ids.ts';
+import { fieldList, fieldsOf } from './kinds.ts';
 import { attachmentKey, extractLinks, isAttachmentTarget, linkKey } from './links.ts';
 import { folderKey, isFolderTarget } from './notes.ts';
 import { parseMaterial } from './project.ts';
+import { parseTasks, type ParsedTask } from './tasks.ts';
 import {
   ITEM_TYPES,
   PROJECT_STATUSES,
@@ -32,6 +34,7 @@ export interface IndexRecord {
   content: string; // extracted content
   links: IndexedLink[];
   keys: Array<{ key: string; priority: number }>;
+  tasks: ParsedTask[];
 }
 
 const FOLDER_TYPES: Record<string, ItemType> = {
@@ -118,6 +121,9 @@ export function summarize(item: Item): ItemSummary {
   const source = (fm.source ?? {}) as Record<string, unknown>;
   const { notes, content } = splitNotesAndContent(item.body);
   const ps = asString(fm.project_status);
+  const fields = fieldsOf(fm);
+  const tasks = parseTasks(item.body);
+  const done = tasks.filter((t) => t.done).length;
   return {
     id: item.id,
     path: item.path,
@@ -139,6 +145,9 @@ export function summarize(item: Item): ItemSummary {
     durationSeconds: item.type === 'video' && typeof fm.duration_seconds === 'number' && Number.isFinite(fm.duration_seconds) && fm.duration_seconds > 0 ? fm.duration_seconds : undefined,
     capturedVia: typeof fm.captured_via === 'string' && fm.captured_via ? fm.captured_via : undefined,
     category: typeof fm.category === 'string' && fm.category ? fm.category : undefined,
+    kind: typeof fm.kind === 'string' && fm.kind.trim() ? fm.kind.trim().toLowerCase() : undefined,
+    fields: Object.keys(fields).length ? fields : undefined,
+    tasks: tasks.length ? { open: tasks.length - done, done } : undefined,
     extraction: asString(fm.extraction) as ItemSummary['extraction'],
     projectStatus: ps && (PROJECT_STATUSES as readonly string[]).includes(ps) ? (ps as ProjectStatus) : item.type === 'project' ? 'active' : undefined,
   };
@@ -181,6 +190,11 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
     for (const l of extractLinks(item.why)) links.push({ target: l.target, key: targetKey(l.target), kind: 'link', alias: l.alias });
   }
 
+  // Fields can point at other items too: `people: ["[[dad]]"]`.
+  for (const v of Object.values(summary.fields ?? {})) {
+    for (const s of fieldList(v)) for (const l of extractLinks(s)) links.push({ target: l.target, key: targetKey(l.target), kind: 'link', alias: l.alias });
+  }
+
   const keys: Array<{ key: string; priority: number }> = [
     { key: linkKey(item.slug), priority: 0 },
     { key: item.id.toLowerCase(), priority: 1 },
@@ -191,5 +205,5 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
   const seen = new Set<string>();
   const uniqueKeys = keys.filter((k) => (seen.has(k.key) ? false : (seen.add(k.key), true)));
 
-  return { item, summary, notes, content, links, keys: uniqueKeys };
+  return { item, summary, notes, content, links, keys: uniqueKeys, tasks: parseTasks(item.body) };
 }

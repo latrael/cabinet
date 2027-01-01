@@ -15,6 +15,7 @@ import {
   ITEM_TYPES,
   revisit,
   validateExport,
+  kindMatch,
   type Item,
   type LibraryEvent,
 } from '@cabinet/core';
@@ -22,6 +23,7 @@ import { SESSION_COOKIE, deviceAllowed } from './auth.ts';
 import { previewUrl } from './capture/web.ts';
 import type { ServerContext, Vars } from './context.ts';
 import { canvasRoutes } from './canvases.ts';
+import { homeRoutes } from './home.ts';
 import { notesRoutes } from './notes.ts';
 import { profileRoutes } from './profile.ts';
 import { itemStatusRoutes, todayRoutes } from './today.ts';
@@ -193,6 +195,9 @@ export function createApp(ctx: ServerContext) {
       limit: Number.isSafeInteger(limit) && limit >= 0 ? Math.min(limit, max) : 60,
       offset: Number.isSafeInteger(offset) && offset >= 0 ? offset : 0,
       excludeTypes: split(q.exclude),
+      kind: q.kind ? kindMatch(q.kind, ctx.lib.kinds(), ITEM_TYPES) : undefined,
+      // `?field.stage=Active`
+      fields: Object.fromEntries(Object.entries(q).flatMap(([k, v]) => (k.startsWith('field.') && v ? [[k.slice('field.'.length), v]] : []))),
     });
   }
 
@@ -202,7 +207,7 @@ export function createApp(ctx: ServerContext) {
     return c.json({ center: edges[0]?.source ?? nodes[0]?.id ?? '', nodes, edges, total });
   });
 
-  app.get('/api/items', (c) => c.json(listItems(c.req.query())));
+  app.get('/api/items', (c) => c.json(listItems(c.req.query(), 2000)));
 
   app.get('/api/items/:id', (c) => {
     try {
@@ -630,6 +635,7 @@ export function createApp(ctx: ServerContext) {
     }
   });
 
+  app.route('/api', homeRoutes(ctx));
   app.route('/api/profile', profileRoutes(ctx));
   app.route('/api/today', todayRoutes(ctx));
   app.route('/api/items', itemStatusRoutes(ctx));

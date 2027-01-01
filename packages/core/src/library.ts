@@ -19,13 +19,17 @@ import { defaultConfig, loadConfig, saveConfig, type LibraryConfig } from './con
 import { serializeMarkdown, setSection, getSection, parseMarkdown, replaceBody } from './format.ts';
 import { AutoCommitter } from './git.ts';
 import { newId, nowIso, safeFileName, sha1, slugify } from './ids.ts';
-import { LibraryIndex } from './index-db.ts';
+import { LibraryIndex, type ListQuery } from './index-db.ts';
 import { buildRecord, itemFromText } from './item.ts';
 import { linkKey, rewriteFolderLinks, rewriteLinks } from './links.ts';
 import { cleanFolderName, compareNames, folderKey, folderName, folderOfPath, isInFolder, NOTES_ROOT, parentFolder, type NotesTree } from './notes.ts';
 import { addEntry, parseMaterial, writeMaterial } from './project.ts';
+import { DAILY_FOLDER, dayRange, dayTitle, isDay, addDays, dayOf } from './days.ts';
+import { cleanKinds, DAY_KIND, DEFAULT_KINDS, groupField, kindIdOf, kindMatch, kindOf, suggestKind, type Kind } from './kinds.ts';
+import { cleanLayout, defaultLayout, parseRef, type Layout } from './layout.ts';
+import { appendTask, changeTask, type TaskChange } from './tasks.ts';
 import { StateStore } from './state.ts';
-import { folderForType, type Author, type Frontmatter, type Item, type ItemType, type LibraryEvent, type Status } from './types.ts';
+import { folderForType, ITEM_TYPES, type Author, type Frontmatter, type Item, type ItemSummary, type ItemType, type LibraryEvent, type Status, type Task } from './types.ts';
 import { isLibraryMarkdown, LibraryWatcher, type WatchEvent } from './watcher.ts';
 
 export class ConflictError extends Error {
@@ -37,11 +41,47 @@ export class ConflictError extends Error {
   }
 }
 
+/** Kinds or the layout were changed by someone else since they were read. */
+export class StaleError extends Error {
+  constructor(what: string) {
+    super(`${what} changed somewhere else since you opened it`);
+    this.name = 'StaleError';
+  }
+}
+
 export class NotFoundError extends Error {
   constructor(what: string) {
     super(`Not found: ${what}`);
     this.name = 'NotFoundError';
   }
+}
+
+/** A task with the item it is written in. */
+export type TaskView = Task & { item: ItemSummary };
+
+/** What happened on a day, and what is due then. */
+export interface DayView {
+  day: string;
+  note: ItemSummary | null;
+  made: ItemSummary[];
+  changed: ItemSummary[];
+  due: TaskView[];
+}
+
+const KINDS_FILE = '.cabinet/kinds.json';
+const LAYOUT_FILE = '.cabinet/layout.json';
+
+/** Every text in the frontmatter that may hold `[[links]]`, rewritten: `why` and the fields. Null when nothing changed. */
+function rewriteFields(frontmatter: Record<string, unknown>, rewrite: (text: string) => { text: string; count: number }): Record<string, unknown> | null {
+  let count = 0;
+  const one = (v: unknown) => {
+    if (typeof v !== 'string' || !v.includes('[[')) return v;
+    const r = rewrite(v);
+    count += r.count;
+    return r.text;
+  };
+  const out = Object.fromEntries(Object.entries(frontmatter).map(([k, v]) => [k, Array.isArray(v) ? v.map(one) : one(v)]));
+  return count ? out : null;
 }
 
 export interface LibraryOptions {
@@ -475,15 +515,9 @@ export class Library extends EventEmitter {
       const text = readFileSync(this.abs(srcPath), 'utf8');
       const { frontmatter, body } = parseMarkdown(text);
       const r1 = rewriteLinks(body, oldKeys, slug);
-      let why = frontmatter.why as string | undefined;
-      let c2 = 0;
-      if (typeof why === 'string') {
-        const r2 = rewriteLinks(why, oldKeys, slug);
-        why = r2.text;
-        c2 = r2.count;
-      }
-      if (!r1.count && !c2) continue;
-      this.writeAtomic(srcPath, c2 ? serializeMarkdown({ ...frontmatter, why }, r1.text) : replaceBody(text, r1.text));
+      const fm = rewriteFields(frontmatter, (t) => rewriteLinks(t, oldKeys, slug));
+      if (!r1.count && !fm) continue;
+      this.writeAtomic(srcPath, fm ? serializeMarkdown(fm, r1.text) : replaceBody(text, r1.text));
       this.indexFile(srcPath);
       this.git?.track(srcPath, author, `update links to ${slug}`);
       this.emitEvent({ kind: 'updated', id: src, path: srcPath, origin: 'app', author });
@@ -669,9 +703,9 @@ export class Library extends EventEmitter {
       const text = readFileSync(this.abs(path), 'utf8');
       const { frontmatter, body } = parseMarkdown(text);
       const b = rewriteFolderLinks(body, old, next);
-      const w = typeof frontmatter.why === 'string' ? rewriteFolderLinks(frontmatter.why, old, next) : null;
-      if (!b.count && !w?.count) continue;
-      this.writeAtomic(path, w?.count ? serializeMarkdown({ ...frontmatter, why: w.text }, b.text) : replaceBody(text, b.text));
+      const fm = rewriteFields(frontmatter, (t) => rewriteFolderLinks(t, old, next));
+      if (!b.count && !fm) continue;
+      this.writeAtomic(path, fm ? serializeMarkdown(fm, b.text) : replaceBody(text, b.text));
       this.indexFile(path);
       this.git?.track(path, author, `update links to “${next}”`);
       this.emitEvent({ kind: 'updated', id, path, origin: 'app', author });
@@ -807,6 +841,211 @@ export class Library extends EventEmitter {
         this.emit('error-log', e);
       }
     }
+  }
+
+  // ------------------------------------------------------------------ kinds and layout
+
+  private docs = new Map<string, { stamp: string; hash: string; value: unknown }>();
+
+  /** A JSON file in `.cabinet`, read again when it changed on disk. `null` when it isn't there or can't be read. */
+  private readDoc(rel: string): { value: unknown; hash: string } {
+    const st = statSync(this.abs(rel), { throwIfNoEntry: false });
+    if (!st) return { value: null, hash: '' };
+    const stamp = `${st.mtimeMs}:${st.size}`;
+    const known = this.docs.get(rel);
+    if (known?.stamp === stamp) return known;
+    const text = readFileSync(this.abs(rel), 'utf8');
+    let value: unknown = null;
+    try {
+      value = JSON.parse(text);
+    } catch (e) {
+      this.emit('error-log', new Error(`${rel} isn’t valid JSON, so Cabinet uses its own until it is fixed: ${(e as Error).message}`));
+    }
+    const doc = { stamp, hash: sha1(text), value };
+    this.docs.set(rel, doc);
+    return doc;
+  }
+
+  private writeDoc(rel: string, value: unknown, what: string, note: string, kind: 'kinds' | 'layout', author: Author, baseHash?: string) {
+    if (baseHash !== undefined && baseHash !== this.readDoc(rel).hash) throw new StaleError(what);
+    this.writeAtomic(rel, JSON.stringify(value, null, 2) + '\n');
+    this.docs.delete(rel);
+    this.git?.track(rel, author, note);
+    this.emitEvent({ kind, path: rel, origin: 'app', author });
+  }
+
+  /** The kinds items can be of: Cabinet's own until the owner changes them. */
+  kinds(): Kind[] {
+    return this.kindsDoc().kinds;
+  }
+
+  kindsDoc(): { kinds: Kind[]; hash: string } {
+    const { value, hash } = this.readDoc(KINDS_FILE);
+    if (!value) return { kinds: DEFAULT_KINDS, hash };
+    try {
+      return { kinds: cleanKinds((value as { kinds?: unknown }).kinds, ITEM_TYPES), hash };
+    } catch (e) {
+      this.emit('error-log', new Error(`${KINDS_FILE}: ${(e as Error).message}`));
+      return { kinds: DEFAULT_KINDS, hash };
+    }
+  }
+
+  saveKinds(kinds: unknown, author: Author = 'you', baseHash?: string): Kind[] {
+    const clean = cleanKinds(kinds, ITEM_TYPES);
+    this.writeDoc(KINDS_FILE, { kinds: clean }, 'Your kinds', 'change kinds', 'kinds', author, baseHash);
+    return clean;
+  }
+
+  /** How many items there are of each kind, archived ones left out. */
+  kindCounts(): Record<string, number> {
+    const kinds = this.kinds();
+    const out: Record<string, number> = Object.fromEntries(kinds.map((k) => [k.id, 0]));
+    for (const c of this.index.kindCounts()) out[kindIdOf({ kind: c.kind ?? undefined, type: c.type as ItemType }, kinds)] += c.count;
+    return out;
+  }
+
+  /** Items of a kind, or none when there is no such kind. */
+  ofKind(id: string, q: Omit<ListQuery, 'kind'> = {}): { items: ItemSummary[]; total: number } {
+    const kinds = this.kinds();
+    if (!kinds.some((k) => k.id === id)) return { items: [], total: 0 };
+    return this.index.list({ status: ['inbox', 'library'], sort: 'updated', limit: 2000, ...q, kind: kindMatch(id, kinds, ITEM_TYPES) });
+  }
+
+  private kindRefusals(): Set<string> {
+    return new Set(JSON.parse(this.state.get('kindRefused') ?? '[]') as string[]);
+  }
+
+  /** Items that look like they are of a kind but don't say so, by kind. */
+  kindSuggestions(): Record<string, ItemSummary[]> {
+    const kinds = this.kinds();
+    const no = this.kindRefusals();
+    const out: Record<string, ItemSummary[]> = {};
+    for (const i of this.index.list({ status: ['inbox', 'library'], limit: 100_000, sort: 'updated' }).items) {
+      const kind = no.has(i.id) ? null : suggestKind(i, kinds);
+      if (kind) (out[kind] ??= []).push(i);
+    }
+    return out;
+  }
+
+  /** Not what Cabinet thought it was: don't suggest it again. */
+  refuseKind(ids: string[]) {
+    this.state.set('kindRefused', JSON.stringify([...new Set([...this.kindRefusals(), ...ids])]));
+    this.emitEvent({ kind: 'kinds', origin: 'app' });
+  }
+
+  layoutDoc(): { layout: Layout; hash: string } {
+    const { value, hash } = this.readDoc(LAYOUT_FILE);
+    return { layout: value ? cleanLayout(value) : defaultLayout(), hash };
+  }
+
+  /** Save Home, the pins or both. Refs to items may name a slug; they are kept by id. */
+  saveLayout(patch: Partial<Layout>, author: Author = 'you', baseHash?: string, note = 'arrange Home'): Layout {
+    const byId = (ref: string) => {
+      const r = parseRef(ref);
+      const id = r?.type === 'item' ? (this.index.getSummary(r.value)?.id ?? this.index.resolve(r.value)) : null;
+      return id ? `item:${id}` : ref;
+    };
+    const next = cleanLayout({ ...this.layoutDoc().layout, ...patch });
+    next.pins = [...new Set(next.pins.map(byId))];
+    for (const b of next.home.flatMap((c) => c.blocks)) {
+      if (b.items) b.items = [...new Set(b.items.map(byId))];
+      if (b.item) b.item = byId(b.item);
+    }
+    this.writeDoc(LAYOUT_FILE, next, 'Home', note, 'layout', author, baseHash);
+    return next;
+  }
+
+  // ------------------------------------------------------------------ days
+
+  /** The daily note for a day, if it was written. */
+  dayNote(day: string): ItemSummary | null {
+    const id = isDay(day) ? this.index.resolve(day) : null;
+    const note = id ? this.index.getSummary(id) : undefined;
+    return note && note.type === 'note' && note.slug === day ? note : null;
+  }
+
+  /** The daily note for a day, made when there is none yet. */
+  ensureDay(day: string, author: Author = 'you', body = ''): Item {
+    if (!isDay(day)) throw new Error('Give the day as YYYY-MM-DD');
+    const found = this.dayNote(day);
+    if (found) return this.read(found.id);
+    const folder = this.kinds().find((k) => k.id === DAY_KIND)?.folder ?? DAILY_FOLDER;
+    return this.create({ type: 'note', title: dayTitle(day), slug: day, folder, body, frontmatter: { kind: DAY_KIND, date: day } }, author);
+  }
+
+  /** Each day from `from` to `to`: its note, what was made and changed, and what is due. Days with nothing are left out. */
+  days(from: string, to: string, tz?: string): DayView[] {
+    if (!isDay(from) || !isDay(to) || from > to) throw new Error('Give days as YYYY-MM-DD');
+    const range = dayRange(from, to, tz);
+    const kinds = this.kinds();
+    const out = new Map<string, DayView>();
+    const at = (day: string) => {
+      if (!out.has(day)) out.set(day, { day, note: null, made: [], changed: [], due: [] });
+      return out.get(day)!;
+    };
+    const isDayNote = (i: ItemSummary) => kindIdOf(i, kinds) === DAY_KIND;
+    const all = { status: ['inbox', 'library'], limit: 5000 } satisfies ListQuery;
+    for (const i of this.ofKind(DAY_KIND, { limit: 20_000 }).items) if (i.slug >= from && i.slug <= to && isDay(i.slug)) at(i.slug).note = i;
+    for (const i of this.index.list({ ...all, sort: 'created', created: range }).items) if (!isDayNote(i)) at(dayOf(i.created, tz)).made.push(i);
+    for (const i of this.index.list({ ...all, sort: 'updated', updated: range }).items) {
+      if (!isDayNote(i) && dayOf(i.updated, tz) !== dayOf(i.created, tz)) at(dayOf(i.updated, tz)).changed.push(i);
+    }
+    for (const t of this.withItems(this.index.tasks({ dueBy: to }))) if (t.due!.length === 10 && t.due! >= from) at(t.due!).due.push(t);
+    return [...out.values()].sort((a, b) => a.day.localeCompare(b.day));
+  }
+
+  // ------------------------------------------------------------------ tasks
+
+  private withItems(tasks: Task[]): TaskView[] {
+    const items = new Map(this.index.getSummaries([...new Set(tasks.map((t) => t.itemId))]).map((i) => [i.id, i]));
+    return tasks.flatMap((t) => (items.has(t.itemId) ? [{ ...t, item: items.get(t.itemId)! }] : []));
+  }
+
+  /** Every open task, and the ones ticked off in notes changed in the last two weeks. */
+  tasks(now = new Date()): TaskView[] {
+    const recent = new Date(now.getTime() - 14 * 86_400_000).toISOString();
+    return this.withItems(this.index.tasks()).filter((t) => !t.done || t.item.updated >= recent);
+  }
+
+  /**
+   * What to do next: what is due within a week, then what was jotted down in the last two weeks of
+   * daily notes, then the first open task of everything under way, most recently touched first.
+   */
+  onDeck(limit = 6, now = new Date(), tz?: string): TaskView[] {
+    const today = dayOf(now, tz);
+    const soon = addDays(today, 7);
+    const since = addDays(today, -14);
+    const kinds = this.kinds();
+    const open = this.withItems(this.index.tasks({ done: false }));
+    const isDaily = (t: TaskView) => kindIdOf(t.item, kinds) === DAY_KIND;
+    const underWay = (t: TaskView) => {
+      const group = groupField(kindOf(t.item, kinds));
+      return !!group && t.item.fields?.[group.id] === group.options?.[0]?.name;
+    };
+    const firsts = (list: TaskView[]) => list.filter((t, i) => list.findIndex((x) => x.itemId === t.itemId) === i);
+    const undated = open.filter((t) => !t.due);
+    const order = [
+      ...open.filter((t) => t.due && t.due <= soon),
+      ...undated.filter((t) => isDaily(t) && t.item.slug >= since).sort((a, b) => b.item.slug.localeCompare(a.item.slug)),
+      ...firsts(undated.filter((t) => !isDaily(t) && underWay(t))),
+      ...firsts(undated.filter((t) => !isDaily(t) && !underWay(t))),
+    ];
+    return [...new Set(order)].slice(0, limit);
+  }
+
+  /** Add a task to an item, or to a day's note when given a day. */
+  addTask(where: { itemId: string } | { day: string }, text: string, due?: string, author: Author = 'you'): Item {
+    if (!text.trim()) throw new Error('Write what there is to do');
+    const item = 'itemId' in where ? this.read(where.itemId) : this.ensureDay(where.day, author);
+    return this.update(item.id, { body: appendTask(item.body, text, due) }, author, `add a task to “${item.title}”`);
+  }
+
+  /** Tick a task off, reword it or date it. */
+  changeTask(task: Pick<Task, 'itemId' | 'line' | 'text'>, change: TaskChange, author: Author = 'you'): Item {
+    const item = this.read(task.itemId);
+    const body = changeTask(item.body, task, change);
+    if (body === null) throw new NotFoundError(`task “${task.text}” in “${item.title}”`);
+    return this.update(item.id, { body }, author, `${change.done === undefined ? 'change' : change.done ? 'finish' : 'reopen'} “${task.text}”`);
   }
 
   /** Reference an item from a project's Material (never duplicates content). */
