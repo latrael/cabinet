@@ -340,6 +340,9 @@
 .hm-tools ~ .hm-head {
   padding-right: 66px;
 }
+.hm-page[data-arranging] .hm-block[data-type='found'] > .hm-head {
+  padding-right: 52px;
+}
 .hm-tools:has(> :nth-child(3)) ~ .hm-head {
   padding-right: 92px;
 }
