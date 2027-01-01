@@ -4,6 +4,7 @@ import { useCallback, useMemo, type AnchorHTMLAttributes, type DragEvent, type M
 import { defaultStringifySearch, useRouter, useRouterState } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
 import { dayTitle, isDay } from '@cabinet/core/days';
+import { parseFind, sayFind } from '@cabinet/core/find';
 import { DAY_KIND, kindOf, shortTitle, type Color, type Kind } from '@cabinet/core/kinds';
 import { parseRef, type Place, type Ref } from '@cabinet/core/layout';
 import { folderName } from '@cabinet/core/notes';
@@ -260,7 +261,7 @@ export function useRefs(refs: readonly Ref[]): (ref: Ref) => RefInfo {
       case 'folder':
         return { ref, title: folderName(r.value), icon: 'folder', color: 'gray' };
       case 'search':
-        return { ref, title: r.value, icon: 'text-search', color: 'gray' };
+        return { ref, title: sayFind(parseFind(r.value, kinds, now)), icon: 'text-search', color: 'gray' };
       default:
         return { ref, title: ref, icon: 'circle', color: 'gray', missing: true };
     }

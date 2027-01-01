@@ -34,7 +34,7 @@ type KindSearch = { view?: string; sort?: string; where?: string; q?: string; ta
 const daySearch = (s: Record<string, unknown>): { view?: 'week' | 'month' } => (s.view === 'week' || s.view === 'month' ? { view: s.view } : {});
 type LibrarySearch = { type?: string; tag?: string; view?: string; sort?: string; q?: string; inbox?: string };
 /** Old addresses (bookmarks, the Mac app menu) land on the page that replaced them. */
-const moved = (path: string, to: '/' | '/library', search?: (s: Record<string, unknown>) => Record<string, string | undefined>) =>
+const moved = (path: string, to: '/' | '/library' | '/find', search?: (s: Record<string, unknown>) => Record<string, string | undefined>) =>
   createRoute({
     getParentRoute: parent,
     path,
@@ -107,7 +107,7 @@ const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: parent, path: '/settings/capture', component: SettingsCapturePage }),
   // The bookmarklet's popup (Settings → Capture).
   createRoute({ getParentRoute: parent, path: '/capture', component: QuickCapturePage, staticData: { fullBleed: true } }),
-  moved('/search', '/library', (s) => ({ q: str(s.q) })),
+  moved('/search', '/find', (s) => ({ q: text(s.q) })),
   moved('/projects', '/library'),
   moved('/collections', '/library'),
   moved('/collections/$name', '/library'),

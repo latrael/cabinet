@@ -1,4 +1,4 @@
-import { openCapture, setUi } from './store.ts';
+import { openCapture, openPalette, setUi } from './store.ts';
 
 /** The native Mac app (apps/mac) appends `CabinetMac/<version>` to its user agent. */
 const MAC_APP = /\bCabinetMac\/([\w.+-]+)/;
@@ -49,13 +49,12 @@ export function installPlatform(opts: { navigate: (to: string) => void }) {
           break;
         case 'palette':
           if (performance.now() - pageHandledPaletteAt < 250) return;
-          setUi({ palette: true, paletteMode: 'search', capture: null });
+          openPalette();
           break;
         case 'search':
           // With the cursor in a note, ⌘F finds text in it.
           if (!window.dispatchEvent(new CustomEvent('cabinet:find', { cancelable: true }))) break;
-          setUi({ palette: false, capture: null });
-          opts.navigate('/search');
+          openPalette();
           break;
         case 'settings':
           setUi({ palette: false, capture: null });

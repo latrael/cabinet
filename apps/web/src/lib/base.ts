@@ -267,14 +267,32 @@ export interface FindResult {
   /** How what was typed was read: words, tags, kinds, fields, dates. */
   query: FindQuery;
   hits: SearchHit[];
+  /** The kind that was asked for. */
+  kind?: string;
+  /** How many there are of each kind, and of tasks (`task`), also when only one kind was asked for. */
+  counts: Record<string, number>;
+  tasks: TaskView[];
+  folders: string[];
+  /** The words to mark. */
+  marks: string[];
+  /** Nothing had what was typed: these are for a word one letter off, or for only some of the words. */
+  instead?: 'like' | 'some';
+  /** With nothing typed: this many were opened last, the rest changed last. */
+  opened?: number;
 }
 /** Words and filters (`#tag kind:idea status:parked made:dec-23`). With nothing typed: what was opened last. */
 export const findQuery = (text: string, opts: { kind?: string; limit?: number } = {}) => ({
   queryKey: ['find', text, opts.kind ?? '', opts.limit ?? 30] as const,
-  queryFn: async () => {
+  queryFn: async (): Promise<FindResult> => {
     const r = await api<FindResult>(`/api/find?${q({ q: text, kind: opts.kind, limit: opts.limit, tz: TZ })}`);
     learn(r.hits.map((h) => h.item));
-    return r;
+    return { ...r, kind: opts.kind };
   },
   placeholderData: (p: FindResult | undefined) => p,
+});
+/** What is close in meaning and doesn't have the words. A model has to read the question, so it comes after the rest. */
+export const closeQuery = (text: string, kind?: string) => ({
+  queryKey: ['find', 'close', text, kind ?? ''] as const,
+  queryFn: async () => (await api<{ hits: SearchHit[] }>(`/api/find/close?${q({ q: text, kind, tz: TZ })}`)).hits,
+  staleTime: 60_000,
 });

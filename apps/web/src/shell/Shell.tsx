@@ -5,8 +5,9 @@ import { NOTE_KIND } from '@cabinet/core/kinds';
 import type { Ref } from '@cabinet/core/layout';
 import { CanvasDialogs } from '../canvas/CanvasDialogs.tsx';
 import { CaptureSheet } from '../components/CaptureSheet.tsx';
-import { CommandPalette } from '../components/CommandPalette.tsx';
 import { Toasts } from '../components/Toasts.tsx';
+import { CommandPalette } from '../find/CommandPalette.tsx';
+import { TOOLS_EVENT } from '../find/deeds.tsx';
 import { KindEditor } from '../kinds/KindEditor.tsx';
 import { onLibraryEvent, useLibraryEvents } from '../lib/events.ts';
 import { activeHref, placeRef, refHref, refOf, useHere, useMake, useRefs } from '../lib/go.tsx';
@@ -160,6 +161,15 @@ export function Shell() {
     setRail(false);
     closeBeside();
   };
+  // Asked for from the search.
+  useEffect(() => {
+    const onTools = () => {
+      setRail(!rail);
+      if (rail) closeBeside();
+    };
+    window.addEventListener(TOOLS_EVENT, onTools);
+    return () => window.removeEventListener(TOOLS_EVENT, onTools);
+  }, [rail, setRail]);
 
   return (
     <div className="sh" data-side={fold.open || undefined} data-rail={rail || undefined} data-full-bleed={fullBleed || undefined} data-drawer={drawer || undefined} style={{ '--sh-side': `${fold.width}px` } as React.CSSProperties}>
