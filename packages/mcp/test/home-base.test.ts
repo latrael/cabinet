@@ -220,6 +220,12 @@ describe('finding', () => {
     expect(r.hits[0]).toMatchObject({ kind: 'project', fields: { stage: 'Parked' }, matched: 'note' });
     expect((await call('search', { kind: 'project', limit: 1 })).total).toBe(2);
 
+    // A filter that can't match says so, or a typo would read as "nothing saved".
+    expect((await call('search', { query: 'kind:projct' })).note).toMatch(/kind:projct names no kind.* Kinds: project/);
+    expect((await call('search', { query: 'kind:project stage:shipped' })).note).toMatch(/Options: Active, Parked, Done/);
+    expect((await call('search', { query: 'bamboo made:someday' })).note).toMatch(/made:someday names no date/);
+    expect(await call('search', { query: 'velvet kind:project' })).not.toHaveProperty('note');
+
     expect(await refused('search', {})).toMatch(/Give words/);
     expect(await refused('search', { kind: 'projct' })).toMatch(/Kinds: project/);
     expect(await refused('search', { kind: 'project', fields: { stage: 'Growing' } })).toMatch(/Options: Active, Parked, Done/);

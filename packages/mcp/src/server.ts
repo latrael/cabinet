@@ -129,6 +129,22 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     return { mode: r.mode, hits: [...r.hits, ...more].filter((h) => passes(h.item)).slice(0, limit) };
   };
 
+  /** What in a query doesn't exist. Otherwise a typo reads as "nothing saved". */
+  const misread = (q: FindQuery, found: boolean): string | undefined => {
+    const kinds = L().kinds();
+    const notes = [...q.text.matchAll(/(?:^|\s)((\p{L}+):\S+)/gu)].flatMap(([, filter, key]) => {
+      if (/^(kind|type|is)$/i.test(key)) return `${filter} names no kind, so it was looked for as words. Kinds: ${kinds.map((k) => k.id).join(', ')}.`;
+      return /^(made|created|on|changed|updated)$/i.test(key) ? `${filter} names no date, so it was looked for as words. Write 2026-12-23, 2026-12, yesterday or last-week.` : [];
+    });
+    // A value that is no option can still be in a note, so it only matters when nothing was found.
+    try {
+      if (!found) checkFilters(ctx, q.kinds.length ? kinds.filter((k) => q.kinds.includes(k.id)) : kinds, q.fields);
+    } catch (e) {
+      notes.push((e as Error).message);
+    }
+    return notes.join(' ') || undefined;
+  };
+
   const guard = <A,>(fn: (args: A) => Promise<any> | any) => async (args: A) => {
     try {
       return await fn(args);
@@ -192,12 +208,14 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
       if (!q.text.trim() && !hasFilters(q) && !a.type) return fail('Give words to look for, or a kind, fields or tags to list by.');
       const r = await search(q, a.type, a.limit ?? 10);
       const { text: words, ...filters } = q;
+      const note = misread(q, r.hits.length > 0);
       return json({
         mode: r.mode,
         ...(r.total !== undefined && { total: r.total }),
         // How the query was read, so a filter that was taken for a word (or the other way round) shows.
         ...(hasFilters(q) && { read_as: { ...(words && { words }), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v && (Array.isArray(v) ? v.length : typeof v !== 'object' || Object.keys(v).length))) } }),
-        hits: r.hits.map((h) => ({ ...entry(h.item), matched: h.field, snippet: h.snippet.replace(/[«»]/g, '') })),
+        hits: r.hits.map((h) => ({ ...entry(h.item), ...(r.mode !== 'filters' && { matched: h.field }), snippet: h.snippet.replace(/[«»]/g, '') })),
+        ...(note && { note }),
       });
     }),
   );
@@ -263,7 +281,7 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
     {
       title: 'Save to Cabinet',
       description:
-        "Save a URL (article, video, PDF, image) or a piece of text or a quote into the owner's Cabinet, when the owner asks you to save, keep or bookmark something. It lands on their Today page; Cabinet fetches, summarizes, tags and links it in the background. Don't save things on your own initiative.",
+        "Save a URL (article, video, PDF, image) or a piece of text or a quote into the owner's Cabinet, when the owner asks you to save, keep or bookmark something. It lands in their inbox; Cabinet fetches, summarizes, tags and links it in the background. Don't save things on your own initiative.",
       inputSchema: {
         url: z.string().optional(),
         text: z.string().optional(),

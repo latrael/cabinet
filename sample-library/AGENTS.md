@@ -24,7 +24,7 @@ If you can, prefer the Cabinet MCP server (`cabinet mcp`), which keeps the index
 id: 01JD...          # ULID, never change it (survives renames)
 type: article        # note | article | link | quote | text | video | image | pdf | audio | project | collection
 title: Japanese listening rooms
-status: inbox        # inbox (new, shown on Today) | library (kept) | archived
+status: inbox        # inbox (new, not looked at yet) | library (kept) | archived
 created: 2026-11-14T10:00:00Z
 updated: 2026-11-14T10:00:00Z
 why: The low warm light is what I want for [[reading-corner]]   # optional, the owner's reason for saving
