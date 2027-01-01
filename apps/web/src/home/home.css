@@ -1,0 +1,759 @@
+/* Home: columns of blocks, and arranging them. */
+
+.hm-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.hm-page[data-waiting] {
+  visibility: hidden;
+}
+.hm-page[data-arranging] {
+  user-select: none;
+}
+.hm {
+  --gap: 26px;
+  display: flex;
+  flex: 1 0 auto;
+  align-items: flex-start;
+  gap: var(--gap);
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 26px 30px 40px;
+}
+.hm-col {
+  position: relative;
+  display: flex;
+  flex: var(--w) 1 0;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+/* A block with nothing to show leaves no gap, and a column of those no room. */
+.hm-slot:empty,
+.hm-page:not([data-arranging]) .hm-col:not(:has(.hm-block)) {
+  display: none;
+}
+.hm-slot,
+.hm-block {
+  position: relative;
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------ what blocks are made of */
+.hm-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.hm-head > h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 17.5px;
+  line-height: 1.2;
+}
+.hm-head > h2 > a:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.hm-head > small,
+.hm-all {
+  flex: none;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.hm-all:hover {
+  color: var(--color-ink);
+}
+@media (hover: hover) {
+  .hm-all:not([data-stays]) {
+    opacity: 0;
+    transition: opacity var(--motion-fast) ease;
+  }
+  .hm-block:is(:hover, :focus-within) .hm-all {
+    opacity: 1;
+  }
+}
+.hm-none {
+  color: var(--color-faded);
+  font-size: 13px;
+}
+
+.hm-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 33px;
+  border-bottom: 1px solid var(--color-rule);
+  font-size: 13px;
+  text-align: left;
+}
+.hm-row > .ui-tile {
+  width: 20px;
+  height: 20px;
+}
+.hm .ui-name,
+.hm-options .ui-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-row:is(a, button):hover > .ui-name {
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 3px;
+}
+
+/* A task that takes two lines in a narrow column keeps some air. */
+.hm .tk-row {
+  padding: 3px 0;
+}
+
+.hm-photo {
+  border-radius: 10px;
+}
+.hm-photo > .ui-picture {
+  height: 100%;
+}
+
+.hm-date {
+  margin-bottom: 7px;
+  font-size: 31px;
+  line-height: 1.08;
+  letter-spacing: -0.017em;
+}
+.hm-date > a:hover {
+  color: #c0305c;
+}
+:is([data-theme='dark'], [data-theme='catalogue']) .hm-date > a:hover {
+  color: #f093b0;
+}
+
+/* Never more than three next to each other, unless there is a lot of room. */
+.hm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(98px, 30%, 230px)), 1fr));
+  gap: 12px;
+}
+.hm-card {
+  display: block;
+  min-width: 0;
+  padding: 5px 5px 9px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.hm-card:hover {
+  border-color: var(--color-rule-strong);
+}
+.hm-card > .ui-picture,
+.hm-plain {
+  height: 86px;
+  margin-bottom: 8px;
+  border-radius: 7px;
+}
+.hm-plain {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--h) 9%, var(--color-paper));
+}
+.hm-card > :is(b, small) {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 0 5px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.hm-card > b {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.hm-card > small {
+  margin-top: 2px;
+  color: var(--color-faded);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.hm-card > small:empty {
+  display: none;
+}
+
+.hm-block[data-type='found'] {
+  padding: 13px 14px 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--c) 8%, var(--color-paper));
+}
+.hm-block[data-type='found'] > .hm-head {
+  color: color-mix(in srgb, var(--c) 70%, var(--color-ink));
+}
+.hm-block[data-type='found'] > .hm-none {
+  padding-bottom: 8px;
+}
+.hm-block[data-type='found'] .fo-list > li:first-child {
+  border-top: 1px solid color-mix(in srgb, var(--h) 17%, var(--color-paper));
+}
+.hm-head > h2:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hm-head > h2 > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--c);
+}
+
+.hm-past {
+  display: block;
+  padding: 11px 13px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.hm-past:hover {
+  border-color: var(--color-rule-strong);
+}
+.hm-past > b {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.hm-past > span {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--color-ink-soft);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.hm-past > small {
+  display: block;
+  margin-top: 6px;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+
+.hm-progress + .hm-progress {
+  margin-top: 16px;
+}
+.hm-ticks {
+  display: flex;
+  gap: 3px;
+}
+.hm-ticks > i,
+.hm-ticks[data-bar] {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c) 18%, var(--color-paper));
+}
+.hm-ticks > i[data-done] {
+  background: var(--c);
+}
+.hm-ticks[data-bar]::before {
+  content: '';
+  width: var(--done);
+  border-radius: 3px;
+  background: var(--c);
+}
+
+.hm-canvas {
+  display: block;
+}
+.hm-canvas > .cv-tile-preview {
+  height: 100%;
+  margin: 0;
+  aspect-ratio: auto;
+}
+.hm-canvas:hover > .cv-tile-preview {
+  border-color: var(--color-rule-strong);
+}
+
+/* ------------------------------------------------------------ arranging */
+.hm-page[data-arranging] .hm {
+  align-items: stretch;
+}
+.hm-page[data-arranging] .hm-col {
+  gap: 30px;
+  min-height: 120px;
+}
+.hm-page[data-arranging] .hm-block {
+  border-radius: 8px;
+  outline: 1.5px dashed var(--color-rule-strong);
+  outline-offset: 6px;
+}
+.hm-page[data-arranging] .hm-block[data-type='found'] {
+  border-radius: 10px;
+}
+.hm-page[data-arranging] .hm-block[data-empty] {
+  min-height: 34px;
+}
+.hm-tools {
+  position: absolute;
+  top: -4px;
+  right: 4px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  padding: 1px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 8px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+.hm-tools > .ui-icon {
+  width: 24px;
+  height: 24px;
+}
+.hm-tools > .hm-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.hm-tools > .hm-grip:active {
+  cursor: grabbing;
+}
+/* The tools lie over the end of the title's line. */
+.hm-page[data-arranging] .hm-head > small {
+  visibility: hidden;
+}
+.hm-tools ~ .hm-head {
+  padding-right: 66px;
+}
+.hm-tools:has(> :nth-child(3)) ~ .hm-head {
+  padding-right: 92px;
+}
+.hm-tools ~ .hm-body > .hm-progress:first-child > .hm-head {
+  padding-right: 92px;
+}
+.hm-title {
+  width: 100%;
+  margin: -2px -5px;
+  padding: 1px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-overflow: ellipsis;
+}
+.hm-title:hover {
+  border-color: var(--color-rule-strong);
+}
+.hm-title:focus {
+  border-color: var(--color-lamp);
+  background: var(--color-card);
+  outline: 0;
+}
+.hm-page[data-arranging] .hm-photo[role] {
+  cursor: ns-resize;
+  touch-action: none;
+}
+.hm-edge {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  z-index: 2;
+  width: 44px;
+  height: 9px;
+  margin-left: -22px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 6px;
+  background: var(--color-card);
+  cursor: ns-resize;
+  touch-action: none;
+}
+/* Easier to get hold of than it looks. */
+.hm-edge::after {
+  content: '';
+  position: absolute;
+  inset: -7px -16px;
+}
+.hm-edge:hover {
+  border-color: var(--color-faded);
+}
+.hm-text {
+  display: block;
+  width: 100%;
+  min-height: 62px;
+  padding: 4px 0;
+  background: none;
+  font-size: 14.5px;
+  line-height: 1.62;
+  outline: 0;
+  resize: none;
+  user-select: text;
+}
+.hm-tools ~ .hm-body > .hm-text {
+  padding-top: 26px;
+}
+
+/* Where what is dragged will go. It takes no room, so nothing moves before it is let go. */
+.hm-slot[data-carried] {
+  opacity: 0.35;
+}
+.hm-slot[data-before]::before,
+.hm-slot[data-after]::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  left: -6px;
+  z-index: 4;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--color-lamp);
+}
+.hm-slot[data-before]::before {
+  top: -16.5px;
+}
+.hm-col > .hm-slot:first-child[data-before]::before {
+  top: -12px;
+}
+.hm-slot[data-after]::after {
+  bottom: -16.5px;
+}
+.hm-hole {
+  display: grid;
+  place-content: center;
+  flex: 1;
+  gap: 6px;
+  min-height: 120px;
+  border: 1.5px dashed var(--color-rule-strong);
+  border-radius: 10px;
+  color: var(--color-faded);
+  text-align: center;
+}
+.hm-hole[data-over] {
+  border-color: var(--color-lamp);
+  background: var(--color-lamp-wash);
+}
+.hm-hole > button {
+  color: var(--color-ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--color-rule-strong);
+  text-underline-offset: 3px;
+}
+.hm-hole > button:hover {
+  color: var(--color-ink);
+  text-decoration-color: currentColor;
+}
+.hm-page[data-dragging] :is(.hm-tools, .hm-edge, .hm-split) {
+  pointer-events: none;
+}
+.hm-ghost {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 9px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.hm-ghost > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink-soft);
+}
+
+/* The line between two columns. */
+.hm-split {
+  position: absolute;
+  top: 0;
+  right: calc(var(--gap) / -2 - 7px);
+  bottom: 0;
+  z-index: 2;
+  width: 14px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.hm-split::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5.5px;
+  width: 3px;
+  border-radius: 3px;
+  background: transparent;
+}
+.hm-split:is(:hover, :active, :focus-visible)::before {
+  background: color-mix(in srgb, var(--color-lamp) 60%, transparent);
+}
+.hm-split:focus-visible {
+  outline: 0;
+}
+
+/* Everything that can be added. */
+.hm-tray {
+  position: sticky;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto 12px;
+  padding: 6px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: 12px;
+  background: var(--color-card);
+  box-shadow: var(--shadow-lift);
+}
+.hm-tray > button,
+.hm-columns {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px 0 7px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.hm-tray > button:is(:hover, [data-state='open']) {
+  background: var(--hover);
+}
+.hm-tray > button > svg {
+  width: 13px;
+  height: 13px;
+  color: var(--color-faded);
+}
+.hm-columns {
+  gap: 2px;
+  padding: 0;
+  color: var(--color-ink-soft);
+}
+
+/* A list of pages picked by hand. */
+.hm-pages > .hm-row {
+  gap: 7px;
+  background: var(--color-paper);
+}
+.hm-pages > .hm-row[data-before] {
+  box-shadow: 0 -2px 0 var(--color-lamp);
+}
+.hm-pages[data-over] {
+  box-shadow: 0 2px 0 var(--color-lamp);
+}
+.hm-row-grip {
+  flex: none;
+  width: 14px;
+  margin-left: -3px;
+  border-radius: 4px;
+  color: var(--color-faded);
+  cursor: grab;
+}
+.hm-row-grip > svg {
+  width: 14px;
+  height: 14px;
+}
+.hm-pages > .hm-row > .ui-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--color-faded);
+}
+.hm-add {
+  border-bottom: 0;
+  color: var(--color-faded);
+}
+.hm-add:hover {
+  color: var(--color-ink);
+}
+.hm-add > svg {
+  width: 14px;
+  height: 14px;
+  margin: 0 1px 0 21px;
+}
+
+/* What a block shows. */
+.hm-options {
+  width: 276px;
+  padding: 9px 11px 11px;
+}
+.hm-option + .hm-option {
+  margin-top: 11px;
+}
+.hm-option > span:first-child {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-faded);
+  font-size: 12px;
+  font-weight: 500;
+}
+.hm-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.hm-choices[data-list] {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.hm-choice {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  min-width: 0;
+  height: 27px;
+  padding: 0 9px 0 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  text-align: left;
+}
+.hm-choice:hover {
+  background: var(--hover);
+}
+.hm-choice[aria-pressed='true'] {
+  border-color: var(--color-rule-strong);
+  background: var(--press);
+  font-weight: 500;
+}
+.hm-choice[data-pill] {
+  padding: 0 4px;
+}
+.hm-choice > svg {
+  width: 13px;
+  height: 13px;
+  margin: 0 1px;
+  color: var(--color-faded);
+}
+.hm-steps > output {
+  min-width: 24px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ narrower sheets */
+/* The widest column keeps its side and its room; the others go under each other next to it. */
+@container sheet (max-width: 780px) {
+  .hm {
+    --gap: 20px;
+    display: grid;
+    grid-template-rows: repeat(max(1, calc(var(--others) - 1)), auto) 1fr;
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.5fr);
+    gap: 22px var(--gap);
+    padding: 22px 20px 34px;
+  }
+  .hm-page[data-arranging] .hm {
+    row-gap: 30px;
+  }
+  .hm[data-main='first'] {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.72fr);
+  }
+  .hm-col {
+    grid-column: 1;
+  }
+  .hm-col[data-main] {
+    grid-row: 1 / -1;
+    grid-column: 2;
+  }
+  .hm[data-main='first'] > .hm-col {
+    grid-column: 2;
+  }
+  .hm[data-main='first'] > .hm-col[data-main] {
+    grid-column: 1;
+  }
+  /* Only one side has something to show. */
+  .hm[data-columns='1'],
+  .hm-page:not([data-arranging]) .hm:is(:not(:has(> .hm-col[data-main] .hm-block)), :not(:has(> .hm-col:not([data-main]) .hm-block))) {
+    display: flex;
+  }
+  .hm-split {
+    display: none;
+  }
+  .hm-cards {
+    gap: 8px;
+  }
+  .hm-card > .ui-picture,
+  .hm-plain {
+    height: 62px;
+  }
+  .hm-date {
+    font-size: 26px;
+  }
+}
+@container sheet (max-width: 460px) {
+  .hm,
+  .hm[data-columns='1'],
+  .hm-page:not([data-arranging]) .hm:is(:not(:has(> .hm-col[data-main] .hm-block)), :not(:has(> .hm-col:not([data-main]) .hm-block))) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hm-col {
+    flex: none;
+  }
+  /* Today and what is on deck come first. */
+  .hm-col[data-main] {
+    order: -1;
+  }
+  .hm-card > .ui-picture,
+  .hm-plain {
+    height: 76px;
+  }
+  .hm-tray {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .hm-tray > button {
+    height: 36px;
+  }
+  .hm-columns {
+    display: none;
+  }
+  .hm-tools > .ui-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .hm-tools ~ .hm-head {
+    padding-right: 86px;
+  }
+  .hm-tools:has(> :nth-child(3)) ~ .hm-head {
+    padding-right: 120px;
+  }
+  .hm-row {
+    height: 42px;
+  }
+}
