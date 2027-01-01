@@ -27,9 +27,9 @@ const ms = async (page: Page, name: string) => {
 test('design tokens are defined and chrome uses the sans role', async ({ page }) => {
   await blockInternet(page);
   await page.goto(srv.url + '/library');
-  await expect(page.locator('.btn').first()).toBeVisible();
+  await expect(page.locator('.library-tile').first()).toBeVisible();
 
-  expect(await token(page, '--color-sidebar')).toBe('#eceae2');
+  expect(await token(page, '--color-sidebar')).toBe('#f7f5f0');
   expect(await token(page, '--radius-sm')).toBe('6px');
   expect(await token(page, '--radius-card')).toBe('10px');
   expect(await token(page, '--radius-pill')).not.toBe('');
@@ -43,22 +43,46 @@ test('design tokens are defined and chrome uses the sans role', async ({ page })
   expect(await token(page, '--color-label-plate')).toMatch(/^#[0-9a-f]{6}$/);
   expect(await token(page, '--color-label-brass')).toBe('#86681f');
 
-  // Chrome is sans, content titles are serif.
-  const btn = page.locator('.btn').first();
-  expect(await btn.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Libre Franklin');
-  expect(await btn.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('6px');
-  expect(await page.locator('.chip').first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Libre Franklin');
-  expect(await page.locator('.item-title').first().evaluate((el) => getComputedStyle(el).fontFamily)).toContain('Newsreader');
+  // Titles are serif, everything else is sans, and corners are round.
+  const style = (selector: string, name: 'fontFamily' | 'fontSize' | 'borderTopLeftRadius') =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el, n) => getComputedStyle(el)[n], name);
+  expect(await style('.page-title', 'fontFamily')).toContain('Newsreader');
+  expect(await style('.page-title', 'fontSize')).toBe('27px');
+  expect(await style('.library-name', 'fontFamily')).toContain('Newsreader');
+  expect(await style('.library-excerpt', 'fontFamily')).toContain('Libre Franklin');
+  expect(await style('.ui-vtab', 'fontFamily')).toContain('Libre Franklin');
+  expect(await style('.ui-vtab', 'fontSize')).toBe('12.5px');
+  expect(await style('.library-tile', 'borderTopLeftRadius')).toBe('10px');
 
-  await page.goto(srv.url + '/search');
-  expect(await page.locator('.card').first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe('10px');
+  await page.goto(srv.url + '/canvases');
+  const button = page.getByTestId('new-canvas');
+  await expect(button).toHaveCSS('border-top-left-radius', '9px');
+  await expect(button).toHaveCSS('font-family', /Libre Franklin/);
+
+  // Nothing in the app shouts in capitals, and what you type is sans.
+  for (const path of ['/library', '/canvases', '/settings', '/settings/capture', '/chat', '/profile', '/graph']) {
+    await page.goto(srv.url + path);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    const odd = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.sh *')]
+        .filter((el) => {
+          const css = getComputedStyle(el);
+          return css.textTransform === 'uppercase' || (el.matches('input, select, button') && css.fontFamily.includes('Newsreader'));
+        })
+        .map((el) => el.outerHTML.slice(0, 120)),
+    );
+    expect(odd, path).toEqual([]);
+  }
 });
 
 test('motion tokens drop to zero under prefers-reduced-motion', async ({ page }) => {
   await blockInternet(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(srv.url + '/library');
-  await expect(page.locator('.btn').first()).toBeVisible();
+  await expect(page.locator('.library-tile').first()).toBeVisible();
   expect(await ms(page, '--motion-fast')).toBe(0);
   expect(await ms(page, '--motion-move')).toBe(0);
 });

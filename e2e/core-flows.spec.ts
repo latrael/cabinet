@@ -41,7 +41,7 @@ async function waitIdle(base: string) {
 
 test('0. paste a URL, add why with a [[link]], accept a connection, saved in under 3 s', async ({ page }) => {
   await page.goto(srv.url + '/');
-  await expect(page.getByTestId('capture-bar')).toBeVisible();
+  await expect(page.getByTestId('kinds').getByRole('link').first()).toBeVisible();
   await shot(page, '01-home.png');
 
   const t0 = Date.now();
@@ -59,7 +59,7 @@ test('0. paste a URL, add why with a [[link]], accept a connection, saved in und
   await expect(sheet.getByRole('textbox', { name: 'Why I saved this' })).toContainText('[[japanese-listening-rooms]]');
   // accept a suggested connection that isn't already linked
   const suggestion = sheet.getByTestId('connects-to').getByRole('button', { pressed: false }).first();
-  const connectedTitle = (await suggestion.locator('.font-serif').textContent())!.trim();
+  const connectedTitle = (await suggestion.locator('.cap-name').textContent())!.trim();
   await suggestion.click();
   await shot(page, '02-capture-sheet.png');
   await sheet.getByTestId('capture-save').click();
@@ -87,8 +87,8 @@ test('1. save an article, a quote, a PDF and a timestamped video bookmark', asyn
   await expect(page.getByTestId('source-link')).toContainText('Fixture Journal');
   await shot(page, '03-article.png');
 
-  // quote, from the + button on Today's capture bar
-  await page.goto(srv.url + '/');
+  // quote, from the + button of the inbox's capture bar
+  await page.goto(srv.url + '/inbox');
   await page.getByTestId('new-capture').click();
   const sheet = page.getByTestId('capture-sheet');
   await sheet.getByRole('textbox', { name: 'Text' }).fill('A room should lower its voice so you can lower yours.');
@@ -140,7 +140,7 @@ test('1. save an article, a quote, a PDF and a timestamped video bookmark', asyn
 test('2. a note that links to them shows up in their backlinks', async ({ page }) => {
   await page.goto(srv.url + '/');
   await page.keyboard.press('ControlOrMeta+k');
-  await page.getByRole('textbox', { name: 'Command' }).fill('Speaker corner plan');
+  await page.getByRole('dialog').getByRole('textbox').or(page.getByRole('dialog').getByRole('combobox')).fill('Speaker corner plan');
   await page.getByRole('option', { name: /New note “Speaker corner plan”/ }).click();
   await expect(page.getByTestId('item-title')).toHaveValue('Speaker corner plan');
   const editor = page.getByTestId('notes-editor').locator('.cm-content');
@@ -259,6 +259,6 @@ test('9. export, restore, and check the result', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Restored', { timeout: 15000 });
   const q = await apiGet(srv.url, `/api/items/${ids.quote}`);
   expect(q.item.title).toMatch(/^A room should lower/);
-  await page.goto(srv.url + '/');
+  await page.goto(srv.url + '/inbox');
   await expect(page.getByTestId('capture-bar')).toBeVisible();
 });

@@ -150,7 +150,8 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
   const kinds = useKinds();
   const typed = mode === 'text' && isUrl(text);
   const type: ItemType = mode === 'file' ? fileType(files[0]) : mode === 'url' || typed ? (p.kind === 'video' ? 'video' : 'link') : kind;
-  const whatKind = picked ?? kindForType(type, kinds);
+  const usual = kindForType(type, kinds);
+  const whatKind = picked ?? usual;
   const itsKind = kinds.find((k) => k.id === whatKind) ?? kinds[0];
 
   const displayTitle = title || p.title || (mode === 'file' ? files[0]?.name : undefined) || (url ? host(url) : '') || '';
@@ -196,7 +197,7 @@ function CaptureForm({ seed }: { seed: CaptureSeed }) {
         result = await api<ItemDetail>('/api/capture', { method: 'POST', json: { text, kind, author: author.trim() || undefined, ...common } });
       }
       // It is saved; what it is comes on top, and something you had already stays as it was.
-      const more = { ...(picked && { kind: picked }), ...(stage && { [groupField(itsKind)!.id]: stage }) };
+      const more = { ...(picked && picked !== usual && { kind: picked }), ...(stage && { [groupField(itsKind)!.id]: stage }) };
       if (!result.duplicate && Object.keys(more).length) await setFrontmatter(result.item.id, more).catch((e: Error) => toast(`Saved, but not as ${itsKind.name.toLowerCase()}: ${e.message}`, { tone: 'error' }));
       const ms = Math.round(performance.now() - startedAt.current);
       (window as any).__lastCaptureMs = ms;
