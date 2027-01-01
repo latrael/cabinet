@@ -395,6 +395,7 @@ test('keyboard only: create a canvas, place two cards, connect and label them', 
   await expect(page.getByTestId('sidebar')).toBeVisible();
   // ⌘K, "New canvas", Enter; type a name, Enter.
   await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog').locator('input').first()).toBeFocused();
   await page.keyboard.type('New canvas');
   const chosen = page.getByRole('option', { selected: true });
   await expect(page.getByRole('option', { name: 'New canvas', exact: true })).toBeVisible();

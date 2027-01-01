@@ -157,19 +157,22 @@ for (const [width, height] of [
 }
 
 test('⌘K creates and opens canvases', async ({ page }) => {
-  await page.goto(srv.url + '/');
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.keyboard.type('new canvas');
-  await page.getByRole('dialog').getByText('New canvas', { exact: true }).click();
+  const ask = async (text: string) => {
+    await page.goto(srv.url + '/');
+    await expect(page.getByTestId('sidebar')).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(page.getByRole('dialog').locator('input').first()).toBeFocused();
+    await page.keyboard.type(text);
+  };
+  await ask('new canvas');
+  await page.getByRole('option', { name: 'New canvas', exact: true }).click();
   const dialog = page.getByTestId('canvas-dialog');
   await dialog.getByLabel('Name').fill('From the palette');
   await dialog.getByRole('button', { name: 'Create canvas' }).click();
   await expect(page).toHaveURL(srv.url + '/canvases/from-the-palette');
 
-  await page.goto(srv.url + '/');
-  await page.keyboard.press('ControlOrMeta+k');
-  await page.keyboard.type('Bread notes');
-  await page.getByRole('dialog').getByText(/^(Open canvas “)?Bread notes”?$/).click();
+  await ask('Bread notes');
+  await page.getByRole('option', { name: /^(Open canvas “)?Bread notes/ }).click();
   await expect(page).toHaveURL(srv.url + '/canvases/bread-notes');
 });
 

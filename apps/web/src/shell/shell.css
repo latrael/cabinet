@@ -538,8 +538,10 @@ section:is(:hover, :focus-within) > .sh-sec > button {
   max-width: 60%;
   container: beside / inline-size;
 }
+/* It gets the keyboard each time it opens: a darker edge says so, a full ring would shout. */
 .sh-beside:focus-visible {
-  outline-offset: -2px;
+  outline: 1px solid var(--color-faded);
+  outline-offset: -1px;
 }
 .sh-beside > header {
   display: flex;

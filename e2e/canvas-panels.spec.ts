@@ -146,7 +146,7 @@ test.fixme('links in the page beside a canvas open there, with Back', async ({ p
   await page.keyboard.press('r');
   await expectBeside(page, 'what-makes-a-room-calm');
   await expect(beside(page).getByRole('button', { name: 'Back' })).toBeHidden();
-  await beside(page).getByRole('link', { name: 'A primer on small-room acoustics' }).first().click();
+  await beside(page).getByText('A primer on small-room acoustics').filter({ visible: true }).first().click();
   await expectBeside(page, 'room-acoustics-primer');
   await expect(page).toHaveURL(`${srv.url}/canvases/main`);
   await beside(page).getByRole('button', { name: 'Back' }).click();
