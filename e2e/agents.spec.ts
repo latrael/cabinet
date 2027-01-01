@@ -110,7 +110,7 @@ test('a task an agent ticks leaves the count, and a find waits behind the bell',
 
   await mcp('leave_find', { type: 'link', text: 'The glue tests answer a question the paper lantern still has open.', items: ['glue-tests', 'paper-lantern'] });
   await page.getByRole('button', { name: 'Found overnight, 1 new' }).click();
-  const found = page.getByRole('listitem').filter({ hasText: 'The glue tests answer a question' });
+  const found = page.getByRole('dialog', { name: 'Found overnight' }).getByRole('listitem').filter({ hasText: 'The glue tests answer a question' });
   await expect(found).toContainText('from helper');
   await found.getByRole('button', { name: 'Link them' }).click();
   await expect(page.getByRole('button', { name: 'Found overnight', exact: true })).toBeVisible();
