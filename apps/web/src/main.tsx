@@ -9,7 +9,7 @@ import { DayPage } from './days/DayPage.tsx';
 import { TasksPage } from './tasks/TasksPage.tsx';
 import { KindPage } from './kinds/KindPage.tsx';
 import { FindPage } from './find/FindPage.tsx';
-import { TodayPage } from './routes/Today.tsx';
+import { InboxPage } from './routes/Inbox.tsx';
 import { LibraryPage } from './routes/LibraryPage.tsx';
 import { ItemPage } from './routes/ItemPage.tsx';
 import { ProfilePage } from './routes/Profile.tsx';
@@ -77,7 +77,7 @@ const routeTree = rootRoute.addChildren([
     validateSearch: (s: Record<string, unknown>): KindSearch => Object.fromEntries((['view', 'sort', 'where', 'q', 'tag'] as const).flatMap((k) => (str(s[k]) ? [[k, str(s[k])]] : []))),
   }),
   createRoute({ getParentRoute: parent, path: '/find', component: FindPage, staticData: { fullBleed: true }, validateSearch: (s: Record<string, unknown>): { q: string } => ({ q: text(s.q) }) }),
-  createRoute({ getParentRoute: parent, path: '/inbox', component: TodayPage }),
+  createRoute({ getParentRoute: parent, path: '/inbox', component: InboxPage }),
   createRoute({
     getParentRoute: parent,
     path: '/library',
