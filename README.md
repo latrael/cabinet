@@ -15,10 +15,9 @@ Your pages, your day, your tasks and the links you keep are in one place, as pla
 
 <br>
 
-<!-- NEW SCREENSHOT: Home (docs/readme/home-light.png, home-dark.png), in place of the picture below. -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/today-dark.png">
-  <img alt="What came in lately, with summaries, tags and what each thing connects to" src="docs/readme/today-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/home-dark.png">
+  <img alt="Home: pictures, the day and its note, tasks, projects, a calendar and what was found overnight" src="docs/readme/home-light.png">
 </picture>
 
 </div>
@@ -36,43 +35,53 @@ Everything is a Markdown file under Git in a folder you own. Open it in any edit
 <table>
 <tr>
 <td width="50%" valign="top">
-<!-- NEW SCREENSHOT: Home being arranged, or a second Home with other blocks. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/arrange-dark.png">
+  <img alt="Home while it is being arranged, with the blocks that can be added" src="docs/readme/arrange-light.png">
+</picture>
 <h3>Arrange your Home</h3>
 Put blocks where you want them: a picture, today's note, what is on deck, the projects you are working on, a calendar, a canvas, your own words. Pin what you use most in the sidebar.
 </td>
 <td width="50%" valign="top">
-<!-- NEW SCREENSHOT: a project page, with its cover, fields and coloured blocks. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/project-dark.png">
+  <img alt="A project page with a cover, its fields on the left and coloured blocks side by side" src="docs/readme/project-light.png">
+</picture>
 <h3>Give things a kind</h3>
 Projects, ideas, classes, reading and people each have a colour, an icon and fields of their own, such as a stage or a next step. Change them, or make a kind for recipes, trips or whatever you keep.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<!-- NEW SCREENSHOT: a list of a kind, as cards or as a board by stage. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/board-dark.png">
+  <img alt="Ideas on a board, with a column for each stage" src="docs/readme/board-light.png">
+</picture>
 <h3>See where things stand</h3>
 The list of a kind shows as cards, as a table, or as a board with a column for each stage. What is parked or done sits quietly at the end.
 </td>
 <td width="50%" valign="top">
-<!-- NEW SCREENSHOT: the daily note, with what was made and changed that day. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/day-dark.png">
+  <img alt="The note of a day, with a calendar and what is coming up next to it" src="docs/readme/day-light.png">
+</picture>
 <h3>Write down your day</h3>
 Each day has a note, next to what you made, what you changed and what is due. Any checkbox in any note is a task, with a date if you give it one, and all of them come together in one list.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<!-- NEW SCREENSHOT: search with filters, in place of the picture below. -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/search-dark.png">
-  <img alt="Search results for warm light, each with where it matched" src="docs/readme/search-light.png">
+  <img alt="Search for light with the tag lighting, and a look at the first result" src="docs/readme/search-light.png">
 </picture>
 <h3>Find anything</h3>
 Search by word or by meaning. Narrow it down with <code>kind:project</code>, <code>stage:active</code>, <code>#lighting</code> or <code>made:last-week</code>, and see where each result matched.
 </td>
 <td width="50%" valign="top">
-<!-- NEW SCREENSHOT: a page with another one open beside it, in place of the picture below. -->
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/reader-dark.png">
-  <img alt="An article in the reader with notes, backlinks and related items" src="docs/readme/reader-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/beside-dark.png">
+  <img alt="An idea with the article it came from open beside it" src="docs/readme/beside-light.png">
 </picture>
 <h3>Put things side by side</h3>
 Open a page beside the one you are on, or in a tab. Articles, video transcripts and PDFs sit next to your notes, with what links to them.
@@ -100,7 +109,7 @@ Keep one short profile that agents read first. Agents suggest edits, and you acc
 <td colspan="2" valign="top">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/notes-dark.png">
-  <img alt="The notes page: folders on the left, a lecture note with an equation, a callout and links in the middle, its outline and backlinks on the right" src="docs/readme/notes-light.png">
+  <img alt="A lecture note with an equation, a highlight, coloured blocks and tasks" src="docs/readme/notes-light.png">
 </picture>
 <h3>Take notes</h3>
 Markdown that is formatted as you type, in folders. Drop in pictures, PDFs and videos, write equations, type <code>/</code> for blocks, and use <code>@</code> or <code>[[</code> to link a note, a person or anything you saved. Notes start from templates and save as you type, offline too.
