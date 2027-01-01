@@ -30,6 +30,27 @@ describe('kinds', () => {
     expect(suggestKind({ ...note, kind: 'person', tags: ['project'] }, DEFAULT_KINDS)).toBeNull();
     expect(shortTitle('Idea: garden sensors', DEFAULT_KINDS[1])).toBe('Garden sensors');
     expect(shortTitle('Warning: garden sensors', DEFAULT_KINDS[1])).toBe('Warning: garden sensors');
+    for (const title of ['Ideas: Garden sensors', 'App idea: Garden sensors', 'Idea - Garden sensors', 'Idea for the garden']) expect(suggestKind({ ...note, title }, DEFAULT_KINDS), title).toBe('idea');
+    for (const title of ['Ideal garden: sensors', 'Speed reading: what works', 'Well-read', 'Ideas']) expect(suggestKind({ ...note, title }, DEFAULT_KINDS), title).toBeNull();
+    expect(shortTitle('Idea – garden sensors', DEFAULT_KINDS[1])).toBe('Garden sensors');
+  });
+
+  it('suggests a kind from the folder a note is in', () => {
+    const at = (path: string, more = {}) => suggestKind({ type: 'note', title: 'Garden sensors', tags: [], path, ...more }, DEFAULT_KINDS);
+    expect(at('notes/Ideas/garden-sensors.md')).toBe('idea');
+    expect(at('notes/Work/Side projects/garden-sensors.md')).toBe('project');
+    expect(at('notes/projects/Parked/garden-sensors.md')).toBe('project');
+    expect(at('notes/Ideas/2025/garden-sensors.md')).toBe('idea');
+    // What is in a project's own folder is about the project; the note named after the folder is the project.
+    expect(at('notes/Projects/Garden sensors/meeting.md')).toBeNull();
+    expect(at('notes/Projects/Garden sensors/garden-sensors.md')).toBe('project');
+    expect(at('notes/Garden/sensors.md')).toBeNull();
+    expect(at('notes/Templates/idea.md', { title: 'Idea: ' })).toBeNull();
+    expect(at('notes/Templates/idea.md', { tags: ['idea'] })).toBeNull();
+    expect(at('notes/Daily/2026-12-31.md', { tags: ['project'] })).toBeNull();
+    expect(at('sources/ideas/garden-sensors.md', { type: 'link' })).toBeNull();
+    // A kind of the owner's own, kept in a folder with another name.
+    expect(suggestKind({ type: 'note', title: 'Lentil soup', tags: [], path: 'notes/Kitchen/Cooked/lentil-soup.md' }, cleanKinds([{ name: 'Recipe', folder: 'Kitchen/Cooked' }], ITEM_TYPES))).toBe('recipe');
   });
 
   it('cleans kinds from a file and refuses what it can’t use', () => {

@@ -1,5 +1,6 @@
 // Kinds: what an item is to its owner (a project, an idea, a class), with a colour, an icon and a few
 // fields. Kept in `.cabinet/kinds.json`. Pure module (no Node imports), shared with the web app.
+import { folderName, folderOfPath, parentFolder, TEMPLATES_FOLDER } from './notes.ts';
 import type { ItemSummary, ItemType } from './types.ts';
 
 export const COLORS = ['green', 'purple', 'gold', 'blue', 'orange', 'teal', 'pink', 'red', 'gray'] as const;
@@ -217,27 +218,64 @@ export function parseProgress(v: FieldValue | undefined): [done: number, total: 
   return [Math.min(Number(m[1]), Number(m[2])), Number(m[2])];
 }
 
+/** "Idea: Garden sensors" or "Idea - Garden sensors": the word before, and the rest. */
+const PREFIX_RE = /^([\p{L} ]{2,24})(?::| [-–—])\s+(\S.*)$/u;
+const slug = (s: string) => s.trim().toLowerCase().replace(/[\s_]+/g, '-');
+
 /** The title without the kind said twice: an idea called "Idea: Garden sensors" is "Garden sensors" in a list of ideas. */
 export function shortTitle(title: string, kind: Pick<Kind, 'name'> | undefined): string {
   if (!kind) return title;
-  const m = /^([\p{L} ]{2,24}):\s+(\S.*)$/u.exec(title);
+  const m = PREFIX_RE.exec(title);
   const word = kind.name.toLowerCase();
   return m && (m[1].toLowerCase() === word || m[1].toLowerCase() === `${word} area`) ? m[2][0].toUpperCase() + m[2].slice(1) : title;
 }
 
+/** What comes after a word the title starts with, or nothing. */
+const after = (title: string, word: string) => (title.toLowerCase().startsWith(`${word.toLowerCase()} `) ? title.slice(word.length + 1) : '');
+
+/** Whether a few words name a kind: "Ideas", "idea area", "Side projects". */
+function names(words: string, k: Kind): boolean {
+  const s = slug(words);
+  const own = [k.name, k.plural].map(slug);
+  // "Speed reading" is not about things to read, so only kinds with a plural of their own are found at the end.
+  return s === slug(k.id) || own.includes(s) || s === `${own[0]}-area` || (own[0] !== own[1] && own.some((w) => s.endsWith(`-${w}`)));
+}
+
 /**
- * A kind for an item that doesn't name one, going by its title ("Idea: …"), its tags and what
- * Cabinet took it for when it was saved. Null when there is nothing to go by.
+ * The kind a folder is for. Only its own notes count: what is in `Projects/Lantern/` is about the lantern,
+ * except the note named after that folder. Folders for a year or a stage are looked through: `Ideas/2025/`, `Projects/Parked/`.
  */
-export function suggestKind(item: Pick<ItemSummary, 'type' | 'kind' | 'title' | 'tags' | 'category'>, kinds: Kind[]): string | null {
+function kindOfFolder(path: string, kinds: Kind[]): string | null {
+  let folder = folderOfPath(path);
+  const file = slug(path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, ''));
+  if (folder && (file === slug(folderName(folder)) || file === 'index' || file === 'readme')) folder = parentFolder(folder);
+  for (; folder; folder = parentFolder(folder)) {
+    const name = folderName(folder);
+    const kind = kinds.find((k) => k.folder?.toLowerCase() === folder.toLowerCase() || names(name, k));
+    if (kind) return kind.id;
+    const stage = kinds.some((k) => groupField(k)?.options?.some((o) => o.name.toLowerCase() === name.toLowerCase()));
+    if (!stage && !/^\d{4}([-_ ]\d{2})?$/.test(name) && !/^(archived?|old)$/i.test(name)) return null;
+  }
+  return null;
+}
+
+/**
+ * A kind for an item that doesn't name one, going by its title ("Idea: …"), the folder it is in, its tags
+ * and what Cabinet took it for when it was saved. Null when there is nothing to go by.
+ */
+export function suggestKind(item: Pick<ItemSummary, 'type' | 'kind' | 'title' | 'tags' | 'category'> & { path?: string }, kinds: Kind[]): string | null {
   if (item.kind && kinds.some((k) => k.id === item.kind)) return null;
+  const path = item.path ?? '';
+  // A template for an idea isn't one, and neither is a day.
+  if (path.startsWith(`notes/${TEMPLATES_FOLDER}/`) || /\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return null;
   const now = kindForType(item.type, kinds);
-  const words = (k: Kind) => [k.id, k.name, k.plural].map((w) => w.toLowerCase().replace(/\s+/g, '-'));
   const open = kinds.filter((k) => !FIXED_KINDS.includes(k.id) && k.id !== now);
-  const prefix = /^([\p{L} ]{2,24}):\s/u.exec(item.title)?.[1].toLowerCase();
-  const byTitle = prefix && open.find((k) => words(k).includes(prefix) || prefix === `${k.name.toLowerCase()} area`);
+  const prefix = PREFIX_RE.exec(item.title)?.[1];
+  const byTitle = open.find((k) => (prefix && names(prefix, k)) || (k.name !== k.plural && /^(for|about) \S/i.test(after(item.title, k.name))));
   if (byTitle) return byTitle.id;
-  const byTag = item.tags.map((t) => open.find((k) => words(k).includes(t.toLowerCase()))).find(Boolean);
+  const byFolder = kindOfFolder(path, open);
+  if (byFolder) return byFolder;
+  const byTag = item.tags.map((t) => open.find((k) => [k.id, k.name, k.plural].some((w) => slug(w) === t.toLowerCase()))).find(Boolean);
   if (byTag) return byTag.id;
   return item.category ? (open.find((k) => k.id === item.category)?.id ?? null) : null;
 }
