@@ -1,4 +1,5 @@
 import type { LibraryIndex } from './index-db.ts';
+import { DAY_KIND } from './kinds.ts';
 import type { StateStore } from './state.ts';
 import type { ItemSummary } from './types.ts';
 
@@ -49,7 +50,7 @@ export function revisit(index: LibraryIndex, state: StateStore, opts: { now?: Da
   const cutoff = new Date(now.getTime() - minAge * 86400_000).toISOString();
   const candidates = index
     .list({ excludeTypes: ['project', 'collection'], status: ['library', 'inbox'], limit: 2000, sort: 'created', order: 'asc' })
-    .items.filter((i) => i.created && i.created < cutoff);
+    .items.filter((i) => i.created && i.created < cutoff && i.kind !== DAY_KIND && i.kind !== 'project');
   if (!candidates.length) return [];
   const interests = currentInterests(index, now);
   const hotTags = new Map(interests.tags.map((t) => [t.tag, t.count]));

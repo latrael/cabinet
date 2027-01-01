@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { getSection, NotFoundError, type Item, type ItemSummary, type Status } from '@cabinet/core';
+import { DAY_KIND, getSection, NotFoundError, type Item, type ItemSummary, type Status } from '@cabinet/core';
 import { itemDetail, keywordRelated } from './app.ts';
 import type { ServerContext, Vars } from './context.ts';
 
@@ -30,6 +30,8 @@ export interface TodayView {
 export const TODAY_SEEN_KEY = 'todaySeenAt';
 
 const HIDDEN_TYPES = ['project', 'collection'];
+/** Yesterday's note and a project you are working on are not things to come across again. */
+const notPast = (s: ItemSummary) => s.kind === DAY_KIND || s.kind === 'project';
 const PAST_MIN_AGE_MS = 14 * 24 * 60 * 60_000;
 
 /** `- [[slug]]: reason` lines of an item's `## Related` section. */
@@ -102,7 +104,7 @@ async function fromYourPast(ctx: ServerContext, recent: Item[]): Promise<PastIte
   );
   const candidates = found
     .flat()
-    .filter((h) => h.item.status === 'library' && !HIDDEN_TYPES.includes(h.item.type) && Date.parse(h.item.created) < cutoff)
+    .filter((h) => h.item.status === 'library' && !HIDDEN_TYPES.includes(h.item.type) && !notPast(h.item) && Date.parse(h.item.created) < cutoff)
     .sort((a, b) => b.score - a.score);
   const out: PastItem[] = [];
   const used = new Set<string>();
@@ -153,9 +155,9 @@ export async function buildToday(ctx: ServerContext): Promise<TodayView> {
       status: ['inbox', 'library'],
       sort: 'created',
       order: 'desc',
-      limit: 10,
+      limit: 30,
       excludeTypes: HIDDEN_TYPES,
-    }).items;
+    }).items.filter((i) => i.kind !== DAY_KIND);
     for (const m of more) {
       if (recent.length >= 5) break;
       if (recent.some((r) => r.id === m.id)) continue;
