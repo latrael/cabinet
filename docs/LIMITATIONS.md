@@ -72,13 +72,16 @@ Kinds, daily notes, tasks, Home and finds are tested in `packages/core/test/home
 - **Tasks don't repeat and don't remind you.** A date only says where they show.
 - **Finds without a language model are simple:** two items that share rare tags and aren't linked, and active projects that went quiet for ten days.
 - **A find left by a local agent** (`cabinet mcp`) shows the next time the page loads its data. Changes to kinds, Home and pins from there show within about a second.
+- **Lists change one item at a time.** You can't select several pages in a list, and headings in a page don't fold.
+- **A wide picture on Home** can be moved up and down in its frame, but not sideways or zoomed.
+- **⇧-click opens a page beside the one you are on, on a canvas too.** To select several cards there, use ⌘-click or drag a box around them.
 - **Words that look like filters.** `kind:`, `stage:`, `tag:`, `made:`, `has:` and the names of your fields are read as filters in a search. One that means nothing is looked for as words.
 
 ## Notes
 
 The Notes page (`e2e/notes.spec.ts`, `packages/core/test/notes.test.ts`, `apps/server/test/notes.test.ts`) is tested for folders, moves and renames that keep links, tabs, templates, embeds, live formatting, offline edits, edits made elsewhere at the same time, deletions elsewhere, and a phone-sized screen. Not supported, or worth knowing:
 
-- **No live merging.** If a note changes somewhere else while you have unsaved edits, you choose a version or keep both.
+- **Little merging.** If a note changes somewhere else while you have unsaved edits, you choose a version or keep both. Only a day's note puts both sides together.
 - **Offline covers notes that are already open.** Edits wait in the browser and are sent later; opening another note needs the server.
 - **Obsidian plugins and their syntax** (Dataview, Tasks queries, block references `^id`) show as plain text.
 - **One name, one note.** Slugs are unique across folders, so a second "Reading" becomes `reading-2.md`. Its title stays "Reading".
