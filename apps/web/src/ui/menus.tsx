@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { ContextMenu, DropdownMenu } from 'radix-ui';
-import type { LucideIcon } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 import './ui.css';
 
 export type MenuEntry =
@@ -13,6 +13,12 @@ export type MenuEntry =
       hint?: string;
       run: () => void;
       danger?: boolean;
+    }
+  | {
+      label: string;
+      icon?: LucideIcon;
+      /** A menu of its own, next to this one. */
+      entries: MenuEntry[];
     }
   | { head: string }
   | 'line'
@@ -31,6 +37,22 @@ function Entries({ entries, kind }: { entries: MenuEntry[]; kind: 'dropdown' | '
         <M.Label key={i} className="ui-menu-head">
           {e.head}
         </M.Label>
+      );
+    }
+    if ('entries' in e) {
+      return (
+        <M.Sub key={e.label}>
+          <M.SubTrigger className="ui-menu-item">
+            {e.icon && <e.icon strokeWidth={1.8} aria-hidden />}
+            {e.label}
+            <ChevronRight className="ui-menu-more" strokeWidth={1.8} aria-hidden />
+          </M.SubTrigger>
+          <M.Portal>
+            <M.SubContent className="ui-menu ui-submenu" sideOffset={4} collisionPadding={8} onClick={(ev) => ev.stopPropagation()}>
+              <Entries entries={e.entries} kind={kind} />
+            </M.SubContent>
+          </M.Portal>
+        </M.Sub>
       );
     }
     const { icon: Icon, face, label, hint, run, danger } = e;
