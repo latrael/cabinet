@@ -9,6 +9,8 @@ import {
   setPreamble,
   setSection,
   splitNotesAndContent,
+  nameLinks,
+  opening,
   toPlainText,
 } from '../src/format.ts';
 import { SAMPLE } from './helpers.ts';
@@ -84,5 +86,13 @@ describe('sections', () => {
 
   test('plain text strips markdown and keeps link labels', () => {
     expect(toPlainText('**Bold** [[a-b|Label]] and [[c]] [x](http://y)')).toBe('Bold Label and c x');
+  });
+
+  test('the opening of a note drops dates and leaves bare links to be named', () => {
+    expect(opening('- [ ] Ask [[mina-okafor]] about **glue** due:2026-12-31\n- [ ] See [[a-b|the lamp]]')).toBe('Ask [[mina-okafor]] about glue See the lamp');
+    expect(opening('See [[my_long *note*]] and ![[a.png]] more')).toBe('See [[my_long *note*]] and more');
+    expect(opening(`[[a note]] ${'word '.repeat(20)}`, 24)).toBe('[[a note]] word word word word…');
+    const titles = new Map([['mina-okafor', 'Mina Okafor']]);
+    expect(nameLinks('Ask [[mina-okafor]], [[not-here]] and [[2026-12-31]]', (t) => titles.get(t))).toBe('Ask Mina Okafor, not here and 2026-12-31');
   });
 });

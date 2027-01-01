@@ -252,10 +252,33 @@ export function toPlainText(md: string): string {
     .trim();
 }
 
-export function excerpt(md: string, max = 220): string {
-  const t = toPlainText(md);
+function shorten(t: string, max: number): string {
   if (t.length <= max) return t;
   const cut = t.slice(0, max);
   const sp = cut.lastIndexOf(' ');
   return (sp > max * 0.6 ? cut.slice(0, sp) : cut) + '…';
+}
+
+export function excerpt(md: string, max = 220): string {
+  return shorten(toPlainText(md), max);
+}
+
+/** A link with no label of its own, in text that is about to be shown. */
+const BARE_LINK = /\[\[([^\]|#]+)(?:#[^\]|]*)?\]\]/g;
+/**
+ * The opening of a note for a card: no Markdown and no task dates. Links without a label stay
+ * as `[[target]]`, because only the index knows what the other note is called (`nameLinks`).
+ */
+export function opening(md: string, max = 220): string {
+  // Each link stands aside as one private use character and its number while the Markdown goes.
+  const links: string[] = [];
+  const kept = md
+    .replace(/(^|[^!])\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?\]\]/g, (_m, before: string, target: string) => `${before}\uE000${links.push(target.trim()) - 1};`)
+    .replace(/(^|\s)due:\d{4}-\d\d(?:-\d\d)?(?=$|[\s.,;)])/gm, '$1');
+  return shorten(toPlainText(kept), max).replace(/\uE000(\d+);/g, (_m, n: string) => `[[${links[Number(n)]}]]`);
+}
+
+/** Put the other note's title where a bare link is. A link to nothing reads as words. */
+export function nameLinks(text: string, titleOf: (target: string) => string | undefined): string {
+  return text.replace(BARE_LINK, (_m, target: string) => titleOf(target) ?? (/^[\w-]+$/.test(target) && !/^\d{4}-\d\d/.test(target) ? target.replace(/-/g, ' ') : target));
 }

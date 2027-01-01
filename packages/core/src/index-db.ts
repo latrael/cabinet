@@ -1,13 +1,14 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { nameLinks } from './format.ts';
 import type { IndexRecord } from './item.ts';
 import type { KindMatch } from './kinds.ts';
 import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit, Task } from './types.ts';
 
-const SCHEMA_VERSION = '8';
+const SCHEMA_VERSION = '9';
 
 export interface ListQuery {
   type?: string | string[];
@@ -67,7 +68,7 @@ type Row = Record<string, any>;
 const SUMMARY_COLS =
   'id, path, slug, type, title, status, created, updated, why, tags, collections, url, site, cover, attachment, excerpt, extraction, project_status, page_count, duration_seconds, captured_via, category, kind, fields, tasks_open, tasks_done';
 
-export function rowToSummary(r: Row): ItemSummary {
+function rowToSummary(r: Row): ItemSummary {
   return {
     id: r.id,
     path: r.path,
@@ -287,15 +288,26 @@ export class LibraryIndex {
     return m;
   }
 
+  private summary(r: Row): ItemSummary {
+    const s = rowToSummary(r);
+    if (s.excerpt?.includes('[[')) s.excerpt = nameLinks(s.excerpt, (target) => this.titleOf(target));
+    return s;
+  }
+
+  private titleOf(target: string): string | undefined {
+    const id = this.resolve(target);
+    return id ? (this.stmt('SELECT title FROM items WHERE id = ?').get(id) as Row | undefined)?.title : undefined;
+  }
+
   getSummary(id: string): ItemSummary | undefined {
     const r = this.stmt(`SELECT ${SUMMARY_COLS} FROM items WHERE id = ?`).get(id) as Row | undefined;
-    return r ? rowToSummary(r) : undefined;
+    return r ? this.summary(r) : undefined;
   }
 
   getSummaries(ids: string[]): ItemSummary[] {
     if (!ids.length) return [];
     const rows = this.db.prepare(`SELECT ${SUMMARY_COLS} FROM items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Row[];
-    const byId = new Map(rows.map((r) => [r.id, rowToSummary(r)]));
+    const byId = new Map(rows.map((r) => [r.id, this.summary(r)]));
     return ids.map((id) => byId.get(id)).filter((x): x is ItemSummary => !!x);
   }
 
@@ -370,7 +382,7 @@ export class LibraryIndex {
     const rows = this.db
       .prepare(`SELECT ${SUMMARY_COLS.split(', ').map((c) => 'i.' + c).join(', ')} FROM items i ${where} ORDER BY ${sort} ${order}, i.id ${order} LIMIT ? OFFSET ?`)
       .all(...(params as any[]), q.limit ?? 100, q.offset ?? 0) as Row[];
-    return { items: rows.map(rowToSummary), total };
+    return { items: rows.map((r) => this.summary(r)), total };
   }
 
   /** How many items there are by the kind they name and by type, archived ones left out. */
@@ -587,7 +599,7 @@ export class LibraryIndex {
       )
       .all(...(params as any[]), limit) as Row[];
     return rows.map((r) => {
-      const summary = rowToSummary(r);
+      const summary = this.summary(r);
       const has = (s: string | null) => !!s && s.includes('«');
       let field: MatchField;
       let snippet: string;
