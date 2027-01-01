@@ -1,0 +1,38 @@
+/* A task on a line. */
+.tk-row,
+.tk-add {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 29px;
+  font-size: 13px;
+}
+.tk-text {
+  flex: 1;
+  min-width: 0;
+}
+.tk-row[data-done] > .tk-text {
+  color: var(--color-faded);
+  text-decoration: line-through;
+}
+.tk-row > .ui-chip {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+.tk-due {
+  flex: none;
+  color: var(--color-faded);
+  font-size: 12px;
+}
+.tk-due[data-late] {
+  color: var(--color-alert);
+}
+.tk-add > .ui-check {
+  border-style: dashed;
+}
+.tk-add > input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  outline: 0;
+}

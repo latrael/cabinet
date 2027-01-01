@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { tasksQuery } from '../lib/base.ts';
-import { TaskCheck } from '../ui/ui.tsx';
+import { TaskAdd, TaskRow } from './TaskRow.tsx';
 
 /** `/tasks`: every checkbox in your notes. */
 export function TasksPage() {
@@ -9,11 +9,9 @@ export function TasksPage() {
     <div className="sh-scroll" data-scroll-restoration-id="tasks">
       <div className="sh-page">
         <h1 className="page-title">Tasks</h1>
+        <TaskAdd />
         {tasks.map((t) => (
-          <div key={`${t.itemId}:${t.line}`} className="flex items-center gap-2 py-1">
-            <TaskCheck task={t} />
-            {t.text}
-          </div>
+          <TaskRow key={`${t.itemId}:${t.line}`} task={t} from />
         ))}
       </div>
     </div>
