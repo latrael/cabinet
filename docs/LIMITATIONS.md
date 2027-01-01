@@ -65,7 +65,7 @@ Not verified, or not supported:
 
 ## The home base
 
-Kinds, daily notes, tasks, Home and finds are tested in `packages/core/test/home-base.test.ts` and `apps/server/test/home.test.ts`, and search in the `find.test.ts` of core, server and web and in `e2e/search.spec.ts`. Every agent tool for them is tested in `packages/mcp/test/home-base.test.ts`, and `e2e/agents.spec.ts` checks that what an agent changes shows in the open app. Not supported, or worth knowing:
+Kinds, daily notes, tasks, Home and finds are tested in `packages/core/test/home-base.test.ts` and `apps/server/test/home.test.ts`, and search in the `find.test.ts` of core, server and web and in `e2e/search.spec.ts`. Every agent tool for them is tested in `packages/mcp/test/home-base.test.ts`, and `e2e/agents.spec.ts` checks that what an agent changes shows in the open app. `e2e/kept.spec.ts` checks that nothing typed is lost when the server is away or the page closes. Not supported, or worth knowing:
 
 - **Agents can't do everything you can.** They can't delete a kind, change the width of a column on Home, or put a new column anywhere but on the right. To rename a stage they add the new one, move the items and remove the old one.
 - **Days go by one time zone:** the one your browser last had, or the computer's own if no browser has said. Travel moves the edges of past days too, because what was made on a day is worked out from UTC times.

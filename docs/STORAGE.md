@@ -172,7 +172,7 @@ A task is a checkbox in any note. Cabinet gathers them in one list, and ticking 
 
 ## Home and pins
 
-`.cabinet/layout.json` holds how you arranged Home and what you pinned. Like `kinds.json`, it appears with your first change, is committed, and can be edited by hand.
+`.cabinet/layout.json` holds how you arranged Home and what you pinned. Like `kinds.json`, it appears with your first change, is committed, and can be edited by hand. Renaming a folder, a canvas or a stage changes it here too, and deleting something in Cabinet takes its pin out.
 
 ```json
 {
