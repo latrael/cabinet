@@ -9,10 +9,12 @@ import {
   rmSync,
   statSync,
   unlinkSync,
+  unwatchFile,
+  watchFile,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { agentsMd, libraryGitignore } from './agents-md.ts';
+import { agentsMd, libraryGitignore, PAST_AGENTS_MD } from './agents-md.ts';
 import { CANVAS_FOLDER, isCanvasPath } from './canvas.ts';
 import { CanvasStore } from './canvas-store.ts';
 import { defaultConfig, loadConfig, saveConfig, type LibraryConfig } from './config.ts';
@@ -195,6 +197,7 @@ export class Library extends EventEmitter {
     }
     lib.sync();
     lib.canvases.scan();
+    if (opts.git !== false) lib.refreshAgentsMd();
     if (opts.watch) {
       // What changed while Cabinet was closed goes into the history too, before anything can touch it.
       const changed = ((await lib.git?.changedMarkdown()) ?? []).filter(isLibraryMarkdown);
@@ -202,14 +205,29 @@ export class Library extends EventEmitter {
       if (changed.length) void lib.git!.flush(); // a commit of its own
       lib.watcher = new LibraryWatcher(lib.root, (e) => lib.onWatch(e));
       await lib.watcher.start();
+      lib.watchDocs();
     }
     return lib;
+  }
+
+  /** An AGENTS.md from an older Cabinet makes way for the new one. One that somebody changed is theirs and stays. */
+  private refreshAgentsMd() {
+    const now = agentsMd();
+    const text = readFileSync(this.abs('AGENTS.md'), 'utf8');
+    if (text !== now) {
+      const hash = sha1(text);
+      if (hash !== this.state.get('agentsMd') && !PAST_AGENTS_MD.has(hash)) return;
+      this.writeAtomic('AGENTS.md', now);
+      this.git?.track('AGENTS.md', 'cabinet', 'update AGENTS.md');
+    }
+    this.state.set('agentsMd', sha1(now));
   }
 
   async close() {
     if (this.closed) return;
     this.closed = true;
     this.emit('closed');
+    for (const rel of this.seenDocs.keys()) unwatchFile(this.abs(rel));
     await this.watcher?.stop();
     await this.git?.close();
     this.index.close();
@@ -870,8 +888,26 @@ export class Library extends EventEmitter {
     if (baseHash !== undefined && baseHash !== this.readDoc(rel).hash) throw new StaleError(what);
     this.writeAtomic(rel, JSON.stringify(value, null, 2) + '\n');
     this.docs.delete(rel);
+    if (this.seenDocs.has(rel)) this.seenDocs.set(rel, this.readDoc(rel).hash);
     this.git?.track(rel, author, note);
     this.emitEvent({ kind, path: rel, origin: 'app', author });
+  }
+
+  /** The JSON files in `.cabinet` that are watched, each with its hash when it was last written or noticed. */
+  private seenDocs = new Map<string, string>();
+
+  /** Kinds and Home also change outside this process: by hand, or by an agent that runs its own Cabinet. */
+  private watchDocs() {
+    for (const [rel, kind] of [[KINDS_FILE, 'kinds'], [LAYOUT_FILE, 'layout']] as const) {
+      this.seenDocs.set(rel, this.readDoc(rel).hash);
+      watchFile(this.abs(rel), { interval: 1000, persistent: false }, () => {
+        const { hash } = this.readDoc(rel);
+        if (this.closed || hash === this.seenDocs.get(rel)) return;
+        this.seenDocs.set(rel, hash);
+        this.git?.track(rel, 'you', `change ${rel} (external)`);
+        this.emitEvent({ kind, path: rel, origin: 'disk' });
+      });
+    }
   }
 
   /** The kinds items can be of: Cabinet's own until the owner changes them. */

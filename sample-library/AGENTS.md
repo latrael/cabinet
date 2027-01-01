@@ -1,7 +1,7 @@
 # AGENTS.md — how this Cabinet library works
 
-This folder is a **Cabinet** library: the owner's personal collection of ideas, notes and saved sources,
-stored as plain Markdown files with YAML frontmatter. Cabinet (the app) indexes these files;
+This folder is a **Cabinet** library: the owner's home base. Their notes, projects, ideas, daily notes, tasks
+and saved sources are plain Markdown files with YAML frontmatter. Cabinet (the app) indexes these files;
 the files are the source of truth. If you are an AI agent with file access, read this first.
 If you can, prefer the Cabinet MCP server (`cabinet mcp`), which keeps the index and git history tidy.
 
@@ -10,12 +10,13 @@ If you can, prefer the Cabinet MCP server (`cabinet mcp`), which keeps the index
 | Folder | Contains |
 | --- | --- |
 | `notes/` | The owner's own notes (`type: note`), in folders they make, such as `notes/Econ 101/Week 1/`. Notes in `notes/Templates/` are templates. |
+| `notes/Daily/` | One note per day, `notes/Daily/2026-12-31.md`. |
 | `sources/` | Saved things: `article`, `link`, `quote`, `text`, `video`, `image`, `pdf`, `audio`. |
 | `profile.md` | "How I work": the owner's short profile. Agents read it with `get_profile` and may only *suggest* edits with `suggest_profile_edit`; never edit it directly. |
 | `projects/`, `collections/` | Legacy folders from older versions (`type: project`, `type: collection`). Not used for new items. |
 | `canvases/` | Canvases as JSON Canvas files (`<slug>.canvas`, https://jsoncanvas.org). A library item is a `file` node whose `file` is the item's `.md` path. Read them with the MCP tools `list_canvases` and `get_canvas`, and change them with `add_to_canvas` and `remove_from_canvas` (see below) rather than editing the files. If you must edit one by hand, keep ids, node order and unknown properties. `cabinetName`, `cabinetStyle` and `cabinetLinkNotes` are Cabinet's. When a canvas has `cabinetLinkNotes: true`, Cabinet writes its arrows between notes as `[[links]]` into a `## Canvas links` section of each note and rewrites that section whenever the canvas changes: don't edit it by hand; draw or remove the arrow instead. |
 | `attachments/YYYY/MM/` | Binary files (images, PDFs, audio). |
-| `.cabinet/` | App config. `index.sqlite`, `cache/`, `thumbs/`, `secrets.json` are generated/private — never edit them. |
+| `.cabinet/` | `kinds.json` (the kinds and their fields) and `layout.json` (Home and the pins), see below. `index.sqlite`, `state.sqlite`, `cache/`, `thumbs/`, `secrets.json` are generated or private: never edit them. |
 
 ## Frontmatter
 
@@ -35,9 +36,31 @@ captured_via: web     # web | device | email | telegram | nabilcode | mcp:<agent
 attachment: attachments/2026/11/abc-photo.jpg
 cover: attachments/2026/11/abc-cover.jpg
 extraction: ok        # ok | failed | manual
+kind: project         # optional, what it is to the owner: an id from .cabinet/kinds.json
+stage: Active         # the fields of that kind are keys of their own
+next: Glue the last three ribs
+people: ["[[mina-okafor]]"]
 ```
 
 Cabinet fills in `title`, `summary`, `tags` and `category` by itself after a capture; each change is a git commit authored `cabinet`.
+
+## Kinds and fields
+
+`.cabinet/kinds.json` lists the kinds the owner sorts things into, each with its fields. Without that file
+Cabinet uses its own: project (stage: Active, Parked, Done); idea (stage: Up next, Growing, Pocketed, Filed); class (stage: In progress, Finished); reading (stage: To read, Reading, Read); person. An item without `kind:` gets the one for its type: an article is `reading`, a note is a `note`.
+Each field is a frontmatter key of its own: `select` takes one of its options, spelled as in the file; `date` is `2026-12-31`;
+`progress` is `"3/15"`; `items` is a list of `"[[slug]]"`; `text`, `url` and `number` are what they say.
+
+## Days and tasks
+
+- A daily note is `notes/Daily/<date>.md` with `type: note`, `kind: day` and the date in words as its title ("December 31, 2026"). Add at the end; never rewrite what is there.
+- A task is a checkbox in any note: `- [ ] Call the framer due:2026-12-31`, or `due:2026-12` for some time that month. Done is `- [x]`. Cabinet gathers them from all notes except `## Content`.
+
+## Home
+
+`.cabinet/layout.json` holds `pins` (the sidebar) and `home`, columns of blocks. Both point at things by ref: `item:<id>`, `kind:project`, `canvas:main`,
+`day:2026-12-31`, `folder:Econ 101`, `search:stage:parked`, or a place such as `today` or `tasks`. Change it only when the owner asks, with `edit_home` if you can.
+By hand, keep the ids and everything you don't know.
 
 ## Body
 
@@ -45,6 +68,8 @@ Cabinet fills in `title`, `summary`, `tags` and `category` by itself after a cap
   `- [04:12](https://youtu.be/ID?t=252) what happens here`.
 - Links: `[[slug]]`, `[[slug|label]]`, embeds `![[attachments/2026/11/x.jpg]]`. Slugs are file names without `.md` and are unique across folders.
   `![[slug]]` shows another note in place, and `[[Econ 101/Week 1/]]` (with the slash at the end) links to a folder of notes.
+  In the app, typing `@` picks something to link and writes the same `[[slug]]`.
+- Coloured blocks: a quote that starts with `> [!green] Title`. Colours: green, purple, gold, blue, orange, teal, pink, red, gray. Two in a row that start with `> [!green|half] Title` stand side by side.
 - Notes can have equations: `$MR = MC$` in a line, `$$ ... $$` on their own lines.
 - `## Related` lists connections: `- [[slug]]: why they connect`. Cabinet adds up to three itself for new items.
 
@@ -53,6 +78,7 @@ Cabinet fills in `title`, `summary`, `tags` and `category` by itself after a cap
 1. Never change `id` or `created`. Update `updated` when you edit.
 2. Don't overwrite the owner's notes. Append, or propose changes.
 3. This is the owner's library, not an agent memory store. Capture or write notes only when the owner asks. To change how the owner wants to be worked with, call `suggest_profile_edit`; the owner accepts or dismisses it.
-4. Canvases: `list_canvases` shows each canvas with its card and arrow counts; `get_canvas` returns its cards (with the item each one shows), groups and labelled arrows in plain JSON. `add_to_canvas` places library items or text cards in a free spot (next to the card they connect to) and can join them to existing cards with a labelled arrow such as "Supports" or "Derives from". It never moves or removes what is already there, and an item already on the canvas is not added twice. `remove_from_canvas` takes cards, group frames and arrows off; the library items stay.
-5. Delete only what the owner asks you to delete, with `delete_item` or `delete_canvas` rather than by removing files. Both need the `hash` you read and commit the last version to git first.
-6. Every change is auto-committed to git with its author, so the owner can review and revert.
+4. Something you noticed by yourself goes in `leave_find`, where the owner keeps or dismisses it. Nothing personal or sensitive: no health, money or other people's business.
+5. Canvases: `list_canvases` shows each canvas with its card and arrow counts; `get_canvas` returns its cards (with the item each one shows), groups and labelled arrows in plain JSON. `add_to_canvas` places library items or text cards in a free spot (next to the card they connect to) and can join them to existing cards with a labelled arrow such as "Supports" or "Derives from". It never moves or removes what is already there, and an item already on the canvas is not added twice. `remove_from_canvas` takes cards, group frames and arrows off; the library items stay.
+6. Delete only what the owner asks you to delete, with `delete_item` or `delete_canvas` rather than by removing files. Both need the `hash` you read and commit the last version to git first.
+7. Every change is auto-committed to git with its author, so the owner can review and revert.
