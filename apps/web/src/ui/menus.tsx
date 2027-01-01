@@ -1,6 +1,7 @@
-import type { ReactElement, ReactNode } from 'react';
+import { useRef, type ReactElement, type ReactNode } from 'react';
 import { ContextMenu, DropdownMenu } from 'radix-ui';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { afterMenu } from '../lib/focus.ts';
 import './ui.css';
 
 export type MenuEntry =
@@ -68,12 +69,14 @@ function Entries({ entries, kind }: { entries: MenuEntry[]; kind: 'dropdown' | '
 
 /** A menu that opens from any button: `<Menu entries={…}><IconButton … /></Menu>`. */
 export function Menu({ entries, children, align = 'start', onOpen }: { entries: MenuEntry[]; children: ReactElement; align?: 'start' | 'center' | 'end'; onOpen?: (open: boolean) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <DropdownMenu.Root onOpenChange={onOpen}>
-      <DropdownMenu.Trigger asChild>{children}</DropdownMenu.Trigger>
+      <DropdownMenu.Trigger ref={button} asChild>
+        {children}
+      </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        {/* Renaming puts the cursor in a field; giving focus back to the button would take it away again. */}
-        <DropdownMenu.Content align={align} sideOffset={5} collisionPadding={8} className="ui-menu" onClick={(e) => e.stopPropagation()} onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenu.Content align={align} sideOffset={5} collisionPadding={8} className="ui-menu" onClick={(e) => e.stopPropagation()} onCloseAutoFocus={(e) => afterMenu(e, button.current)}>
           <Entries entries={entries} kind="dropdown" />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -96,7 +99,7 @@ export function RightClick({ entries, children }: { entries: MenuEntry[]; childr
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className="ui-menu" collisionPadding={8} onClick={(e) => e.stopPropagation()} onCloseAutoFocus={(e) => e.preventDefault()}>
+        <ContextMenu.Content className="ui-menu" collisionPadding={8} onClick={(e) => e.stopPropagation()} onCloseAutoFocus={(e) => afterMenu(e)}>
           <Entries entries={entries} kind="context" />
         </ContextMenu.Content>
       </ContextMenu.Portal>

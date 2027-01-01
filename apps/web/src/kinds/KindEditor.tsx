@@ -6,13 +6,15 @@ import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, ChevronRight, CircleDot,
 import { cleanKinds, COLORS, fieldList, FIELD_TYPES, NOTE_KIND, type Color, type FieldType, type Kind } from '@cabinet/core/kinds';
 import { ITEM_TYPES } from '@cabinet/core/types';
 import { ApiError } from '../lib/api.ts';
-import { kindsQuery, ofKindQuery, saveKinds, setFrontmatter, useKindsView, usePins, type KindsView } from '../lib/base.ts';
+import { changeHome } from '../home/save.ts';
+import { changePins, kindsQuery, ofKindQuery, saveKinds, setFrontmatter, today, useKindsView, usePins, type KindsView } from '../lib/base.ts';
+import { afterDialog } from '../lib/focus.ts';
 import { useHere } from '../lib/go.tsx';
 import { KIND_ICONS } from '../lib/icons.ts';
 import { setUi, toast, useUi } from '../lib/store.ts';
 import { Menu } from '../ui/menus.tsx';
 import { Button, Check, IconButton, Tile } from '../ui/ui.tsx';
-import { draftOf, emptyDraft, folderOf, isFixed, kindFrom, moved, newKey, pluralOf, problemsOf, renamedOptions, STARTERS, starterDraft, withKind, type Draft, type DraftField, type DraftOption } from './draft.ts';
+import { draftOf, emptyDraft, folderOf, isFixed, kindFrom, moved, newKey, pluralOf, problemsOf, renamedOptions, renameInHome, renameInSearch, STARTERS, starterDraft, withKind, type Draft, type DraftField, type DraftOption } from './draft.ts';
 import './editor.css';
 
 /** Change a kind, or make a new one. Opened with `openKindEditor`. */
@@ -39,6 +41,7 @@ export function KindEditor() {
             e.preventDefault();
             (e.currentTarget as HTMLElement).focus();
           }}
+          onCloseAutoFocus={afterDialog}
         >
           <Editor key={id} kind={kind} now={data} close={close} onChanged={(v) => (changed.current = v)} />
         </Dialog.Content>
@@ -112,6 +115,11 @@ function Editor({ kind, now, close, onChanged }: { kind?: Kind; now: KindsView; 
   /** Items say the choice by its name, so a new name goes to them too. */
   const carryOver = async (id: string, renames: ReturnType<typeof renamedOptions>) => {
     if (!renames.length) return;
+    changeHome(qc, renameInHome(id, renames));
+    if (pins.pins.some((p) => p.startsWith('search:'))) {
+      const search = (p: string) => (p.startsWith('search:') ? `search:${renameInSearch(p.slice('search:'.length), kind!, base.kinds, renames, today())}` : p);
+      void changePins(qc, (all) => all.map(search));
+    }
     const items = await qc.fetchQuery({ ...ofKindQuery(id), staleTime: 0 });
     for (const item of items) {
       const change: Record<string, unknown> = {};

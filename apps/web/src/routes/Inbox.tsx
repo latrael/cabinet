@@ -321,6 +321,8 @@ function useFile() {
       toast((e as Error).message, { tone: 'error' });
       if (!done.length) return;
     }
+    // From here the list itself knows. One that comes back to the inbox later has to show again.
+    void qc.invalidateQueries({ queryKey: todayQuery.queryKey }).then(() => setGone((g) => new Set([...g].filter((id) => !done.includes(id)))));
     const undo = async () => {
       try {
         for (const id of done) await setItemStatus(id, 'inbox');

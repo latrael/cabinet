@@ -365,8 +365,10 @@ describe('Home and the pins', () => {
     expect(lib.layoutDoc().layout.pins[0]).toBe(`item:${p.id}`);
     expect((await call('edit_home', { op: 'unpin', ref: 'kind:project' })).pins).toEqual(['item:paper-lantern', 'folder:Econ 101']);
     expect(await refused('edit_home', { op: 'unpin', ref: 'kind:idea' })).toMatch(/isn't pinned. Pinned: item:paper-lantern/);
-    // Something deleted can still be unpinned, by what get_home calls it.
+    // Deleting something unpins it. What was deleted elsewhere can still be unpinned, by what get_home calls it.
     lib.delete(p.id);
+    expect((await call('get_home')).pins).toEqual(['folder:Econ 101']);
+    lib.saveLayout({ pins: [`item:${p.id}`, 'folder:Econ 101'] });
     const { pins } = await call('get_home');
     expect(pins[0]).toBe(`item:${p.id}`);
     expect((await call('edit_home', { op: 'unpin', ref: pins[0] })).pins).toEqual(['folder:Econ 101']);

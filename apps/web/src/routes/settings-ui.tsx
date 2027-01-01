@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, Trash2 } from 'lucide-react';
-import { toast } from '../lib/store.ts';
+import { copyText } from '../lib/copy.ts';
 import { Button, IconButton } from '../ui/ui.tsx';
 import './settings.css';
 
@@ -102,12 +102,7 @@ export function Status({ ok, children, ...rest }: { ok?: boolean; children: Reac
   );
 }
 
-export function copy(text: string) {
-  return navigator.clipboard.writeText(text).then(
-    () => toast('Copied'),
-    () => toast('Copy failed. Select the text and copy it by hand.', { tone: 'error' }),
-  );
-}
+export const copy = (text: string) => copyText(text);
 
 export function Snippet({ text }: { text: string }) {
   return (

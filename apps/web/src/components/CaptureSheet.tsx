@@ -8,6 +8,7 @@ import { extractLinks } from '@cabinet/core/links';
 import type { ItemType } from '@cabinet/core/types';
 import { api, thumbUrl, type ItemDetail, type ItemSummary, type RelatedHit } from '../lib/api.ts';
 import { setFrontmatter, useKinds } from '../lib/base.ts';
+import { afterDialog } from '../lib/focus.ts';
 import { itemInfo } from '../lib/go.tsx';
 import { iconOf } from '../lib/icons.ts';
 import { host, MOD, TYPE_ICON, typeName } from '../lib/meta.ts';
@@ -46,6 +47,7 @@ export function CaptureSheet() {
           className="cap"
           aria-describedby={undefined}
           onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={afterDialog}
         >
           {seed && <CaptureForm key={JSON.stringify({ u: seed.url, t: seed.text, f: seed.files?.map((f) => f.name) })} seed={seed} />}
         </Dialog.Content>

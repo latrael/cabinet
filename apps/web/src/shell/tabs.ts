@@ -65,9 +65,10 @@ export function replaceTab(s: TabState, from: TabKey, to: TabKey): TabState {
   return { tabs, active: s.active === from ? to : s.active };
 }
 
+/** Each window keeps its own tabs, also when it is loaded again. A new one starts with those that were used last. */
 function load(): TabState {
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) ?? '') as TabState;
+    const s = JSON.parse(sessionStorage.getItem(STORE) ?? localStorage.getItem(STORE) ?? '') as TabState;
     const tabs = Array.isArray(s.tabs) ? [...new Set(s.tabs.filter((t) => typeof t === 'string' && !!t))] : [];
     return { tabs, active: s.active && tabs.includes(s.active) ? s.active : (tabs[0] ?? null) };
   } catch {
@@ -86,7 +87,7 @@ export function setTabs(next: TabState) {
   if (next === state) return;
   state = next;
   try {
-    localStorage.setItem(STORE, JSON.stringify(next));
+    for (const store of [sessionStorage, localStorage]) store.setItem(STORE, JSON.stringify(next));
   } catch {
     /* private window: tabs last until it closes */
   }

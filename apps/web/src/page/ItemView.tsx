@@ -1,12 +1,13 @@
 // The page of something saved: an article, a video, a PDF, a picture. Its source, why it was saved, what you wrote
 // about it, and the thing itself.
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getSection, setSection } from '@cabinet/core/format';
 import { EditorView } from '@codemirror/view';
 import { AttachmentMedia, composeBody, contentHeading, ItemSourceLine, Markdown, splitBody, VideoPlayer, videoIds } from '../components/ItemContent.tsx';
 import { Editor } from '../editor/Editor.tsx';
 import { api, type Item } from '../lib/api.ts';
+import { useLeaving } from '../lib/leaving.ts';
 import { toast } from '../lib/store.ts';
 import type { NoteActions } from '../notes/actions.ts';
 import { useNoteText, type TextPart } from '../notes/useNoteText.ts';
@@ -84,16 +85,13 @@ function Why({ it, actions }: { it: It; actions: NoteActions }) {
     setWas(saved);
     if (text === was) setText(saved);
   }
-  const latest = useRef(() => {});
-  useEffect(() => {
-    latest.current = () => {
-      const why = text.trim();
-      if (why !== saved.trim()) it.mutate(() => ({ frontmatter: { why: why || null } })).catch(failed);
-    };
-  });
-  useEffect(() => () => latest.current(), []);
+  const keep = () => {
+    const why = text.trim();
+    if (why !== saved.trim()) it.mutate(() => ({ frontmatter: { why: why || null } })).catch(failed);
+  };
+  useLeaving(keep);
   return (
-    <div onBlur={() => latest.current()}>
+    <div onBlur={keep}>
       <Editor value={text} onChange={setText} placeholder="Add your reason. Type [[ to link." excludeId={it.data!.item.id} ariaLabel="Why I saved this" live onOpenLink={(target, opts) => void actions.follow(target, opts)} />
     </div>
   );

@@ -16,7 +16,7 @@ import { dragsWindow } from '../lib/platform.ts';
 import { getUi } from '../lib/store.ts';
 import { readDrafts } from '../notes/drafts.ts';
 import { BesidePanel } from './Beside.tsx';
-import { closeBeside, useBeside } from './beside.ts';
+import { closeBeside, getBeside, useBeside } from './beside.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { Rail } from './Rail.tsx';
 import { Sidebar, SIDEBAR } from './Sidebar.tsx';
@@ -35,6 +35,8 @@ declare module '@tanstack/react-router' {
 
 /** Where the sidebar is a drawer (see shell.css). */
 const PHONE = '(max-width: 760px)';
+/** Where what is beside lies over the page (see shell.css). */
+const NARROW = '(max-width: 1000px)';
 
 /** Text typed in a note that is gone stays open until you say what to do with it. */
 const hasDraft = (key: Ref) => !!tabNote(key) && readDrafts(tabNote(key)!).length > 0;
@@ -59,9 +61,13 @@ function useTabsFollow() {
 
   const goToActive = useCallback(() => void router.navigate({ href: activeHref(), replace: true }), [router]);
 
+  // The page Cabinet opens with gets a tab of its own. It doesn't take the place of the one you were on last time.
+  const first = useRef(true);
   useEffect(() => {
     if (!here) return;
-    setTabs(showTab(getTabs(), here, takeNewTab()));
+    const own = takeNewTab();
+    setTabs(showTab(getTabs(), here, own || first.current));
+    first.current = false;
     rememberPlace(here, href);
   }, [here, href]);
 
@@ -90,14 +96,25 @@ function useTabsFollow() {
     () =>
       onLibraryEvent((e) => {
         const before = getTabs();
-        if (e.kind === 'deleted' && e.id) setTabs(closeTabs(before, (k) => k === `item:${e.id}` && !hasDraft(k)));
-        else if (e.kind === 'folders' && e.oldPath) setTabs(moveFolderTabs(before, e.oldPath, e.path));
+        if (e.kind === 'deleted' && e.id) {
+          const ref = `item:${e.id}`;
+          setTabs(closeTabs(before, (k) => k === ref && !hasDraft(k)));
+          if (getBeside()?.ref === ref && !hasDraft(ref)) closeBeside();
+        } else if (e.kind === 'folders' && e.oldPath) setTabs(moveFolderTabs(before, e.oldPath, e.path));
         if (getTabs().active !== before.active) goToActive();
       }),
     [goToActive],
   );
 
   const show = useCallback((key: Ref) => void router.navigate({ href: placeOf(key) ?? refHref(key) }), [router]);
+  // Where what is beside lies over the page, it makes way for the next one. Not when it was opened along with it.
+  const was = useRef({ href, beside });
+  useEffect(() => {
+    const before = was.current;
+    was.current = { href, beside };
+    if (before.href !== href && beside && before.beside === beside && window.matchMedia(NARROW).matches) closeBeside();
+  }, [beside, href]);
+
   const close = useCallback(
     (which: (key: Ref) => boolean) => {
       const before = getTabs();
@@ -166,6 +183,11 @@ export function Shell() {
       void make(NOTE_KIND, getUi().folder ? { folder: getUi().folder } : {});
     };
     const onClose = (e: Event) => {
+      // What lies over the page goes first: the search, a window, a menu.
+      if (document.querySelector('[role="dialog"][data-state="open"], [role="menu"][data-state="open"]')) {
+        e.preventDefault();
+        return void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      }
       const { tabs, active } = getTabs();
       if (!active || (tabs.length === 1 && active === 'home')) return;
       e.preventDefault();

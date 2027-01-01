@@ -40,7 +40,8 @@ test('a list is filtered and sorted in the address, and opens the way it was loo
 
   await list(page).getByRole('button', { name: /^Parked/ }).click();
   await expect(page).toHaveURL(/where=Parked/);
-  expect(await names(page)).toEqual(['Turntable restoration']);
+  // Sourdough is from before there were stages: it is a project that was paused.
+  expect(await names(page)).toEqual(['Turntable restoration', 'Sourdough']);
   await list(page).getByRole('button', { name: /^All/ }).click();
 
   await list(page).getByRole('button', { name: /^Sorted by/ }).click();

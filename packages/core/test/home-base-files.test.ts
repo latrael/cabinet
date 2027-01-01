@@ -104,6 +104,47 @@ describe('renaming', () => {
   });
 });
 
+describe('Home', () => {
+  it('reads what was written by hand as the text it has to be', () => {
+    const { home, pins } = cleanLayout({
+      pins: ['home', 7, null],
+      home: [
+        {
+          width: 1,
+          blocks: [
+            { id: 'a', type: 'text', title: 2027, text: 42 },
+            { id: 'b', type: 'kind', kind: 'project', view: 'wall', where: { stage: 'Active', year: 2027, tags: ['x'] } },
+            { id: 'c', type: 'kind', kind: ['project'], where: 'active' },
+            { id: 'd', type: 'picture', src: { url: 'x' }, y: '30' },
+          ],
+        },
+      ],
+    });
+    expect(pins).toEqual(['home']);
+    expect(home[0].blocks[0]).toEqual({ id: 'a', type: 'text', title: '2027', text: '42' });
+    expect(home[0].blocks[1]).toEqual({ id: 'b', type: 'kind', kind: 'project', where: { stage: 'Active', year: '2027' } });
+    for (const b of home[0].blocks) {
+      for (const key of ['title', 'text', 'src', 'kind', 'canvas', 'item', 'view'] as const) expect(['string', 'undefined'], `${b.id} ${key}`).toContain(typeof b[key]);
+      expect(['number', 'undefined']).toContain(typeof b.y);
+    }
+  });
+
+  it('loses the pin of what is deleted', async () => {
+    const { lib, note } = await open();
+    const lamp = note('Lamp');
+    const kept = note('Kept');
+    lib.createFolder('Trips/Lisbon');
+    const inside = lib.create({ type: 'note', title: 'Packing', body: '', folder: 'Trips/Lisbon' });
+    const canvas = lib.canvases.create('Main board');
+    lib.saveLayout({ pins: [`item:${lamp.id}`, 'folder:Trips', 'folder:Trips/Lisbon', `item:${inside.id}`, 'folder:Trips 2', `canvas:${canvas.slug}`, `item:${kept.id}`] });
+    lib.delete(lamp.id);
+    lib.canvases.delete(canvas.slug);
+    expect(lib.layoutDoc().layout.pins).toEqual(['folder:Trips', 'folder:Trips/Lisbon', `item:${inside.id}`, 'folder:Trips 2', `item:${kept.id}`]);
+    await lib.deleteFolder('Trips');
+    expect(lib.layoutDoc().layout.pins).toEqual(['folder:Trips 2', `item:${kept.id}`]);
+  });
+});
+
 describe('days', () => {
   it('start when they start, also where there is no midnight or two', () => {
     expect(startOfDay('2026-03-08', 'America/Havana')).toBe('2026-03-08T05:00:00Z'); // 00:00 becomes 01:00

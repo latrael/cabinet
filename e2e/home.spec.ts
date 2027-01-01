@@ -144,7 +144,7 @@ test('blocks can be added, changed, renamed and removed, and Undo puts them back
   await expect.poll(async () => (await order())[1]).toMatch(/^today work list/);
 
   await button(page, 'Done').click();
-  await expect(page.getByTestId('home').getByRole('link', { name: 'sourdough' })).toBeVisible();
+  await expect(at(page, 'text-1').getByRole('link', { name: 'sourdough' })).toBeVisible();
 });
 
 test('pictures and columns take the size they are given', async ({ page }) => {

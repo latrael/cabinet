@@ -90,8 +90,10 @@ function dropped(e: DragEvent): Ref | null {
 const takes = (e: DragEvent) => e.dataTransfer.types.includes(REF_MIME) || e.dataTransfer.types.includes(LIBRARY_ITEM_MIME);
 
 function Pinned() {
-  const { pins, place } = usePins();
-  const info = useRefs(pins);
+  const { pins: all, place } = usePins();
+  const info = useRefs(all);
+  // What was deleted somewhere else is still in the file.
+  const pins = all.filter((ref) => !info(ref).missing);
   /** Where it would go: before this pin, or `end`. */
   const [at, setAt] = useState<Ref | 'end' | null>(null);
   const over = (e: DragEvent, ref?: Ref) => {

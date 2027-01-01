@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Dialog } from 'radix-ui';
+import { afterDialog } from '../lib/focus.ts';
 import { Button } from '../ui/ui.tsx';
 import '../page/page.css';
 
@@ -29,7 +30,11 @@ export function ConflictDialog({
     <Dialog.Root open={!!conflict}>
       <Dialog.Portal>
         <Dialog.Overlay className="pg-veil" />
-        <Dialog.Content aria-describedby="conflict-desc" className="pg-dialog pg-ask" data-testid="conflict-dialog">
+        <Dialog.Content aria-describedby="conflict-desc" className="pg-dialog pg-ask" data-testid="conflict-dialog" onOpenAutoFocus={(e) => {
+            // It can open in the middle of a sentence: with a button focused, the next space would press it.
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).focus();
+          }} onCloseAutoFocus={afterDialog}>
           <Dialog.Title>This changed while you were editing</Dialog.Title>
           <p id="conflict-desc">
             “{conflict?.current.title}” was edited somewhere else (another editor, an agent, or a sync) after you opened it. Nothing has been overwritten. Choose which version to keep.

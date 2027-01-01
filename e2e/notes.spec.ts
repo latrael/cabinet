@@ -348,12 +348,18 @@ const cutOff = async (page: Page) => {
 
 test('a title typed offline is kept and saved later', async ({ page }) => {
   await make(page, { title: 'Draft title', body: 'Some text.' });
-  const back = await cutOff(page);
+  const url = page.url();
+  // Really away: `page.route` doesn't catch what is sent while the page closes.
+  await srv.stop();
   await title(page).fill('Better title');
   await page.keyboard.press('Enter');
   await expect(pane(page).getByText('Offline, kept on this device')).toBeVisible();
   // Closed before the server answers, then opened again: it is still there, and still on its way.
-  await page.reload();
+  await page.goto('about:blank');
+  srv = await startCabinet(lib.dir, srv.port);
+  expect(existsSync(join(lib.dir, 'notes/better-title.md'))).toBe(false);
+  const back = await cutOff(page);
+  await page.goto(url);
   await expect(title(page)).toHaveValue('Better title');
   await back();
   await expect.poll(() => existsSync(join(lib.dir, 'notes/better-title.md'))).toBe(true);

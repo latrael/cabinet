@@ -1,6 +1,8 @@
 // A kind while it is being edited: what is on screen, what is wrong with it, and the kinds to save. Pure.
 import { COLORS, FIXED_KINDS, RESERVED_KEYS, toKey, type Color, type FieldType, type Kind, type KindField } from '@cabinet/core/kinds';
+import { parseFind, writeFilter } from '@cabinet/core/find';
 import { cleanFolderPath } from '@cabinet/core/notes';
+import type { Op } from '../home/ops.ts';
 
 export interface DraftOption {
   key: number;
@@ -171,6 +173,35 @@ export function withKind(kinds: Kind[], kind: Kind, before: string | null): Kind
 /** Choices that got another name: what items say has to change with them. */
 export function renamedOptions(d: Draft): Array<{ field: string; from: string; to: string }> {
   return d.fields.flatMap((f) => (f.id && f.type === 'select' ? f.options.flatMap((o) => (o.was && o.name.trim() && o.was !== o.name.trim() ? [{ field: f.id!, from: o.was, to: o.name.trim() }] : [])) : []));
+}
+
+/** Home's blocks ask for a stage by its name, so they follow. */
+export const renameInHome =
+  (kind: string, renames: ReturnType<typeof renamedOptions>): Op =>
+  (home) =>
+    home.map((c) => ({
+      ...c,
+      blocks: c.blocks.map((b) => {
+        if (b.type !== 'kind' || b.kind !== kind || !b.where) return b;
+        const where = Object.fromEntries(Object.entries(b.where).map(([field, v]) => [field, renames.find((r) => r.field === field && r.from.toLowerCase() === String(v).toLowerCase())?.to ?? v]));
+        return { ...b, where };
+      }),
+    }));
+
+/** A pinned search for a stage that is called something else now. `kinds`: as they were. */
+export function renameInSearch(text: string, kind: Kind, kinds: Kind[], renames: ReturnType<typeof renamedOptions>, today: string): string {
+  const { filters } = parseFind(text, kinds, today);
+  const asked = filters.filter((f) => f.key === 'kind' && !f.not).map((f) => f.value);
+  if (asked.length && !asked.includes(kind.id)) return text;
+  const says = (k: Kind, field: string, value: string) => !!k.fields.find((f) => f.id === field)?.options?.some((o) => o.name.toLowerCase() === value.toLowerCase());
+  let out = text;
+  for (const f of [...filters].reverse()) {
+    const to = renames.find((r) => (f.key === r.field || (f.key === 'stage' && r.field === kind.groupBy)) && r.from.toLowerCase() === f.value.toLowerCase());
+    // Another kind still has one called that, and the search is for both.
+    if (!to || (!asked.length && kinds.some((k) => k.id !== kind.id && says(k, f.key === 'stage' ? (k.groupBy ?? '') : f.key, f.value)))) continue;
+    out = out.slice(0, f.at[0]) + (f.not ? '-' : '') + writeFilter(f.key, to.to) + out.slice(f.at[1]);
+  }
+  return out;
 }
 
 export const isFixed = (d: Pick<Draft, 'id'>) => !!d.id && FIXED_KINDS.includes(d.id);

@@ -12,7 +12,7 @@ import type { TaskView } from '../lib/base.ts';
 import { usePins } from '../lib/base.ts';
 import { activeHref, refHref, refOf } from '../lib/go.tsx';
 import { NO_COVER } from '../lib/pictures.ts';
-import { toast } from '../lib/store.ts';
+import { copyText } from '../lib/copy.ts';
 import { useNoteActions } from '../notes/actions.ts';
 import type { SaveState } from '../notes/useNoteText.ts';
 import { closeBeside, openBeside } from '../shell/beside.ts';
@@ -258,11 +258,7 @@ function usePageEntries({ summary }: PageModel, canMove: boolean): MenuEntry[] {
     {
       label: 'Copy link',
       icon: Copy,
-      run: () =>
-        void navigator.clipboard.writeText(new URL(refHref(ref, summary), location.href).href).then(
-          () => toast('Copied the link', { tone: 'ok' }),
-          () => toast('Couldn’t copy the link', { tone: 'error' }),
-        ),
+      run: () => void copyText(new URL(refHref(ref, summary), location.href).href, 'Copied the link'),
     },
   ];
 }

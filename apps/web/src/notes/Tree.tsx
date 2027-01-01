@@ -5,9 +5,9 @@ import { kindOf } from '@cabinet/core/kinds';
 import { folderName, isInFolder, parentFolder, TEMPLATES_FOLDER, type NoteEntry, type NotesTree } from '@cabinet/core/notes';
 import { api, type SearchHit } from '../lib/api.ts';
 import { useKinds } from '../lib/base.ts';
+import { copyText } from '../lib/copy.ts';
 import { dragRef, howOf, useGo, type How } from '../lib/go.tsx';
 import { MOD } from '../lib/meta.ts';
-import { toast } from '../lib/store.ts';
 import { MenuButton, RightClick, type MenuEntry } from '../ui/menus.tsx';
 import { IconButton, Tile } from '../ui/ui.tsx';
 import type { NoteActions } from './actions.ts';
@@ -349,12 +349,7 @@ function NoteTile({ note }: { note: NoteEntry }) {
   return <Tile icon={kind.icon} color={kind.color} size="xs" />;
 }
 
-function copyLink(target: string) {
-  void navigator.clipboard.writeText(`[[${target}]]`).then(
-    () => toast(`Copied [[${target}]]`, { tone: 'ok' }),
-    () => toast('Couldn’t copy the link', { tone: 'error' }),
-  );
-}
+const copyLink = (target: string) => void copyText(`[[${target}]]`, `Copied [[${target}]]`);
 
 /** A name being typed in the tree. Enter and leaving the field keep it, Esc doesn't (`null`). */
 function NameField({ initial, label, placeholder, onDone }: { initial: string; label: string; placeholder?: string; onDone: (value: string | null) => void }) {

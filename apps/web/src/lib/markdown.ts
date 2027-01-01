@@ -502,7 +502,7 @@ export function renderMarkdown(md: string, resolve: Resolver, opts: RenderOption
     },
   });
   const html = opts.note ? marked.parser(arrange(marked.lexer(md) as Block[], 0, { columns: true })) : (marked.parse(md, { async: false }) as string);
-  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'loading'] }).replace(/<span data-slot="(\d+)"><\/span>/g, (_, n) => slots[Number(n)] ?? '');
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'loading'], FORBID_TAGS: ['style'] }).replace(/<span data-slot="(\d+)"><\/span>/g, (_, n) => slots[Number(n)] ?? '');
 }
 
 /**

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DAY_KIND } from '@cabinet/core/kinds';
-import { ApiError, type Item } from '../lib/api.ts';
+import { refused, type Item } from '../lib/api.ts';
 import { onLibraryEvent } from '../lib/events.ts';
 import { holdText } from '../lib/open-text.ts';
 import { toast } from '../lib/store.ts';
 import type { useItem } from '../lib/useItem.ts';
-import { dropDrafts, readDrafts, sameText, toEdit, writeDraft } from './drafts.ts';
+import { dropDrafts, holdView, leftDrafts, newView, readDrafts, sameText, toEdit, writeDraft } from './drafts.ts';
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
@@ -36,13 +36,17 @@ interface NoteTextOptions {
   also?: string;
 }
 
-/** The server understood the request and said no, so sending it again won't help. */
-const refused = (e: unknown): e is ApiError => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
-
 /** What an open note starts with: edits left in the browser by an earlier visit, or the note as it is. */
-export function startingPoint(id: string, item: { title: string; body: string }) {
-  const drafts = readDrafts(id);
+export function startingPoint(id: string, item: { title: string; body: string }, merge?: NoteTextOptions['merge']) {
+  // What is open twice keeps its own text in both, until one of them is closed.
+  const drafts = merge ? leftDrafts(id) : readDrafts(id);
   const saved = (d: (typeof drafts)[number]) => sameText(d.text, item.body) && (d.title === d.baseTitle || d.title === item.title);
+  const left = drafts.filter((d) => !saved(d));
+  if (merge && left.length) {
+    // It was open twice: everything that was typed goes in, the oldest first.
+    const text = left.reduceRight((now, d) => merge(d.base, d.text, now), item.body);
+    return { text: toEdit(text), base: item.body, name: left.find((d) => d.title !== d.baseTitle)?.title ?? null, used: drafts.map((d) => d.key) };
+  }
   // One draft at a time. Another that is left comes up the next time the note opens.
   const draft = drafts.find((d) => !saved(d));
   const used = drafts.filter((d) => d === draft || saved(d)).map((d) => d.key);
@@ -63,7 +67,8 @@ export function useNoteText(it: ReturnType<typeof useItem>, { part = WHOLE, merg
   const item = it.data!.item;
   const id = item.id;
   const body = part.read(item);
-  const [initial] = useState(() => startingPoint(id, { title: item.title, body }));
+  const [view] = useState(newView);
+  const [initial] = useState(() => startingPoint(id, { title: item.title, body }, merge));
   const [text, setText] = useState(initial.text);
   /** The title as typed, or null when it is the note's own. */
   const [name, setName] = useState<string | null>(initial.name);
@@ -95,9 +100,10 @@ export function useNoteText(it: ReturnType<typeof useItem>, { part = WHOLE, merg
   const unsaved = useCallback(() => !sameText(now.current, base.current) || newName() !== null, [newName]);
 
   const keepDraft = useCallback(() => {
-    if (owners.get(id) !== me.current) return true;
-    return writeDraft(id, unsaved() ? { text: now.current, base: base.current, title: newName() ?? baseName.current, baseTitle: baseName.current } : null);
-  }, [id, newName, unsaved]);
+    // One that can be open twice has text of its own in both.
+    if (!merging.current && owners.get(id) !== me.current) return true;
+    return writeDraft(id, unsaved() ? { text: now.current, base: base.current, title: newName() ?? baseName.current, baseTitle: baseName.current } : null, view);
+  }, [id, newName, unsaved, view]);
 
   const save = useCallback((): Promise<void> => {
     if (timer.current) clearTimeout(timer.current);
@@ -243,7 +249,16 @@ export function useNoteText(it: ReturnType<typeof useItem>, { part = WHOLE, merg
     if (before !== me.current) handed.current = before?.sending ?? null;
     owners.set(id, me.current);
     mounted.current = true;
-    if (keepDraft()) dropDrafts(id, initial.used);
+    const used = [...initial.used];
+    if (merging.current) {
+      // What was on screen a moment ago (Home, before its day opened in full) closed with text that isn't saved.
+      const left = leftDrafts(id).filter((d) => !used.includes(d.key) && !sameText(d.text, base.current));
+      for (const d of left.reverse()) now.current = toEdit(merging.current(d.base, d.text, now.current));
+      if (left.length) setText(now.current);
+      used.push(...left.map((d) => d.key));
+    }
+    if (keepDraft()) dropDrafts(id, used, view);
+    const close = holdView(view);
     void save();
     const flush = () => void save();
     // Deleted, and back again: moved by another program, or restored.
@@ -252,12 +267,13 @@ export function useNoteText(it: ReturnType<typeof useItem>, { part = WHOLE, merg
     window.addEventListener('online', flush);
     return () => {
       mounted.current = false;
+      close();
       back();
       window.removeEventListener('pagehide', flush);
       window.removeEventListener('online', flush);
       void save();
     };
-  }, [id, initial, keepDraft, save]);
+  }, [id, initial, keepDraft, save, view]);
 
   // A task ticked or added from a list goes into this text.
   const day = (item.frontmatter as Record<string, unknown>).kind === DAY_KIND ? item.slug : null;

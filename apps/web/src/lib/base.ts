@@ -3,11 +3,11 @@ import { useSyncExternalStore } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { dayOf } from '@cabinet/core/days';
 import { DEFAULT_KINDS, type Kind } from '@cabinet/core/kinds';
-import { defaultLayout, type HomeColumn, type Layout, type Ref } from '@cabinet/core/layout';
+import type { Layout, Ref } from '@cabinet/core/layout';
 import type { FindQuery } from '@cabinet/core/find';
 import { appendTask, changeTask as changeTaskIn, type TaskChange } from '@cabinet/core/tasks';
 import type { Task } from '@cabinet/core/types';
-import { api, type ItemDetail, type ItemSummary, type SearchHit } from './api.ts';
+import { api, ApiError, type ItemDetail, type ItemSummary, type SearchHit } from './api.ts';
 import { editOpenText } from './open-text.ts';
 import { toast } from './store.ts';
 
@@ -50,6 +50,8 @@ export function learn(items: ReadonlyArray<ItemSummary | undefined | null>) {
   for (const i of items) if (i) known.set(i.id, i);
 }
 export const knownItem = (id: string): ItemSummary | undefined => known.get(id);
+/** It was deleted. */
+export const forget = (id: string) => void known.delete(id);
 
 /** Items by id, for lists that only have ids (tabs, pins). What was deleted is missing from the answer. */
 export function useSummaries(ids: string[]): { get: (id: string) => ItemSummary | undefined; ready: boolean } {
@@ -82,6 +84,8 @@ export const kindsQuery = { queryKey: ['kinds'] as const, queryFn: () => api<Kin
 export function useKinds(): Kind[] {
   return useQuery({ ...kindsQuery, select: (d) => d.kinds }).data ?? DEFAULT_KINDS;
 }
+/** Until then the kinds are Cabinet's own, and one of yours seems not to exist. */
+export const useKindsReady = (): boolean => useQuery(kindsQuery).isSuccess;
 export function useKindsView(): KindsView {
   return useQuery(kindsQuery).data ?? { kinds: DEFAULT_KINDS, hash: '', counts: {}, suggested: {} };
 }
@@ -101,7 +105,7 @@ export const refuseKind = (ids: string[]) => api('/api/kinds/assign', { method: 
 export const ofKindQuery = (kind: string) => ({
   queryKey: ['items', 'kind', kind] as const,
   queryFn: async () => {
-    const { items } = await api<{ items: ItemSummary[] }>(`/api/items?${q({ kind, status: 'inbox,library', sort: 'updated', limit: 2000 })}`);
+    const { items } = await api<{ items: ItemSummary[] }>(`/api/items?${q({ kind, status: 'inbox,library', sort: 'updated', limit: 20_000 })}`);
     learn(items);
     return items;
   },
@@ -135,49 +139,65 @@ export const layoutQuery = {
   staleTime: 30_000,
 };
 
-/** Shows the change at once, then saves it. Goes back to what the server has when that fails. */
-export async function saveLayout(qc: QueryClient, patch: { pins?: Ref[]; home?: HomeColumn[] }) {
-  await qc.cancelQueries({ queryKey: layoutQuery.queryKey });
-  qc.setQueryData<LayoutView>(layoutQuery.queryKey, (v) => v && { ...v, layout: { ...v.layout, ...patch } });
-  try {
-    const v = await api<LayoutView>('/api/layout', { method: 'PUT', json: patch });
-    learn(Object.values(v.items));
-    qc.setQueryData(layoutQuery.queryKey, v);
-  } catch (e) {
-    toast(`Couldn’t save that: ${(e as Error).message}`, { tone: 'error', ms: 6000 });
-    void qc.invalidateQueries({ queryKey: layoutQuery.queryKey });
-  }
-}
+type PinChange = (pins: Ref[]) => Ref[];
+/** What isn't saved yet, and the save that is going on. They go one after another. */
+let waiting: PinChange[] = [];
+let saving: Promise<void> = Promise.resolve();
+const withWaiting = (v: LayoutView): LayoutView => ({ ...v, layout: { ...v.layout, pins: waiting.reduce((pins, fn) => fn(pins), v.layout.pins) } });
 
-export function useLayout() {
-  const qc = useQueryClient();
-  const data = useQuery(layoutQuery).data;
-  return {
-    ready: !!data,
-    layout: data?.layout ?? { ...defaultLayout(), home: [] },
-    items: data?.items ?? {},
-    save: (patch: { pins?: Ref[]; home?: HomeColumn[] }) => saveLayout(qc, patch),
+/**
+ * Change what is pinned. It shows at once. The change is made again on what the server has, so pins that came from
+ * somewhere else meanwhile stay, and so do those this page hasn't heard of yet. Doing it twice has to be the same as once.
+ */
+export function changePins(qc: QueryClient, change: PinChange): Promise<void> {
+  const key = layoutQuery.queryKey;
+  waiting = [...waiting, change];
+  qc.setQueryData<LayoutView>(key, (v) => v && withWaiting(v));
+  const save = async () => {
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const base = (attempt === 0 && qc.getQueryData<LayoutView>(key)) || (await api<LayoutView>('/api/layout'));
+        try {
+          const saved = await api<LayoutView>('/api/layout', { method: 'PUT', json: { pins: change(base.layout.pins), baseHash: base.hash } });
+          learn(Object.values(saved.items));
+          waiting = waiting.filter((fn) => fn !== change);
+          await qc.cancelQueries({ queryKey: key });
+          qc.setQueryData(key, withWaiting(saved));
+          return;
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 409) || attempt >= 5) throw e;
+        }
+      }
+    } catch (e) {
+      waiting = waiting.filter((fn) => fn !== change);
+      toast(`Couldn’t save that: ${(e as Error).message}`, { tone: 'error', ms: 6000 });
+      void qc.invalidateQueries({ queryKey: key });
+    }
   };
+  return (saving = saving.then(save));
 }
 
 /** Pinned in the sidebar or not, and the way to change it. */
 export function usePins() {
-  const { layout, save } = useLayout();
-  const pins = layout.pins;
+  const qc = useQueryClient();
+  const pins = useQuery(layoutQuery).data?.layout.pins ?? NO_PINS;
   return {
     pins,
     isPinned: (ref: Ref) => pins.includes(ref),
-    toggle: (ref: Ref) => save({ pins: pins.includes(ref) ? pins.filter((p) => p !== ref) : [...pins, ref] }),
+    toggle: (ref: Ref) => changePins(qc, pins.includes(ref) ? (all) => all.filter((p) => p !== ref) : (all) => (all.includes(ref) ? all : [...all, ref])),
     /** Put a ref right before another one, or at the end. */
     place: (ref: Ref, before?: Ref) => {
       if (ref === before) return;
-      const rest = pins.filter((p) => p !== ref);
-      const at = before ? rest.indexOf(before) : -1;
-      rest.splice(at < 0 ? rest.length : at, 0, ref);
-      void save({ pins: rest });
+      void changePins(qc, (all) => {
+        const rest = all.filter((p) => p !== ref);
+        const at = before ? rest.indexOf(before) : -1;
+        rest.splice(at < 0 ? rest.length : at, 0, ref);
+        return rest;
+      });
     },
   };
 }
+const NO_PINS: Ref[] = [];
 
 // ------------------------------------------------------------ tasks
 

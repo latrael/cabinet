@@ -1,5 +1,5 @@
 // The blocks Home is made of. Each one reads what it shows itself, and stays away when that is nothing.
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactElement } from 'react';
+import { Component, memo, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { GripVertical, Image as ImageIcon, Plus, Sparkles, X } from 'lucide-react';
 import type { Kind } from '@cabinet/core/kinds';
@@ -14,10 +14,12 @@ import { DayNote } from '../days/DayNote.tsx';
 import { Month } from '../days/Month.tsx';
 import { api, canvasesQuery, todayQuery, type ItemDetail } from '../lib/api.ts';
 import { deckQuery, layoutQuery, learn, ofKindQuery, useKinds, useToday } from '../lib/base.ts';
+import { useLeaving } from '../lib/leaving.ts';
 import { dragRef, itemInfo, REF_MIME, RefLink, refOf, useGo, useRefs, type RefInfo } from '../lib/go.tsx';
 import { clamp } from '../lib/panel.ts';
 import { printOf } from '../lib/pictures.ts';
 import { openPalette } from '../lib/store.ts';
+import { useNoteActions } from '../notes/actions.ts';
 import { TaskRow } from '../tasks/TaskRow.tsx';
 import { RightClick } from '../ui/menus.tsx';
 import { PicturePicker } from '../ui/PicturePicker.tsx';
@@ -474,17 +476,16 @@ function TextField({ block }: Props) {
   const [typed, setTyped] = useState<string | null>(null);
   const text = typed ?? block.text ?? '';
   const el = useRef<HTMLTextAreaElement>(null);
-  const keep = useRef(() => {});
+  const keep = () => {
+    if (typed === null) return;
+    change(patch(block.id, { text: typed }));
+    setTyped(null);
+  };
+  useLeaving(keep);
   useEffect(() => {
-    keep.current = () => {
-      if (typed === null) return;
-      change(patch(block.id, { text: typed }));
-      setTyped(null);
-    };
-    const t = setTimeout(() => keep.current(), 600);
+    const t = setTimeout(keep, 600);
     return () => clearTimeout(t);
   });
-  useEffect(() => () => keep.current(), []);
   // As tall as what is in it.
   useEffect(() => {
     el.current!.style.height = 'auto';
@@ -499,7 +500,7 @@ function TextField({ block }: Props) {
       placeholder="Write something. Markdown works, and so do [[links]]."
       aria-label="Text"
       onChange={(e) => setTyped(e.target.value)}
-      onBlur={() => keep.current()}
+      onBlur={keep}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();
@@ -512,6 +513,7 @@ function TextField({ block }: Props) {
 function Text({ block }: Props) {
   const { on } = useArrange();
   const go = useGo();
+  const actions = useNoteActions();
   const text = block.text ?? '';
   const links = useLinks(text);
   return (
@@ -527,6 +529,8 @@ function Text({ block }: Props) {
             const item = links?.outgoing.find((l) => l.item?.id === to)?.item;
             if (to.endsWith('/')) go(`folder:${to.slice(0, -1)}`, newTab ? 'tab' : undefined);
             else if (item) go(refOf(item), newTab ? 'tab' : undefined, { item, heading });
+            // One that isn't there yet is made, as in a note.
+            else void actions.follow(to, { newTab, heading });
           }}
         />
       )}
@@ -536,6 +540,8 @@ function Text({ block }: Props) {
 
 /** A type from a newer Cabinet, or a typo in the file. It is kept. */
 const Unknown = ({ block }: Props) => <Frame block={block} name={block.title ?? block.type} empty="Cabinet can’t show this kind of block. It stays here until you remove it." />;
+
+const Broken = ({ block }: Props) => <Frame block={block} name={block.type} empty="This block has something in it that Cabinet can’t show. Take it away and add it again." />;
 
 const BLOCKS: Record<string, (p: Props) => ReactElement | null> = {
   photo: Photo,
@@ -552,7 +558,26 @@ const BLOCKS: Record<string, (p: Props) => ReactElement | null> = {
   past: Past,
 };
 
+/** A block that can't be drawn says so, and the rest of Home is still there. */
+class Safe extends Component<Props & { children: ReactNode }, { failed: boolean; block: HomeBlock }> {
+  override state = { failed: false, block: this.props.block };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  static getDerivedStateFromProps({ block }: Props, state: { block: HomeBlock }) {
+    // Another try once it says something else.
+    return block === state.block ? null : { failed: false, block };
+  }
+  override render() {
+    return this.state.failed ? <Broken block={this.props.block} /> : this.props.children;
+  }
+}
+
 export const Block = memo(function Block({ block }: Props) {
   const Shown = Object.hasOwn(BLOCKS, block.type) ? BLOCKS[block.type] : Unknown;
-  return <Shown block={block} />;
+  return (
+    <Safe block={block}>
+      <Shown block={block} />
+    </Safe>
+  );
 });

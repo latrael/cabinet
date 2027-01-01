@@ -441,7 +441,8 @@ section:first-child > .dy-head {
   background: var(--hover);
 }
 .dy-month-grid > [data-out] {
-  color: color-mix(in srgb, var(--color-faded) 66%, transparent);
+  color: var(--color-faded);
+  font-weight: 400;
 }
 .dy-month-grid > [data-today] {
   color: #c0305c;

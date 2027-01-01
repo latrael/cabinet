@@ -165,7 +165,7 @@ export function localCameraStorage(prefix: string, storage: Pick<Storage, 'getIt
         const index = readIndex().filter((k) => k !== id);
         index.push(id);
         while (index.length > LIMIT) storage?.removeItem(prefix + index.shift()!);
-        storage?.setItem(prefix + id, JSON.stringify({ x: Math.round(camera.x * 10) / 10, y: Math.round(camera.y * 10) / 10, scale: camera.scale }));
+        storage?.setItem(prefix + id, JSON.stringify({ x: camera.x, y: camera.y, scale: camera.scale }));
         storage?.setItem(indexKey, JSON.stringify(index));
       } catch {
         /* storage blocked or full: the camera lasts for this visit only */

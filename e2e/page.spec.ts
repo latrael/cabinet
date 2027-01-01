@@ -187,7 +187,7 @@ test('what links here says how, and something close can be linked with a button'
   await expect(page.getByTestId('links-panel').getByRole('region', { name: 'Links here' })).toContainText('Neighborhood bread club');
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await page.getByTestId('graph-panel').getByRole('link', { name: /Neighborhood bread/ }).click();
-  await expect(page.getByTestId('item-title')).toHaveValue('Neighborhood bread club');
+  await expect(main().getByTestId('item-title')).toHaveValue('Neighborhood bread club');
   await beside().getByRole('button', { name: 'Close' }).click();
 });
 

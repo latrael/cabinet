@@ -168,6 +168,9 @@
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
+.sh-row > a[aria-current] .sh-count {
+  color: var(--color-ink-soft);
+}
 .sh-acts {
   position: absolute;
   top: 0;

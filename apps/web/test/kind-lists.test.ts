@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { cleanKinds, DAY_KIND, DEFAULT_KINDS, groupField, type Kind } from '@cabinet/core/kinds';
 import { ITEM_TYPES, type ItemSummary } from '@cabinet/core/types';
-import { draftOf, emptyDraft, freeColor, kindFrom, moved, newKey, pluralOf, problemsOf, renamedOptions, STARTERS, starterDraft, withKind, type Draft } from '../src/kinds/draft.ts';
+import { draftOf, emptyDraft, freeColor, kindFrom, moved, newKey, pluralOf, problemsOf, renamedOptions, renameInHome, renameInSearch, STARTERS, starterDraft, withKind, type Draft } from '../src/kinds/draft.ts';
 import { columnsOf, groupsOf, matches, NONE, parseSort, sortItems, sortText, viewOf } from '../src/kinds/list.ts';
 
 const kind = (id: string) => DEFAULT_KINDS.find((k) => k.id === id)!;
@@ -105,6 +105,23 @@ describe('editing a kind', () => {
     d.fields[0].options[1].name = 'Resting';
     expect(renamedOptions(d)).toEqual([{ field: 'stage', from: 'Parked', to: 'Resting' }]);
     expect(renamedOptions(draftOf(project))).toEqual([]);
+  });
+
+  test('a stage with a new name keeps its blocks on Home and its pinned searches', () => {
+    const renames = [{ field: 'stage', from: 'Parked', to: 'On hold' }];
+    const block = (kind: string, stage: string) => ({ id: kind + stage, type: 'kind' as const, kind, where: { stage } });
+    const [column] = renameInHome('project', renames)([{ width: 1, blocks: [block('project', 'parked'), block('project', 'Active'), block('idea', 'Parked'), { id: 't', type: 'today' }] }]);
+    expect(column.blocks.map((b) => b.where?.stage)).toEqual(['On hold', 'Active', 'Parked', undefined]);
+
+    const search = (text: string, kinds = DEFAULT_KINDS) => renameInSearch(text, project, kinds, renames, '2026-03-01');
+    expect(search('kind:project status:parked lamp')).toBe('kind:project status:on-hold lamp');
+    expect(search('status:parked -status:parked paper')).toBe('status:on-hold -status:on-hold paper');
+    expect(search('status:active parked')).toBe('status:active parked');
+    expect(search('kind:idea status:parked')).toBe('kind:idea status:parked');
+    // Another kind still has one called that.
+    const trip: Kind = { ...project, id: 'trip', name: 'Trip', plural: 'Trips' };
+    expect(search('status:parked', [...DEFAULT_KINDS, trip])).toBe('status:parked');
+    expect(search('kind:project status:parked', [...DEFAULT_KINDS, trip])).toBe('kind:project status:on-hold');
   });
 
   test('plurals and places', () => {

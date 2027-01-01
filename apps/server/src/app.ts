@@ -207,7 +207,7 @@ export function createApp(ctx: ServerContext) {
     return c.json({ center: edges[0]?.source ?? nodes[0]?.id ?? '', nodes, edges, total });
   });
 
-  app.get('/api/items', (c) => c.json(listItems(c.req.query(), 2000)));
+  app.get('/api/items', (c) => c.json(listItems(c.req.query(), 20_000)));
 
   app.get('/api/items/:id', (c) => {
     try {

@@ -12,7 +12,7 @@ import type { ItemSummary } from '@cabinet/core/types';
 import { canOpenBeside, closeBeside, followBeside, getBeside, openBeside } from '../shell/beside.ts';
 import { getTabs, markNew, openInNewTab, placeOf } from '../shell/tabs.ts';
 import { canvasesQuery } from './api.ts';
-import { createOfKind, knownItem, learn, today, useKinds, useSummaries, useToday } from './base.ts';
+import { createOfKind, knownItem, learn, today, useKinds, useKindsReady, useSummaries, useToday } from './base.ts';
 import { writeLibraryItemDrag } from './library-drag.ts';
 import { coverOf } from './pictures.ts';
 import { openCanvasDialog, openCapture, toast } from './store.ts';
@@ -240,6 +240,7 @@ export function itemInfo(item: ItemSummary, kinds: Kind[]): RefInfo {
 /** Names and faces for a list of refs, fetched together. */
 export function useRefs(refs: readonly Ref[]): (ref: Ref) => RefInfo {
   const kinds = useKinds();
+  const allKinds = useKindsReady();
   const now = useToday();
   const ids = useMemo(() => refs.flatMap((r) => (r.startsWith('item:') ? [r.slice('item:'.length)] : [])), [refs]);
   const { get, ready } = useSummaries(ids);
@@ -255,7 +256,7 @@ export function useRefs(refs: readonly Ref[]): (ref: Ref) => RefInfo {
       }
       case 'kind': {
         const kind = kinds.find((k) => k.id === r.value);
-        return kind ? { ref, title: kind.plural, icon: kind.icon, color: kind.color, kind } : { ref, title: r.value, icon: 'circle', color: 'gray', missing: true };
+        return kind ? { ref, title: kind.plural, icon: kind.icon, color: kind.color, kind } : { ref, title: allKinds ? r.value : '', icon: 'circle', color: 'gray', missing: allKinds };
       }
       case 'canvas': {
         const canvas = canvases.data?.find((c) => c.slug === r.value);

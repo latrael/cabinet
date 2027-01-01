@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui';
 import { X } from 'lucide-react';
 import { canvasPath } from '@cabinet/core/canvas';
 import { Button, IconButton } from '../ui/ui.tsx';
+import { afterDialog } from '../lib/focus.ts';
 import { setUi, toast, useUi, type CanvasDialog } from '../lib/store.ts';
 import { useCanvasActions } from './actions.ts';
 import { NEW_CANVAS_NAME } from './format.ts';
@@ -16,7 +17,7 @@ export function CanvasDialogs() {
     <Dialog.Root open={!!dialog} onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className="cv-dialog-overlay" />
-        <Dialog.Content className="card cv-dialog" aria-describedby={dialog?.kind === 'delete' ? 'cv-delete-desc' : undefined} data-testid="canvas-dialog">
+        <Dialog.Content className="card cv-dialog" aria-describedby={dialog?.kind === 'delete' ? 'cv-delete-desc' : undefined} data-testid="canvas-dialog" onCloseAutoFocus={afterDialog}>
           {dialog && <Body key={JSON.stringify(dialog)} dialog={dialog} close={close} />}
         </Dialog.Content>
       </Dialog.Portal>

@@ -139,7 +139,18 @@ export function cleanLayout(raw: unknown): Layout {
       seen.add(block.id);
       if (block.height !== undefined) block.height = num(block.height, 60, 900);
       if (block.limit !== undefined) block.limit = num(block.limit, 1, 50);
+      if (block.y !== undefined) block.y = num(block.y, 0, 100);
       if (block.items !== undefined) block.items = refs(block.items, 60);
+      for (const key of ['title', 'src', 'item', 'kind', 'canvas', 'text'] as const) {
+        const v: unknown = block[key];
+        if (typeof v === 'number') block[key] = String(v);
+        else if (typeof v !== 'string') delete block[key];
+      }
+      if (block.view !== undefined && block.view !== 'cards' && block.view !== 'list') delete block.view;
+      if (block.where !== undefined) {
+        const asked = Object.entries(block.where && typeof block.where === 'object' ? block.where : {}).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v));
+        block.where = Object.fromEntries(asked.map(([k, v]) => [k, String(v)]));
+      }
       blocks.push(block);
     }
     home.push({ ...col, width: num(col.width, 0.4, 4) ?? 1, blocks });

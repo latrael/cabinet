@@ -147,7 +147,11 @@
   border-color: var(--color-rule-strong);
 }
 .fd-chip[data-none]:not([aria-pressed='true']) {
-  opacity: 0.55;
+  border-style: dashed;
+  color: var(--color-faded);
+}
+.fd-chip[data-none]:not([aria-pressed='true']) > svg {
+  opacity: 0.5;
 }
 .fd-chip[aria-pressed='true'] {
   border-color: color-mix(in srgb, var(--c) 45%, var(--color-paper));

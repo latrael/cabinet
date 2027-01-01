@@ -4,6 +4,7 @@ import { ArrowRight, AtSign, CalendarDays, ChartNoAxesColumnIncreasing, Hash, Li
 import { fieldList, groupField, linkTarget, parseProgress, type FieldValue, type Kind, type KindField } from '@cabinet/core/kinds';
 import { linkKey } from '@cabinet/core/links';
 import { dayTitle, isDay } from '@cabinet/core/days';
+import { useLeaving } from '../lib/leaving.ts';
 import { iconOf } from '../lib/icons.ts';
 import { openKindEditor, openPalette, toast } from '../lib/store.ts';
 import { Menu, type MenuEntry } from '../ui/menus.tsx';
@@ -41,6 +42,17 @@ function GrowText({ value, label, placeholder = 'Empty', onSave, autoFocus, onDo
   const [typed, setTyped] = useState(value);
   const [was, setWas] = useState(value);
   const dropped = useRef(false);
+  /** Saved already, and maybe not back yet. */
+  const sent = useRef<string | null>(null);
+  const keep = () => {
+    const v = typed.trim();
+    if (dropped.current || v === value.trim() || v === sent.current) return false;
+    sent.current = v;
+    onSave(v);
+    return true;
+  };
+  // Going back or closing the page with the cursor still in it.
+  useLeaving(keep);
   // It changed somewhere else, and nothing else was typed here.
   if (was !== value) {
     setWas(value);
@@ -55,11 +67,12 @@ function GrowText({ value, label, placeholder = 'Empty', onSave, autoFocus, onDo
         placeholder={placeholder}
         aria-label={label}
         autoFocus={autoFocus}
-        onChange={(e) => setTyped(e.target.value.replace(/\n/g, ' '))}
+        onChange={(e) => {
+          sent.current = null;
+          setTyped(e.target.value.replace(/\n/g, ' '));
+        }}
         onBlur={() => {
-          const v = typed.trim();
-          if (!dropped.current && v !== value.trim()) onSave(v);
-          else setTyped(value);
+          if (!keep()) setTyped(value);
           dropped.current = false;
           onDone?.();
         }}
@@ -116,6 +129,13 @@ const inWords = (v: string) => (isDay(v.slice(0, 10)) ? dayTitle(v.slice(0, 10))
 function DateField({ field, value, save }: FieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const v = shown(value);
+  /** Being typed: the year comes in a digit at a time, and is the year 2 before it is 2026. */
+  const [half, setHalf] = useState<string | null>(null);
+  const type = (next: string) => {
+    const unfinished = next < '1000' && document.activeElement === input.current;
+    setHalf(unfinished ? next : null);
+    if (!unfinished) save(next || null);
+  };
   const open = () => {
     try {
       input.current?.showPicker();
@@ -128,7 +148,18 @@ function DateField({ field, value, save }: FieldProps) {
       <button type="button" className={v ? 'pg-val' : 'pg-val pg-empty'} aria-label={`${field.label}: ${v ? inWords(v) : 'empty'}`} onClick={open}>
         {v ? inWords(v) : 'Empty'}
       </button>
-      <input ref={input} type="date" tabIndex={-1} aria-label={field.label} value={isDay(v.slice(0, 10)) ? v.slice(0, 10) : ''} onChange={(e) => save(e.target.value || null)} />
+      <input
+        ref={input}
+        type="date"
+        tabIndex={-1}
+        aria-label={field.label}
+        value={half ?? (isDay(v.slice(0, 10)) ? v.slice(0, 10) : '')}
+        onChange={(e) => type(e.target.value)}
+        onBlur={() => {
+          if (half === '') save(null);
+          setHalf(null);
+        }}
+      />
       {v && <IconButton className="pg-mini" icon={X} label={`Clear ${field.label}`} onClick={() => save(null)} />}
     </span>
   );

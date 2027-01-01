@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 
 import { useCanGoBack, useRouter } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight, ListX, PanelLeft, PanelRight, Plus, Search, X } from 'lucide-react';
 import type { Ref } from '@cabinet/core/layout';
-import { REF_MIME, dragRef, useGo, useRefs, type RefInfo } from '../lib/go.tsx';
+import { REF_MIME, dragRef, useGo, useHere, useRefs, type RefInfo } from '../lib/go.tsx';
 import { MOD } from '../lib/meta.ts';
 import { openPalette } from '../lib/store.ts';
+import { readDrafts } from '../notes/drafts.ts';
 import { Menu, RightClick } from '../ui/menus.tsx';
 import { useNewMenu, useRefMenu } from '../ui/refmenu.tsx';
 import { Face, IconButton } from '../ui/ui.tsx';
-import { getTabs, moveTab, setTabs, useTabs } from './tabs.ts';
+import { getTabs, moveTab, setTabs, tabNote, useTabs } from './tabs.ts';
 
 /** Forward only works after going back, and the browser doesn't say when that is. */
 function useCanGoForward(): boolean {
@@ -77,8 +78,16 @@ export function TopBar({ side, onSide, rail, onRail, onShow, onClose }: TopBarPr
   const go = useGo();
   const back = useCanGoBack();
   const forward = useCanGoForward();
-  const { tabs, active } = useTabs();
-  const info = useRefs(tabs);
+  const { tabs, active: last } = useTabs();
+  // On a page that isn't a place of its own, such as an address that leads nowhere, no tab is the current one.
+  const active = useHere() && last;
+  const known = useRefs(tabs);
+  /** A note that was deleted with text in it that is only here keeps its name. */
+  const info = (key: Ref): RefInfo => {
+    const is = known(key);
+    const left = is.missing && tabNote(key) ? readDrafts(tabNote(key)!)[0] : undefined;
+    return left ? { ...is, title: left.title } : is;
+  };
   const news = useNewMenu();
   const row = useRef<HTMLDivElement>(null);
   /** The Tab key stops here once: the arrows go along the tabs, Delete closes one. */
@@ -143,7 +152,7 @@ export function TopBar({ side, onSide, rail, onRail, onShow, onClose }: TopBarPr
             key={key}
             info={info(key)}
             active={key === active}
-            stop={key === (active ?? tabs[0])}
+            stop={key === (last ?? tabs[0])}
             only={tabs.length === 1}
             before={at === key}
             onShow={() => onShow(key)}

@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { DAY_KIND, NOTE_KIND } from '@cabinet/core/kinds';
 import { api } from '../lib/api.ts';
 import { useKinds, usePins } from '../lib/base.ts';
+import { copyText } from '../lib/copy.ts';
 import { canOpenBeside } from '../shell/beside.ts';
 import { placeRef, refHref, useGo, useMake, type RefInfo } from '../lib/go.tsx';
 import { getUi, openCapture, toast } from '../lib/store.ts';
@@ -33,7 +34,7 @@ export function useRefMenu(): (info: RefInfo, opts?: RefMenuOptions) => MenuEntr
         !!item?.url && { label: 'Open the original', icon: ArrowUpRight, run: () => void window.open(item.url, '_blank', 'noopener') },
         'line',
         { label: pinned ? 'Unpin' : 'Pin to sidebar', icon: pinned ? PinOff : Pin, run: () => void toggle(ref) },
-        { label: 'Copy link', icon: Copy, run: () => void navigator.clipboard.writeText(new URL(refHref(placeRef(ref), item), location.href).href).then(() => toast('Copied the link', { tone: 'ok' })) },
+        { label: 'Copy link', icon: Copy, run: () => void copyText(new URL(refHref(placeRef(ref), item), location.href).href, 'Copied the link') },
         ...more,
         !!item && !tab && 'line',
         !!item &&

@@ -80,10 +80,24 @@ function enterForMenu(view: EditorView): boolean {
   const line = doc.lineAt(selection.main.head);
   if (completionStatus(view.state) !== 'pending' || !/(?:\[\[[^[\]]+|(?:^|\s)\/[\p{L}\d]{2,30})$/u.test(line.text.slice(0, selection.main.head - line.from))) return false;
   const until = Date.now() + 1000;
+  const at = selection.main.head;
+  const newLine = () => enter(view) || insertNewlineAndIndent(view);
   const check = () => {
-    if (view.state.doc !== doc || !view.state.selection.eq(selection) || acceptCompletion(view)) return;
-    if (completionStatus(view.state) && Date.now() < until) setTimeout(check, 25);
-    else if (!enter(view)) insertNewlineAndIndent(view);
+    if (!view.dom.isConnected) return;
+    if (view.state.doc === doc && view.state.selection.eq(selection)) {
+      if (acceptCompletion(view)) return;
+      if (completionStatus(view.state) && Date.now() < until) setTimeout(check, 25);
+      else newLine();
+      return;
+    }
+    // Typing went on, so it wasn't meant for the menu: the new line goes where Enter was pressed.
+    const now = view.state;
+    if (now.doc.length < doc.length || now.sliceDoc(0, at) !== doc.sliceString(0, at)) return;
+    const { anchor, head } = now.selection.main;
+    view.dispatch({ selection: { anchor: at } });
+    newLine();
+    const by = view.state.doc.length - now.doc.length;
+    view.dispatch({ selection: { anchor: anchor < at ? anchor : anchor + by, head: head < at ? head : head + by } });
   };
   setTimeout(check, 25);
   return true;

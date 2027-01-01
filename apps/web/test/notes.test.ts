@@ -5,7 +5,7 @@ import { ancestors, notesIn, treeRows } from '../src/notes/rows.ts';
 import { closeTabs, folderTab, moveFolderTabs, noteKey, replaceTab, showTab, type TabState } from '../src/shell/tabs.ts';
 import { fillTemplate, isoDate } from '../src/notes/templates.ts';
 import { folderAndContents } from '../src/notes/actions.ts';
-import { dropDrafts, forgetDrafts, readDrafts, sameText, writeDraft } from '../src/notes/drafts.ts';
+import { dropDrafts, forgetDrafts, holdView, leftDrafts, newView, readDrafts, sameText, writeDraft } from '../src/notes/drafts.ts';
 import { startingPoint } from '../src/notes/useNoteText.ts';
 
 // There is no DOM here. What the sanitizer removes is tested in a browser (e2e/notes.spec.ts).
@@ -155,6 +155,29 @@ describe('edits kept in the browser', () => {
     other('aaa', { title: 'Lecture 4', at: 5 });
     expect(startingPoint('n1', item)).toMatchObject({ text: 'one', name: 'Lecture 4' });
     expect(startingPoint('n1', { ...item, title: 'Lecture 4' })).toMatchObject({ name: null });
+  });
+
+  test('a day that was open twice gets everything that was typed', () => {
+    const merge = (base: string, mine: string, theirs: string) => theirs.trimEnd() + mine.slice(base.length) + '\n';
+    other('aaa', { text: 'one\nfrom Home', at: 5 });
+    other('bbb', { text: 'one\nfrom the page', at: 9 });
+    const start = startingPoint('n1', item, merge);
+    expect(start.text).toBe('one\nfrom Home\nfrom the page');
+    expect(start.used).toHaveLength(2);
+  });
+
+  test('each view has its own, and only the ones that are closed are taken over', () => {
+    const [home, page] = [newView(), newView()];
+    const draft = (text: string) => ({ text, base: 'one', title: 'Lecture', baseTitle: 'Lecture' });
+    const close = holdView(home);
+    writeDraft('n1', draft('from Home'), home);
+    writeDraft('n1', draft('from the page'), page);
+    expect(readDrafts('n1')).toHaveLength(2);
+    expect(leftDrafts('n1').map((d) => d.text)).toEqual(['from the page']);
+    close();
+    expect(leftDrafts('n1')).toHaveLength(2);
+    dropDrafts('n1', readDrafts('n1').map((d) => d.key), page);
+    expect(readDrafts('n1').map((d) => d.text)).toEqual(['from the page']);
   });
 
   test('discarding one text keeps the other', () => {

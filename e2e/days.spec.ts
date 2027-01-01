@@ -97,15 +97,15 @@ test('what was typed before the server could make the note is there the next tim
   const day = addDays(NOW, -42);
   await page.goto(`${srv.url}/day/${day}`);
   await editor(page).click();
-  const away = `**/api/days/${day}*`;
-  await page.route(away, (r) => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+  // Really away: `page.route` doesn't catch what is sent while the page closes.
+  await srv.stop();
   await editor(page).pressSequentially('Written on the train.');
   await expect(page.getByText('Your home server doesn’t answer.')).toBeVisible();
   expect(written(day)).toBeNull();
   // Meanwhile somebody else starts it.
   await page.goto('about:blank');
+  srv = await startCabinet(lib.dir, srv.port);
   await send('POST', `/api/days/${day}`, { body: 'Started at home.' });
-  await page.unroute(away);
   await page.goto(`${srv.url}/day/${day}`);
   await expect.poll(() => written(day)).toBe('Started at home.\n\nWritten on the train.');
   await expect(editor(page)).toContainText('Written on the train.');

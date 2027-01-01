@@ -169,6 +169,7 @@ export class Library extends EventEmitter {
       getState: (key) => this.state.get(key),
       setState: (key, value) => this.state.set(key, value),
       syncCanvasLinks: (paths, author) => this.syncCanvasLinks(paths, author),
+      deleted: (slug, author) => this.unpin((ref) => ref === `canvas:${slug}`, author),
       renamed: (from, to, author) => this.followName('canvas', (name) => (name === from ? to : name), author),
     });
   }
@@ -588,6 +589,7 @@ export class Library extends EventEmitter {
     this.git?.track(path, author, `delete “${item.title}”`);
     this.emitEvent({ kind: 'deleted', id, path, origin: 'app', author });
     this.canvases.itemRemoved(path, author);
+    this.unpin((ref) => ref === `item:${id}`, author);
   }
 
   // ------------------------------------------------------------------ note folders
@@ -767,6 +769,8 @@ export class Library extends EventEmitter {
       this.emitEvent({ kind: 'deleted', id: i.id, path: i.path, origin: 'app', author });
       this.canvases.itemRemoved(i.path, author);
     }
+    const gone = new Set(items.map((i) => `item:${i.id}`));
+    this.unpin((ref) => gone.has(ref) || ref === `folder:${folder}` || ref.startsWith(`folder:${folder}/`), author);
     this.emitEvent({ kind: 'folders', path: folder, origin: 'app', author });
     return { deleted: items.length };
   }
@@ -1020,6 +1024,16 @@ export class Library extends EventEmitter {
       if (!isDeepStrictEqual(filed, kinds)) this.saveKinds(filed, author);
     } catch (e) {
       this.emit('error-log', e); // the file has a mistake in it: the rename itself is done
+    }
+  }
+
+  /** It is gone, so its pin goes too. */
+  private unpin(gone: (ref: string) => boolean, author: Author) {
+    try {
+      const { pins } = this.layoutDoc().layout;
+      if (pins.some(gone)) this.saveLayout({ pins: pins.filter((p) => !gone(p)) }, author, undefined, 'unpin what was deleted');
+    } catch (e) {
+      this.emit('error-log', e); // the file has a mistake in it
     }
   }
 
