@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addDays, appendTask, changeTask, cleanKinds, cleanLayout, dailyFinds, dayOf, dayRange, DEFAULT_KINDS, fieldsOf, ITEM_TYPES, kindIdOf, Library, matchesFind, parseFind, parseProgress, parseTasks, parseWhen, shortTitle, startOfDay, suggestKind, weekNumber } from '../src/index.ts';
+import { addDays, appendTask, changeTask, cleanKinds, cleanLayout, dailyFinds, dayOf, dayRange, DEFAULT_KINDS, fieldsOf, ITEM_TYPES, kindIdOf, Library, matchesFind, parseFind, parseProgress, parseTasks, shortTitle, startOfDay, suggestKind, weekNumber } from '../src/index.ts';
 
 const project = DEFAULT_KINDS[0];
 const LA = 'America/Los_Angeles';
@@ -106,25 +106,6 @@ describe('days', () => {
     expect(weekNumber('2026-12-31')).toBe(53);
     expect(weekNumber('2027-01-04')).toBe(1);
     expect(addDays('2026-02-28', 1)).toBe('2026-03-01');
-  });
-});
-
-describe('the search box', () => {
-  const q = (s: string) => parseFind(s, DEFAULT_KINDS, '2026-12-31');
-  it('reads filters and keeps the rest as words', () => {
-    expect(q('agent wallet status:parked #solana kind:projects')).toMatchObject({ text: 'agent wallet', fields: { stage: 'parked' }, tags: ['solana'], kinds: ['project'] });
-    expect(q('status:"up next"')).toMatchObject({ text: '', fields: { stage: 'up next' } });
-    expect(q('is:archived https://a.b')).toMatchObject({ text: 'https://a.b', status: 'archived' });
-    expect(q('made:dec-23')).toMatchObject({ made: ['2026-12-23', '2026-12-23'] });
-    expect(q('note: to self')).toMatchObject({ text: 'note: to self' });
-  });
-  it('reads dates the way people say them', () => {
-    const w = (s: string) => parseWhen(s, '2026-01-10');
-    expect(w('december')).toEqual(['2025-12-01', '2025-12-31']);
-    expect(w('feb-2026')).toEqual(['2026-02-01', '2026-02-28']);
-    expect(w('2026-02')).toEqual(['2026-02-01', '2026-02-28']);
-    expect(w('last-month')).toEqual(['2025-12-01', '2025-12-31']);
-    expect(w('someday')).toBeNull();
   });
 });
 

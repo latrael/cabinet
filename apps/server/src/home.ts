@@ -2,15 +2,10 @@ import { Hono, type Context } from 'hono';
 import {
   dailyFinds,
   dayOf,
-  hasFilters,
   isDay,
   isDue,
-  kindMatch,
-  ITEM_TYPES,
   layoutRefs,
-  matchesFind,
   NotFoundError,
-  parseFind,
   parseRef,
   safeZone,
   shortTitle,
@@ -18,15 +13,14 @@ import {
   StaleError,
   ConflictError,
   type Find,
-  type FindQuery,
   type HomeColumn,
   type ItemSummary,
   type Ref,
-  type SearchHit,
   type TaskView,
 } from '@cabinet/core';
 import { itemDetail } from './app.ts';
 import type { ServerContext, Vars } from './context.ts';
+import { find, findClose } from './find.ts';
 
 type Ctx = Context<Vars>;
 
@@ -229,42 +223,12 @@ export function homeRoutes(ctx: ServerContext) {
 
   // ------------------------------------------------------------ the search box
 
-  const search = async (q: FindQuery, limit: number, tz?: string): Promise<SearchHit[]> => {
-    const kinds = lib().kinds();
-    const passes = (i: ItemSummary) => matchesFind(i, q, kinds, tz);
-    if (!q.text) {
-      const kind = q.kinds.length === 1 ? kindMatch(q.kinds[0], kinds, ITEM_TYPES) : undefined;
-      const items = lib().index.list({ kind, tag: q.tags[0], status: q.status ?? ['inbox', 'library'], sort: 'updated', limit: 100_000 }).items.filter(passes);
-      return items.slice(0, limit).map((item) => ({ item, score: 0, field: 'title', snippet: item.excerpt ?? '' }));
-    }
-    const opts = { status: q.status ?? ['inbox', 'library'], tag: q.tags[0], limit: hasFilters(q) ? 400 : limit * 2 };
-    // Words first, so what is typed shows up as it is typed; meaning adds what words missed.
-    const hits = lib().index.search(q.text, opts);
-    if (ctx.ai && hits.length < limit) {
-      const more = await ctx.ai.search(q.text, opts).catch(() => ({ hits: [] as SearchHit[] }));
-      for (const h of more.hits) if (!hits.some((x) => x.item.id === h.item.id)) hits.push(h);
-    }
-    return hits.filter((h) => passes(h.item)).slice(0, limit);
-  };
-
-  /** The search box: words and filters (see find.ts in core). `query` is how it was read. */
+  /** The search box: words and filters (see find.ts in core). `query` is how it was read, `kind` narrows the list but not the counts. */
   app.get(
     '/find',
-    tryIt(async (c) => {
-      const tz = zone(ctx, c);
-      const limit = Math.min(100, Number(c.req.query('limit')) || 30);
-      const query = parseFind(c.req.query('q') ?? '', lib().kinds(), dayOf(new Date(), tz));
-      const only = c.req.query('kind');
-      if (only) query.kinds = [only];
-      if (!query.text && !hasFilters(query)) {
-        // Nothing typed yet: what was opened last.
-        const opens = [...lib().state.opens()].sort((a, b) => b[1].last.localeCompare(a[1].last)).map(([id]) => id);
-        const recent = lib().index.getSummaries(opens.slice(0, limit * 2)).filter((i) => i.status !== 'archived');
-        return { query, hits: recent.slice(0, limit).map((item) => ({ item, score: 0, field: 'title', snippet: item.excerpt ?? '' })) };
-      }
-      return { query, hits: await search(query, limit, tz) };
-    }),
+    tryIt((c) => find(ctx, c.req.query('q') ?? '', { kind: c.req.query('kind'), limit: Math.min(300, Number(c.req.query('limit')) || 30), tz: zone(ctx, c) })),
   );
+  app.get('/find/close', tryIt(async (c) => ({ hits: await findClose(ctx, c.req.query('q') ?? '', { kind: c.req.query('kind'), tz: zone(ctx, c) }) })));
 
   return app;
 }
