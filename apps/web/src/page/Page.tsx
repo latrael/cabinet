@@ -5,6 +5,7 @@ import { useRouter } from '@tanstack/react-router';
 import { Archive, ArchiveRestore, ArrowUpRight, Check, ChevronRight, CircleCheck, Columns2, Copy, Image as ImageIcon, Inbox, List, MoveVertical, PanelLeft, Pin, PinOff } from 'lucide-react';
 import { groupField } from '@cabinet/core/kinds';
 import { parseTasks } from '@cabinet/core/tasks';
+import { isSourceType } from '@cabinet/core/types';
 import { ConflictDialog } from '../components/ConflictDialog.tsx';
 import { TagLine } from '../components/TagInput.tsx';
 import type { TaskView } from '../lib/base.ts';
@@ -81,7 +82,7 @@ export function Page({ it, note, tab, onTab, beside = false, active = true, rest
   const entries = usePageEntries(page, !beside && !narrow);
   const actions = useNoteActions();
 
-  const tasks = useMemo(() => parseTasks(note.text), [note.text]);
+  const tasks = useMemo(() => parseTasks(note.text, isSourceType(item.type)), [note.text, item.type]);
   const done = tasks.filter((t) => t.done).length;
   // Kinds with stages are things you work on, so they have a place for tasks before there are any.
   const hasTasks = tasks.length > 0 || (!beside && !!groupField(kind));

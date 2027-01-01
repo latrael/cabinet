@@ -82,6 +82,15 @@ describe('/api/find', () => {
     expect((await find('ines bakery')).hits.map((h: any) => h.item.title)).toEqual(['Evening walk']);
   });
 
+  it('finds words in any writing, in texts as well as titles', async () => {
+    const said = { Кухня: 'Купил чайник и новый коврик.', 부엌: '주전자와 새 깔개를 샀다.', 台所: 'やかん と 新しい マット', مطبخ: 'اشتريت إبريق الشاي', रसोई: 'नई केतली खरीदी', Cocina: 'Un brasero pequeño.' };
+    for (const [title, body] of Object.entries(said)) await make(title, undefined, { body });
+    for (const [word, title] of [['чайник', 'Кухня'], ['новый', 'Кухня'], ['кухня', 'Кухня'], ['주전자', '부엌'], ['부엌', '부엌'], ['やかん', '台所'], ['إبريق', 'مطبخ'], ['केतली', 'रसोई'], ['pequeño', 'Cocina'], ['pequeno', 'Cocina']]) {
+      expect(await titles(word), word).toEqual([title]);
+    }
+    expect(await titles('-чайник кухня')).toEqual([]);
+  });
+
   it('falls back to some of the words', async () => {
     const r = await find('oak zeppelin');
     expect(r.instead).toBe('some');

@@ -114,7 +114,14 @@ export function newBlockId(type: string, home: HomeColumn[]): string {
   for (let n = 1; ; n++) if (!taken.has(`${type}-${n}`)) return `${type}-${n}`;
 }
 
-/** A layout as it comes from the file, the app or an agent, made safe to use. */
+/** Whether a file holds a layout at all. What is in it can still need cleaning. */
+export function isLayout(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const { pins, home } = raw as Record<string, unknown>;
+  return [pins, home].every((v) => v === undefined || Array.isArray(v));
+}
+
+/** A layout as it comes from the file, the app or an agent, made safe to use. Keys it doesn't know stay. */
 export function cleanLayout(raw: unknown): Layout {
   const r = (raw ?? {}) as Record<string, unknown>;
   const refs = (v: unknown, max: number): Ref[] => [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && !!parseRef(x)))].slice(0, max);
@@ -135,9 +142,9 @@ export function cleanLayout(raw: unknown): Layout {
       if (block.items !== undefined) block.items = refs(block.items, 60);
       blocks.push(block);
     }
-    home.push({ width: num(col.width, 0.4, 4) ?? 1, blocks });
+    home.push({ ...col, width: num(col.width, 0.4, 4) ?? 1, blocks });
   }
-  return { pins: refs(r.pins, 60), home: home.length ? home : defaultLayout().home };
+  return { ...r, pins: refs(r.pins, 60), home: home.length ? home : defaultLayout().home };
 }
 
 /** Everything a layout points at that is an item, so its titles can be fetched together. */

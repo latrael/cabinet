@@ -23,6 +23,8 @@ export type FindType = (typeof FIND_TYPES)[number];
 
 /** At most this many wait on Home at once. */
 export const MAX_FINDS = 3;
+/** A tag on more items than this is a subject, and says little about two of them. */
+const MANY = 40;
 /** An active project is worth a nudge after this many quiet days. */
 const QUIET_DAYS = 10;
 
@@ -43,21 +45,23 @@ export function lookForFinds(lib: Library, now = new Date(), tz?: string): Draft
   const name = (i: ItemSummary) => shortTitle(i.title, kindOf(i, kinds));
   const dull = new Set(kinds.flatMap((k) => [k.id, k.name, k.plural].map((w) => w.toLowerCase())));
   const uses = new Map<string, number>();
-  const tagsOf = (i: ItemSummary) => [...new Set(i.tags.map((t) => t.toLowerCase()))].filter((t) => !dull.has(t));
-  for (const i of items) for (const t of tagsOf(i)) uses.set(t, (uses.get(t) ?? 0) + 1);
+  const tagsOf = new Map(items.map((i) => [i.id, [...new Set(i.tags.map((t) => t.toLowerCase()))].filter((t) => !dull.has(t))]));
+  for (const tags of tagsOf.values()) for (const t of tags) uses.set(t, (uses.get(t) ?? 0) + 1);
   const linked = new Set(lib.index.edges().flatMap((e) => [`${e.source}>${e.target}`, `${e.target}>${e.source}`]));
 
   // Only tags on a handful of items say that two of them belong together.
-  const rare = (t: string) => (uses.get(t) ?? 0) >= 2 && uses.get(t)! <= Math.max(6, items.length / 8);
-  const mine = items.filter((i) => i.type === 'note' || i.type === 'project');
+  const rare = (t: string) => uses.get(t)! >= 2 && uses.get(t)! <= Math.min(MANY, Math.max(6, items.length / 8));
+  const withTag = new Map<string, ItemSummary[]>();
+  for (const i of items) for (const t of tagsOf.get(i.id)!.filter(rare)) withTag.set(t, [...(withTag.get(t) ?? []), i]);
+  const isMine = (i: ItemSummary) => i.type === 'note' || i.type === 'project';
   const pairs: Array<{ score: number; find: Draft }> = [];
-  for (const a of mine) {
-    const at = tagsOf(a).filter(rare);
-    if (!at.length) continue;
-    for (const b of items) {
-      if (a.id === b.id || (mine.includes(b) && a.id > b.id) || linked.has(`${a.id}>${b.id}`)) continue;
-      const shared = tagsOf(b).filter((t) => at.includes(t));
-      if (shared.length < 2) continue;
+  for (const a of items.filter(isMine)) {
+    const common = new Map<ItemSummary, number>();
+    const at = tagsOf.get(a.id)!.filter(rare);
+    for (const t of at) for (const b of withTag.get(t)!) common.set(b, (common.get(b) ?? 0) + 1);
+    for (const [b, n] of common) {
+      if (n < 2 || a.id === b.id || (isMine(b) && a.id > b.id) || linked.has(`${a.id}>${b.id}`)) continue;
+      const shared = tagsOf.get(b.id)!.filter((t) => at.includes(t));
       const score = shared.reduce((s, t) => s + Math.log(items.length / uses.get(t)!), 0) + (kindOf(a, kinds).id !== kindOf(b, kinds).id ? 1 : 0);
       const about = `${shared[0].replace(/-/g, ' ')} and ${shared[1].replace(/-/g, ' ')}`;
       pairs.push({ score, find: { type: 'link', items: [a.id, b.id], text: `“${name(a)}” and “${name(b)}” are both about ${about}, and nothing links them yet.` } });

@@ -14,6 +14,7 @@ import {
   hasFilters,
   kindIdOf,
   kindMatch,
+  isSourceType,
   parseFind,
   parseTasks,
   plainWords,
@@ -133,11 +134,14 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
       return { mode: 'filters', total: items.length, hits: items.slice(0, limit).map((item) => ({ item, score: 0, field: 'title', snippet: item.excerpt ?? '' })) };
     }
     const narrowed = hasFilters(q) || unwanted.length > 0;
-    const wide = { ...opts, limit: narrowed ? 400 : limit };
-    const r = deps.search ? await deps.search(words, wide) : { hits: lib.index.search(words, wide), mode: 'keyword' };
-    // Search by meaning only looks at the best few, which may all be filtered out: then the words have more.
-    const more = deps.search && narrowed ? lib.index.search(words, wide).filter((h) => !r.hits.some((x) => x.item.id === h.item.id)) : [];
-    return { mode: r.mode, hits: [...r.hits, ...more].filter((h) => passes(h.item)).slice(0, limit) };
+    // The words only look at what passes the filters, or the best ones could all be filtered out.
+    const byWords = () => lib.index.search(words, { ...opts, limit, ...(narrowed && { ids: lib.index.list({ ...opts, limit: 1_000_000 }).items.filter(passes).map((i) => i.id) }) });
+    if (!deps.search) return { mode: 'keyword', hits: byWords().filter((h) => passes(h.item)) };
+    // Search by meaning looks at its best few, which may be just those: then the words have more.
+    const r = await deps.search(words, { ...opts, limit: narrowed ? 400 : limit });
+    const best = r.hits.filter((h) => passes(h.item));
+    const more = narrowed && best.length < limit ? byWords().filter((h) => !best.some((x) => x.item.id === h.item.id)) : [];
+    return { mode: r.mode, hits: [...best, ...more].slice(0, limit) };
   };
 
   /** What in a query doesn't exist. Otherwise a typo reads as "nothing saved". */
@@ -255,8 +259,8 @@ export function createCabinetMcpServer(deps: McpDeps): McpServer {
         path: item.path,
         hash: item.hash,
         kind: kindIdOf(lib.index.getSummary(item.id)!, lib.kinds()),
-        fields: fieldsOf(item.frontmatter),
-        tasks: parseTasks(item.body).map((t) => ({ task: t.text, done: t.done, ...(t.due && { due: t.due }) })),
+        fields: L().index.getSummary(item.id)?.fields ?? fieldsOf(item.frontmatter),
+        tasks: parseTasks(item.body, isSourceType(item.type)).map((t) => ({ task: t.text, done: t.done, ...(t.due && { due: t.due }) })),
         frontmatter: item.frontmatter,
         body: item.body,
         backlinks: lib.index

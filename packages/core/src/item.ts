@@ -1,12 +1,14 @@
+import { cleanTime, isDay } from './days.ts';
 import { findSection, getPreamble, opening, parseMarkdown, splitNotesAndContent } from './format.ts';
 import { sha1 } from './ids.ts';
-import { fieldList, fieldsOf } from './kinds.ts';
+import { DAY_KIND, fieldList, fieldsOf } from './kinds.ts';
 import { attachmentKey, extractLinks, linkSentence, isAttachmentTarget, linkKey } from './links.ts';
-import { folderKey, isFolderTarget } from './notes.ts';
+import { folderKey, isFolderTarget, NOTES_ROOT, TEMPLATES_FOLDER } from './notes.ts';
 import { parseMaterial } from './project.ts';
 import { parseTasks, type ParsedTask } from './tasks.ts';
 import {
   ITEM_TYPES,
+  isSourceType,
   PROJECT_STATUSES,
   STATUSES,
   type Frontmatter,
@@ -116,13 +118,24 @@ export function itemFromText(relPath: string, text: string, mtime?: number): Ite
   };
 }
 
+/** The stages of a project from an older library, which has a `project_status`. */
+const STAGE_OF: Record<ProjectStatus, string> = { active: 'Active', paused: 'Parked', done: 'Done' };
+
+/** What `kind:` says. A note named after a day is that day's note, also when it doesn't say so. */
+function kindSaid(item: Item): string | undefined {
+  const said = item.frontmatter.kind;
+  if (typeof said === 'string' && said.trim()) return said.trim().toLowerCase();
+  return item.type === 'note' && isDay(item.slug) && !item.path.startsWith(`${NOTES_ROOT}/${TEMPLATES_FOLDER}/`) ? DAY_KIND : undefined;
+}
+
 export function summarize(item: Item): ItemSummary {
   const fm = item.frontmatter;
   const source = (fm.source ?? {}) as Record<string, unknown>;
   const { notes, content } = splitNotesAndContent(item.body);
   const ps = asString(fm.project_status);
-  const fields = fieldsOf(fm);
-  const tasks = parseTasks(item.body);
+  const projectStatus = ps && (PROJECT_STATUSES as readonly string[]).includes(ps) ? (ps as ProjectStatus) : item.type === 'project' ? 'active' : undefined;
+  const fields = { ...(item.type === 'project' && projectStatus && { stage: STAGE_OF[projectStatus] }), ...fieldsOf(fm) };
+  const tasks = parseTasks(item.body, isSourceType(item.type));
   const done = tasks.filter((t) => t.done).length;
   return {
     id: item.id,
@@ -131,8 +144,8 @@ export function summarize(item: Item): ItemSummary {
     type: item.type,
     title: item.title,
     status: item.status,
-    created: item.created,
-    updated: item.updated,
+    created: cleanTime(item.created),
+    updated: cleanTime(item.updated),
     why: item.why,
     tags: item.tags,
     collections: item.collections,
@@ -145,11 +158,11 @@ export function summarize(item: Item): ItemSummary {
     durationSeconds: item.type === 'video' && typeof fm.duration_seconds === 'number' && Number.isFinite(fm.duration_seconds) && fm.duration_seconds > 0 ? fm.duration_seconds : undefined,
     capturedVia: typeof fm.captured_via === 'string' && fm.captured_via ? fm.captured_via : undefined,
     category: typeof fm.category === 'string' && fm.category ? fm.category : undefined,
-    kind: typeof fm.kind === 'string' && fm.kind.trim() ? fm.kind.trim().toLowerCase() : undefined,
+    kind: kindSaid(item),
     fields: Object.keys(fields).length ? fields : undefined,
     tasks: tasks.length ? { open: tasks.length - done, done } : undefined,
     extraction: asString(fm.extraction) as ItemSummary['extraction'],
-    projectStatus: ps && (PROJECT_STATUSES as readonly string[]).includes(ps) ? (ps as ProjectStatus) : item.type === 'project' ? 'active' : undefined,
+    projectStatus,
   };
 }
 
@@ -196,7 +209,8 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
   }
 
   const keys: Array<{ key: string; priority: number }> = [
-    { key: linkKey(item.slug), priority: 0 },
+    // `[[2026-12-31]]` is the day, whatever else was saved under that name.
+    { key: linkKey(item.slug), priority: summary.kind === DAY_KIND ? -1 : 0 },
     { key: item.id.toLowerCase(), priority: 1 },
     { key: linkKey(item.title), priority: 2 },
   ];
@@ -205,5 +219,5 @@ export function buildRecord(relPath: string, text: string, mtime?: number): Inde
   const seen = new Set<string>();
   const uniqueKeys = keys.filter((k) => (seen.has(k.key) ? false : (seen.add(k.key), true)));
 
-  return { item, summary, notes, content, links, keys: uniqueKeys, tasks: parseTasks(item.body) };
+  return { item, summary, notes, content, links, keys: uniqueKeys, tasks: parseTasks(item.body, isSourceType(item.type)) };
 }

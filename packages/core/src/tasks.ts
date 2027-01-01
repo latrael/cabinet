@@ -27,16 +27,19 @@ export function splitDue(raw: string): { text: string; due?: string } {
   return m ? { text: (raw.slice(0, m.index) + raw.slice(m.index + m[0].length)).replace(/\s{2,}/g, ' ').trim(), due: m[1] } : { text: raw.trim() };
 }
 
-export function parseTasks(body: string): ParsedTask[] {
+/** The checkboxes the owner wrote. `saved`: the item was saved from somewhere, so all that comes after "Content" is that text, headings and all. */
+export function parseTasks(body: string, saved = false): ParsedTask[] {
   const out: ParsedTask[] = [];
   let fence = false;
   let skip = false;
+  let over = false;
   body.split('\n').forEach((line, n) => {
     if (/^(?:\s|>)*(```|~~~)/.test(line)) fence = !fence;
     if (fence) return;
-    const h = /^##\s+(.+?)\s*$/.exec(line);
-    if (h) skip = NOT_MINE.has(h[1].toLowerCase());
-    if (skip) return;
+    const h = /^##\s+(.+?)\s*$/.exec(line)?.[1].toLowerCase();
+    if (h) skip = NOT_MINE.has(h);
+    if (saved && h === 'content') over = true;
+    if (skip || over) return;
     const m = TASK_RE.exec(line);
     if (!m) return;
     const { text, due } = splitDue(m[4]);
@@ -56,8 +59,8 @@ export interface TaskChange {
  * The body with one task changed. The task is found by its words, near the line it was last seen on,
  * so an edit made elsewhere in the note meanwhile does no harm. Null when it is gone.
  */
-export function changeTask(body: string, task: Pick<ParsedTask, 'line' | 'text'>, change: TaskChange): string | null {
-  const found = parseTasks(body)
+export function changeTask(body: string, task: Pick<ParsedTask, 'line' | 'text'>, change: TaskChange, saved = false): string | null {
+  const found = parseTasks(body, saved)
     .filter((t) => t.text === task.text)
     .sort((a, b) => Math.abs(a.line - task.line) - Math.abs(b.line - task.line))[0];
   if (!found) return null;
@@ -71,14 +74,15 @@ export function changeTask(body: string, task: Pick<ParsedTask, 'line' | 'text'>
   return lines.join('\n');
 }
 
-export const taskLine = (text: string, due?: string) => `- [ ] ${text.replace(/\s+/g, ' ').trim()}${due ? ` due:${due}` : ''}`;
+export const taskLine = (text: string, due?: string, done = false) => `- [${done ? 'x' : ' '}] ${text.replace(/\s+/g, ' ').trim()}${due ? ` due:${due}` : ''}`;
 
 /** The body with one more task: under its "Tasks" heading when it has one, or else at the end of what the owner wrote. */
-export function appendTask(body: string, text: string, due?: string): string {
-  const line = taskLine(text, due);
+export function appendTask(body: string, text: string, due?: string, { done = false, saved = false } = {}): string {
+  const line = taskLine(text, due, done);
+  const [content] = [...NOT_MINE].flatMap((h) => findSection(body, h) ?? []).sort((a, b) => a.start - b.start);
   const section = findSection(body, 'Tasks');
-  if (section) return setSection(body, 'Tasks', `${body.slice(section.bodyStart, section.end).trim()}\n${line}`.trim());
-  const content = findSection(body, 'Content') ?? findSection(body, 'Timestamps');
+  // A saved article can have a "Tasks" of its own.
+  if (section && !(saved && content && section.start > content.start)) return setSection(body, 'Tasks', `${body.slice(section.bodyStart, section.end).trim()}\n${line}`.trim());
   const mine = (content ? body.slice(0, content.start) : body).replace(/\s+$/, '');
   const last = mine.slice(mine.lastIndexOf('\n') + 1);
   const gap = !mine ? '' : TASK_RE.test(last) && !last.startsWith('>') ? '\n' : '\n\n';

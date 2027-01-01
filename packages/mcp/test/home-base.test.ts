@@ -239,6 +239,16 @@ describe('finding', () => {
     expect(await refused('search', { fields: { mood: 'calm' } })).toMatch(/No field is called “mood”/);
   });
 
+  test('filters apply before the best are picked', async () => {
+    const { call, lib, note } = await setup();
+    lib.index.transaction(() => {
+      for (let i = 0; i < 450; i++) lib.create({ type: 'article', title: `Lantern ${i}`, body: 'lantern lantern lantern' });
+    });
+    note('Evenings', { kind: 'idea' }, 'Something about a lantern, and much else that has nothing to do with it at all.');
+    const { hits } = await call('search', { query: 'lantern kind:idea' });
+    expect(hits.map((r: any) => r.title)).toEqual(['Evenings']);
+  });
+
   test('list_recent by kind', async () => {
     const { call, note } = await setup();
     note('Plain');
@@ -302,6 +312,15 @@ describe('days and tasks', () => {
     expect(await refused('set_task', { task: 'Call Thea', page: 'today', done: true })).toMatch(/No task says “Call Thea” on that page. Open there: “Call Theo”/);
     expect(await refused('set_task', { text: 'x', due: 'soon' })).toMatch(/isn't a day/);
     expect(await refused('list_tasks', { kind: 'nope' })).toMatch(/Kinds:/);
+  });
+});
+
+describe('tasks that say the same', () => {
+  test('a new one that is done leaves the open one alone', async () => {
+    const { call, lib, note } = await setup();
+    const p = note('Plants', {}, '- [ ] Water them\n');
+    expect(await call('set_task', { page: 'plants', text: 'Water them', done: true })).toMatchObject({ added: { task: 'Water them', done: true, line: 1 } });
+    expect(lib.read(p.id).body).toBe('- [ ] Water them\n- [x] Water them\n');
   });
 });
 

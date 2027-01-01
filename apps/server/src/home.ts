@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import {
   dailyFinds,
   dayOf,
+  FIXED_KINDS,
   isDay,
   isDue,
   layoutRefs,
@@ -12,6 +13,7 @@ import {
   ConflictError,
   type Find,
   type HomeColumn,
+  type Kind,
   type ItemSummary,
   type Ref,
   type TaskView,
@@ -27,10 +29,14 @@ export const ZONE_KEY = 'timeZone';
 
 function failed(c: Ctx, e: unknown) {
   const message = e instanceof Error ? e.message : String(e);
+  if (e instanceof OwnerOnlyError) return c.json({ error: 'forbidden', message }, 403);
   if (e instanceof StaleError) return c.json({ error: 'stale', message }, 409);
   if (e instanceof ConflictError) return c.json({ error: 'conflict', message, current: e.current }, 409);
   return c.json({ error: e instanceof NotFoundError ? 'not_found' : 'bad_request', message }, e instanceof NotFoundError ? 404 : 400);
 }
+
+/** Something only the owner can do. */
+class OwnerOnlyError extends Error {}
 
 const tryIt = (fn: (c: Ctx) => unknown) => async (c: Ctx) => {
   try {
@@ -77,6 +83,10 @@ export function homeRoutes(ctx: ServerContext) {
     '/kinds',
     tryIt(async (c) => {
       const { kinds, baseHash } = await c.req.json<{ kinds: unknown; baseHash?: string }>();
+      if (c.get('via') === 'token' && Array.isArray(kinds)) {
+        const gone = lib().kinds().find((k) => !FIXED_KINDS.includes(k.id) && !kinds.some((x) => (x as Kind | null)?.id === k.id));
+        if (gone) throw new OwnerOnlyError(`Only the owner can delete a kind, and “${gone.name}” is missing`);
+      }
       lib().saveKinds(kinds, c.get('author'), baseHash);
       return lib().kindsDoc();
     }),

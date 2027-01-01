@@ -2,7 +2,7 @@
 // A day is the owner's: it starts and ends by their clock (see `todayOf` in fields.ts).
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { FIND_TYPES, MAX_FINDS, addDays, dayTitle, findKey, isDue, kindIdOf, parseTasks, splitDue, type FindType, type ItemSummary, type Kind, type Library, type Task } from '@cabinet/core';
+import { FIND_TYPES, MAX_FINDS, addDays, dayTitle, findKey, isDue, isSourceType, kindIdOf, parseTasks, splitDue, type FindType, type Item, type ItemSummary, type Kind, type Library, type Task } from '@cabinet/core';
 import { dayFrom, findKind, sameWords, todayOf, zoneOf, type ToolContext } from './fields.ts';
 
 /** Lists in a day are cut off here: an import of a hundred links is not a hundred lines to read. */
@@ -89,11 +89,13 @@ interface SetTask {
   done?: boolean;
 }
 
+const tasksIn = (item: Item): Task[] => parseTasks(item.body, isSourceType(item.type)).map((t) => ({ ...t, itemId: item.id }));
+
 function findTask(ctx: ToolContext, a: SetTask): Task {
   const lib = ctx.lib();
   const page = a.page === undefined ? undefined : pageFrom(ctx, a.page);
   if (page && 'day' in page) throw new Error(`There is no note for ${page.day} yet, so it has no tasks.`);
-  const all = page ? parseTasks(lib.read(page.id).body).map((t): Task => ({ ...t, itemId: page.id })) : lib.index.tasks({ limit: 100_000 });
+  const all = page ? tasksIn(lib.read(page.id)) : lib.index.tasks();
   const fits = all.filter((t) => sameWords(t.text, a.task!) && (a.line === undefined || t.line === a.line));
   // Of two that read the same, the one that isn't yet what was asked for is meant.
   const open = a.done === undefined ? fits.filter((t) => !t.done) : fits.filter((t) => t.done !== a.done);
@@ -116,8 +118,7 @@ function setTask(ctx: ToolContext, a: SetTask) {
     if (!said?.text) throw new Error('Give text to add a task, or task to say which one to change.');
     const page = pageFrom(ctx, a.page ?? 'today');
     text = said.text;
-    item = lib.addTask('id' in page ? { itemId: page.id } : page, text, due ?? undefined, ctx.author);
-    if (a.done) item = lib.changeTask({ itemId: item.id, line: Number.MAX_SAFE_INTEGER, text }, { done: true }, ctx.author);
+    item = lib.addTask('id' in page ? { itemId: page.id } : page, text, due ?? undefined, ctx.author, a.done);
   } else {
     if (!said?.text && a.due === undefined && a.done === undefined) throw new Error('Say what to change: done, text or due.');
     const task = findTask(ctx, a);
@@ -125,7 +126,7 @@ function setTask(ctx: ToolContext, a: SetTask) {
     item = lib.changeTask(task, { done: a.done, text: said?.text, due }, ctx.author);
   }
   ctx.changed(item.id);
-  const now = parseTasks(item.body).filter((t) => t.text === text);
+  const now = tasksIn(item).filter((t) => t.text === text);
   return { [a.task === undefined ? 'added' : 'changed']: describeTask(now.at(-1) ?? { text, line: 0, done: !!a.done }, lib.index.getSummary(item.id)!, lib.kinds()) };
 }
 

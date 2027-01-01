@@ -83,7 +83,7 @@ Extracted article text goes here.
 | `captured_via` | Provenance such as `web`, `device` (iPhone Shortcuts, Mac app), `email`, `telegram`, `nabilcode`, `cli` or `mcp:<agent>` |
 | `attachment` | Path of the original file under `attachments/` |
 | `cover` | A path under `attachments/`, a web address (cached for display), `print:<name>` for a print that comes with Cabinet, or `none` |
-| `kind` | What it is to you: an id from [`kinds.json`](#kinds-and-fields). Without one, the kind for its `type` |
+| `kind` | What it is to you: an id from [`kinds.json`](#kinds-and-fields). Without one, the kind for its `type`, or the daily note when its name is a day |
 | `extraction` | `pending`, `ok`, `failed` or `manual` |
 
 Unknown frontmatter keys are retained. Saving through the app canonicalizes YAML formatting/key order; YAML comments are not preserved as metadata. Files imported without complete frontmatter may be readable/indexable, but use the app or follow the generated `AGENTS.md` to create stable identities and timestamps.
@@ -156,7 +156,7 @@ A field can't be called after a key Cabinet uses itself (`title`, `tags`, `statu
 
 ## Days
 
-A daily note is `notes/Daily/2026-12-31.md`, a note with `kind: day` and the date in words as its title. It is made when you first write in it. Link to a day as `[[2026-12-31]]`. What you made and changed that day comes from the `created` and `updated` times of your items. Days go by your own clock: Cabinet remembers the time zone your browser last had.
+A daily note is `notes/Daily/2026-12-31.md`, a note with `kind: day` and the date in words as its title. It is made when you first write in it. A note in another folder that is named after a day is that day's note too. Link to a day as `[[2026-12-31]]`. What you made and changed that day comes from the `created` and `updated` times of your items. Days go by your own clock: Cabinet remembers the time zone your browser last had.
 
 ## Tasks
 
@@ -168,7 +168,7 @@ A task is a checkbox in any note. Cabinet gathers them in one list, and ticking 
 - [x] Buy rice flour
 ```
 
-`due:` takes a day, or a month for some time that month. Checkboxes under `## Content`, `## Timestamps` and in code don't count.
+`due:` takes a day, or a month for some time that month. Checkboxes under `## Content`, `## Timestamps` and in code don't count, and in something you saved neither does anything after `## Content`.
 
 ## Home and pins
 
@@ -201,7 +201,9 @@ Home has up to four columns. `width` is a column's share next to the others. Blo
 | `text` | Your own words | `text`, in Markdown |
 | `past` | Something saved a while ago | |
 
-Blocks and properties Cabinet doesn't know stay in the file.
+Blocks and keys Cabinet doesn't know stay in the file. A pin it can't read and a fifth column go the next time it saves.
+
+When there is a mistake in `layout.json` or `kinds.json`, Cabinet uses its own until you fix it, and saves nothing over yours.
 
 Pins and blocks point at things with a **ref**:
 

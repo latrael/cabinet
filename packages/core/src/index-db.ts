@@ -1,6 +1,7 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isDay } from './days.ts';
 import { nameLinks } from './format.ts';
 import type { IndexRecord } from './item.ts';
 import type { KindMatch } from './kinds.ts';
@@ -8,7 +9,7 @@ import { linkKey } from './links.ts';
 import { projectPreview, type ProjectPreview } from './project.ts';
 import type { ItemSummary, LinkKind, MatchField, SearchHit, Task } from './types.ts';
 
-const SCHEMA_VERSION = '10';
+const SCHEMA_VERSION = '11';
 
 export interface ListQuery {
   type?: string | string[];
@@ -35,6 +36,10 @@ export interface TaskQuery {
   itemId?: string;
   /** Only dated tasks, due on or before this day or month. */
   dueBy?: string;
+  /** Only dated tasks, due on or after this day or month. */
+  dueFrom?: string;
+  /** ISO time: only in items changed since. */
+  since?: string;
   limit?: number;
 }
 
@@ -61,6 +66,8 @@ export interface SearchOptions {
   tag?: string;
   limit?: number;
   excludeIds?: string[];
+  /** Look only at these. */
+  ids?: string[];
 }
 
 type Row = Record<string, any>;
@@ -357,6 +364,8 @@ export class LibraryIndex {
       const marks = (list: unknown[]) => list.map(() => '?').join(',') || 'NULL';
       where += ` AND (i.kind = ? OR ((i.kind IS NULL OR i.kind NOT IN (${marks(q.kind.known)})) AND i.type IN (${marks(q.kind.types)})))`;
       params.push(q.kind.id, ...q.kind.known, ...q.kind.types);
+      // A template for a project isn't one.
+      where += " AND i.path NOT LIKE 'notes/Templates/%'";
     }
     for (const [field, value] of Object.entries(q.fields ?? {})) {
       // A name with a quote in it can't be a field, so there is nothing to escape.
@@ -385,9 +394,15 @@ export class LibraryIndex {
     return { items: rows.map((r) => this.summary(r)), total };
   }
 
-  /** How many items there are by the kind they name and by type, archived ones left out. */
+  /** The daily notes of these days. */
+  dayNotes(from: string, to: string): ItemSummary[] {
+    const rows = this.stmt(`SELECT ${SUMMARY_COLS} FROM items WHERE kind = 'day' AND type = 'note' AND slug BETWEEN ? AND ? ORDER BY slug, path`).all(from, to) as Row[];
+    return rows.filter((r) => isDay(r.slug)).map((r) => this.summary(r));
+  }
+
+  /** How many items there are by the kind they name and by type, archived ones and templates left out. */
   kindCounts(): Array<{ kind: string | null; type: string; count: number }> {
-    return (this.stmt("SELECT kind, type, count(*) c FROM items WHERE status != 'archived' GROUP BY kind, type").all() as Row[]).map((r) => ({ kind: r.kind, type: r.type, count: r.c }));
+    return (this.stmt("SELECT kind, type, count(*) c FROM items WHERE status != 'archived' AND path NOT LIKE 'notes/Templates/%' GROUP BY kind, type").all() as Row[]).map((r) => ({ kind: r.kind, type: r.type, count: r.c }));
   }
 
   /** The checkboxes in the library, dated ones first. Archived items and templates are left out. */
@@ -403,9 +418,17 @@ export class LibraryIndex {
       where += ' AND t.due IS NOT NULL AND t.due <= ?';
       params.push(q.dueBy);
     }
+    if (q.dueFrom) {
+      where += ' AND t.due >= ?';
+      params.push(q.dueFrom);
+    }
+    if (q.since) {
+      where += ' AND i.updated >= ?';
+      params.push(q.since);
+    }
     const rows = this.db
       .prepare(`SELECT t.item_id, t.line, t.text, t.done, t.due FROM tasks t JOIN items i ON i.id = t.item_id WHERE ${where} ORDER BY t.due IS NULL, t.due, i.updated DESC, t.item_id, t.line LIMIT ?`)
-      .all(...(params as any[]), q.limit ?? 2000) as Row[];
+      .all(...(params as any[]), q.limit ?? -1) as Row[];
     return rows.map((r) => ({ itemId: r.item_id, line: r.line, text: r.text, done: !!r.done, due: r.due ?? undefined }));
   }
 
@@ -586,6 +609,10 @@ export class LibraryIndex {
     if (opts.excludeIds?.length) {
       where += ` AND i.id NOT IN (${opts.excludeIds.map(() => '?').join(',')})`;
       params.push(...opts.excludeIds);
+    }
+    if (opts.ids) {
+      where += ' AND i.id IN (SELECT value FROM json_each(?))';
+      params.push(JSON.stringify(opts.ids));
     }
     const S = (col: number) => `snippet(fts, ${col}, '«', '»', '…', 14)`;
     const rows = this.db

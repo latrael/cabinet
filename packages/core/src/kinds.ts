@@ -292,6 +292,10 @@ export function toKey(name: string): string {
     .slice(0, 32);
 }
 
+/** What is in there beyond the keys Cabinet knows. It stays in the file. */
+const others = (raw: Record<string, unknown>, known: string[]) => Object.fromEntries(Object.entries(raw).filter(([k]) => !known.includes(k) && k !== '__proto__'));
+const KIND_KEYS = ['id', 'name', 'plural', 'icon', 'color', 'types', 'fields', 'groupBy', 'view', 'covers', 'folder'];
+
 const text = (v: unknown, max = 60) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const color = (v: unknown, or: Color): Color => ((COLORS as readonly unknown[]).includes(v) ? (v as Color) : or);
 
@@ -303,13 +307,13 @@ function cleanField(raw: unknown): KindField | null {
   if (!KEY_RE.test(id)) throw new Error(`“${id}” can’t be a field name. Use small letters, numbers and _.`);
   if (RESERVED_KEYS.has(id)) throw new Error(`“${id}” is already used by Cabinet. Give the field another name.`);
   const type = (FIELD_TYPES as readonly unknown[]).includes(r.type) ? (r.type as FieldType) : 'text';
-  const field: KindField = { id, label, type };
+  const field: KindField = { ...others(r, ['id', 'label', 'type', 'options', 'kind']), id, label, type };
   if (type === 'select') {
     const seen = new Set<string>();
     field.options = (Array.isArray(r.options) ? r.options : [])
       .map((o, i): FieldOption => {
         const v = (typeof o === 'string' ? { name: o } : (o ?? {})) as Record<string, unknown>;
-        return { name: text(v.name, 40), color: color(v.color, COLORS[i % COLORS.length]) };
+        return { ...others(v, ['name', 'color']), name: text(v.name, 40), color: color(v.color, COLORS[i % COLORS.length]) };
       })
       .filter((o) => o.name && !seen.has(o.name.toLowerCase()) && seen.add(o.name.toLowerCase()));
   }
@@ -335,7 +339,8 @@ export function cleanKinds(raw: unknown, types: readonly ItemType[]): Kind[] {
       if (fields.some((x) => x.id === field.id)) throw new Error(`“${name}” has two fields called “${field.id}”`);
       fields.push(field);
     }
-    const kind: Kind = { id, name, plural: text(r.plural, 40) || `${name}s`, icon: /^[a-z0-9-]{1,40}$/.test(String(r.icon)) ? String(r.icon) : 'circle', color: color(r.color, 'gray'), fields };
+    const icon = typeof r.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(r.icon) ? r.icon : 'circle';
+    const kind: Kind = { ...others(r, KIND_KEYS), id, name, plural: text(r.plural, 40) || `${name}s`, icon, color: color(r.color, 'gray'), fields };
     const claimed = (Array.isArray(r.types) ? r.types : []).filter((t): t is ItemType => (types as readonly unknown[]).includes(t) && !out.some((k) => k.types?.includes(t as ItemType)));
     if (claimed.length) kind.types = claimed;
     if (fields.some((f) => f.id === r.groupBy && f.type === 'select')) kind.groupBy = String(r.groupBy);

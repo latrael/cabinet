@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { agentsMd, libraryGitignore, PAST_AGENTS_MD } from './agents-md.ts';
 import { CANVAS_FOLDER, isCanvasPath } from './canvas.ts';
 import { CanvasStore } from './canvas-store.ts';
@@ -28,10 +29,10 @@ import { cleanFolderName, compareNames, folderKey, folderName, folderOfPath, isI
 import { addEntry, parseMaterial, writeMaterial } from './project.ts';
 import { DAILY_FOLDER, dayRange, dayTitle, isDay, addDays, dayOf } from './days.ts';
 import { cleanKinds, DAY_KIND, DEFAULT_KINDS, groupField, kindIdOf, kindMatch, kindOf, suggestKind, type Kind } from './kinds.ts';
-import { cleanLayout, defaultLayout, parseRef, type Layout } from './layout.ts';
+import { cleanLayout, defaultLayout, isLayout, parseRef, type Layout } from './layout.ts';
 import { appendTask, changeTask, type TaskChange } from './tasks.ts';
 import { StateStore } from './state.ts';
-import { folderForType, ITEM_TYPES, type Author, type Frontmatter, type Item, type ItemSummary, type ItemType, type LibraryEvent, type Status, type Task } from './types.ts';
+import { folderForType, isSourceType, ITEM_TYPES, type Author, type Frontmatter, type Item, type ItemSummary, type ItemType, type LibraryEvent, type Status, type Task } from './types.ts';
 import { isLibraryMarkdown, LibraryWatcher, type WatchEvent } from './watcher.ts';
 
 export class ConflictError extends Error {
@@ -168,6 +169,7 @@ export class Library extends EventEmitter {
       getState: (key) => this.state.get(key),
       setState: (key, value) => this.state.set(key, value),
       syncCanvasLinks: (paths, author) => this.syncCanvasLinks(paths, author),
+      renamed: (from, to, author) => this.followName('canvas', (name) => (name === from ? to : name), author),
     });
   }
 
@@ -200,7 +202,8 @@ export class Library extends EventEmitter {
     if (opts.git !== false) lib.refreshAgentsMd();
     if (opts.watch) {
       // What changed while Cabinet was closed goes into the history too, before anything can touch it.
-      const changed = ((await lib.git?.changedMarkdown()) ?? []).filter(isLibraryMarkdown);
+      const docs = [KINDS_FILE, LAYOUT_FILE];
+      const changed = ((await lib.git?.changedFiles(docs)) ?? []).filter((p) => isLibraryMarkdown(p) || docs.includes(p));
       for (const p of changed) lib.git!.track(p, 'you', 'changes made outside Cabinet');
       if (changed.length) void lib.git!.flush(); // a commit of its own
       lib.watcher = new LibraryWatcher(lib.root, (e) => lib.onWatch(e));
@@ -445,7 +448,9 @@ export class Library extends EventEmitter {
     const title = (input.title ?? '').trim() || 'Untitled';
     const sub = input.type === 'note' ? this.placeFolder(input.folder) : '';
     const dir = [folderForType(input.type), sub].filter(Boolean).join('/');
-    const rel = `${dir}/${this.uniqueSlug(input.slug ?? title, undefined, dir)}.md`;
+    // A day's note is called after the day, also when something else was saved under that name.
+    const day = input.type === 'note' && input.frontmatter?.kind === DAY_KIND && isDay(input.slug) && !existsSync(this.abs(`${dir}/${input.slug}.md`)) ? input.slug : undefined;
+    const rel = `${dir}/${day ?? this.uniqueSlug(input.slug ?? title, undefined, dir)}.md`;
     const fm: Record<string, unknown> = {
       id: input.id ?? newId(),
       type: input.type,
@@ -728,6 +733,8 @@ export class Library extends EventEmitter {
       this.git?.track(path, author, `update links to “${next}”`);
       this.emitEvent({ kind: 'updated', id, path, origin: 'app', author });
     }
+    const within = (name: string) => isInFolder(sameName(name), sameName(old));
+    this.followName('folder', (name) => (within(name) ? [next, ...name.split('/').slice(old.split('/').length)].join('/') : name), author);
     this.emitEvent({ kind: 'folders', path: next, oldPath: old, origin: 'app', author });
     return next;
   }
@@ -863,10 +870,13 @@ export class Library extends EventEmitter {
 
   // ------------------------------------------------------------------ kinds and layout
 
-  private docs = new Map<string, { stamp: string; hash: string; value: unknown }>();
+  private docs = new Map<string, { stamp: string; hash: string; value: unknown; wrong?: string }>();
 
-  /** A JSON file in `.cabinet`, read again when it changed on disk. `null` when it isn't there or can't be read. */
-  private readDoc(rel: string): { value: unknown; hash: string } {
+  /**
+   * A JSON file in `.cabinet`, read again when it changed on disk. `null` when it isn't there or can't be used: then
+   * `wrong` says why, and nothing is saved over it.
+   */
+  private readDoc(rel: string): { value: unknown; hash: string; wrong?: string } {
     const st = statSync(this.abs(rel), { throwIfNoEntry: false });
     if (!st) return { value: null, hash: '' };
     const stamp = `${st.mtimeMs}:${st.size}`;
@@ -874,18 +884,25 @@ export class Library extends EventEmitter {
     if (known?.stamp === stamp) return known;
     const text = readFileSync(this.abs(rel), 'utf8');
     let value: unknown = null;
+    let wrong: string | undefined;
     try {
       value = JSON.parse(text);
+      if (rel === KINDS_FILE) cleanKinds((value as { kinds?: unknown } | null)?.kinds, ITEM_TYPES);
+      else if (!isLayout(value)) throw new Error('Home must be a list of columns, and the pins a list');
     } catch (e) {
-      this.emit('error-log', new Error(`${rel} isn’t valid JSON, so Cabinet uses its own until it is fixed: ${(e as Error).message}`));
+      value = null;
+      wrong = (e as Error).message;
+      this.emit('error-log', new Error(`${rel} has a mistake in it, so Cabinet uses its own until it is fixed: ${wrong}`));
     }
-    const doc = { stamp, hash: sha1(text), value };
+    const doc = { stamp, hash: sha1(text), value, wrong };
     this.docs.set(rel, doc);
     return doc;
   }
 
   private writeDoc(rel: string, value: unknown, what: string, note: string, kind: 'kinds' | 'layout', author: Author, baseHash?: string) {
-    if (baseHash !== undefined && baseHash !== this.readDoc(rel).hash) throw new StaleError(what);
+    const { hash, wrong } = this.readDoc(rel);
+    if (wrong) throw new Error(`${what} can’t be saved: ${rel} has a mistake in it (${wrong}). Fix the file or delete it first.`);
+    if (baseHash !== undefined && baseHash !== hash) throw new StaleError(what);
     this.writeAtomic(rel, JSON.stringify(value, null, 2) + '\n');
     this.docs.delete(rel);
     if (this.seenDocs.has(rel)) this.seenDocs.set(rel, this.readDoc(rel).hash);
@@ -917,18 +934,12 @@ export class Library extends EventEmitter {
 
   kindsDoc(): { kinds: Kind[]; hash: string } {
     const { value, hash } = this.readDoc(KINDS_FILE);
-    if (!value) return { kinds: DEFAULT_KINDS, hash };
-    try {
-      return { kinds: cleanKinds((value as { kinds?: unknown }).kinds, ITEM_TYPES), hash };
-    } catch (e) {
-      this.emit('error-log', new Error(`${KINDS_FILE}: ${(e as Error).message}`));
-      return { kinds: DEFAULT_KINDS, hash };
-    }
+    return { kinds: value ? cleanKinds((value as { kinds: unknown }).kinds, ITEM_TYPES) : DEFAULT_KINDS, hash };
   }
 
   saveKinds(kinds: unknown, author: Author = 'you', baseHash?: string): Kind[] {
     const clean = cleanKinds(kinds, ITEM_TYPES);
-    this.writeDoc(KINDS_FILE, { kinds: clean }, 'Your kinds', 'change kinds', 'kinds', author, baseHash);
+    this.writeDoc(KINDS_FILE, { ...(this.readDoc(KINDS_FILE).value as object | null), kinds: clean }, 'Your kinds', 'change kinds', 'kinds', author, baseHash);
     return clean;
   }
 
@@ -991,6 +1002,27 @@ export class Library extends EventEmitter {
     return next;
   }
 
+  /** A folder or a canvas is called something else now: what Home, the pins and the kinds say of it follows. */
+  private followName(type: 'folder' | 'canvas', rename: (name: string) => string, author: Author) {
+    const ref = (r: string) => (r.startsWith(`${type}:`) ? `${type}:${rename(r.slice(type.length + 1))}` : r);
+    try {
+      const { layout } = this.layoutDoc();
+      const next = structuredClone(layout);
+      next.pins = next.pins.map(ref);
+      for (const b of next.home.flatMap((c) => c.blocks)) {
+        if (b.items) b.items = b.items.map(ref);
+        if (type === 'canvas' && typeof b.canvas === 'string') b.canvas = rename(b.canvas);
+      }
+      if (!isDeepStrictEqual(next, layout)) this.saveLayout(next, author, undefined, `follow a renamed ${type}`);
+      if (type === 'canvas') return;
+      const kinds = this.kinds();
+      const filed = kinds.map((k) => (k.folder ? { ...k, folder: rename(k.folder) } : k));
+      if (!isDeepStrictEqual(filed, kinds)) this.saveKinds(filed, author);
+    } catch (e) {
+      this.emit('error-log', e); // the file has a mistake in it: the rename itself is done
+    }
+  }
+
   /** The items that are pinned, and the daily notes of pinned days. */
   pinnedIds(): Set<string> {
     const out = new Set<string>();
@@ -1006,9 +1038,19 @@ export class Library extends EventEmitter {
 
   /** The daily note for a day, if it was written. */
   dayNote(day: string): ItemSummary | null {
-    const id = isDay(day) ? this.index.resolve(day) : null;
-    const note = id ? this.index.getSummary(id) : undefined;
-    return note && note.type === 'note' && note.slug === day ? note : null;
+    return isDay(day) ? (this.dayNotes(day, day).get(day) ?? null) : null;
+  }
+
+  /** The daily notes from one day to another, by day. Of two for a day, the one in the folder for them. */
+  private dayNotes(from: string, to: string): Map<string, ItemSummary> {
+    const folder = sameName(this.dayFolder());
+    const out = new Map<string, ItemSummary>();
+    for (const note of this.index.dayNotes(from, to)) if (!out.has(note.slug) || sameName(folderOfPath(note.path)) === folder) out.set(note.slug, note);
+    return out;
+  }
+
+  private dayFolder(): string {
+    return this.kinds().find((k) => k.id === DAY_KIND)?.folder ?? DAILY_FOLDER;
   }
 
   /** The daily note for a day, made when there is none yet. */
@@ -1016,8 +1058,7 @@ export class Library extends EventEmitter {
     if (!isDay(day)) throw new Error('Give the day as YYYY-MM-DD');
     const found = this.dayNote(day);
     if (found) return this.read(found.id);
-    const folder = this.kinds().find((k) => k.id === DAY_KIND)?.folder ?? DAILY_FOLDER;
-    return this.create({ type: 'note', title: dayTitle(day), slug: day, folder, body, frontmatter: { kind: DAY_KIND, date: day } }, author);
+    return this.create({ type: 'note', title: dayTitle(day), slug: day, folder: this.dayFolder(), body, frontmatter: { kind: DAY_KIND, date: day } }, author);
   }
 
   /** Each day from `from` to `to`: its note, what was made and changed, and what is due. Days with nothing are left out. */
@@ -1032,13 +1073,14 @@ export class Library extends EventEmitter {
     };
     const isDayNote = (i: ItemSummary) => kindIdOf(i, kinds) === DAY_KIND;
     const all = { status: ['inbox', 'library'], limit: 5000 } satisfies ListQuery;
-    for (const i of this.ofKind(DAY_KIND, { limit: 20_000 }).items) if (i.slug >= from && i.slug <= to && isDay(i.slug)) at(i.slug).note = i;
+    for (const [day, note] of this.dayNotes(from, to)) at(day).note = note;
     for (const i of this.index.list({ ...all, sort: 'created', created: range }).items) if (!isDayNote(i)) at(dayOf(i.created, tz)).made.push(i);
     for (const i of this.index.list({ ...all, sort: 'updated', updated: range }).items) {
       if (!isDayNote(i) && dayOf(i.updated, tz) !== dayOf(i.created, tz)) at(dayOf(i.updated, tz)).changed.push(i);
     }
-    for (const t of this.withItems(this.index.tasks({ dueBy: to }))) if (t.due!.length === 10 && t.due! >= from) at(t.due!).due.push(t);
-    return [...out.values()].sort((a, b) => a.day.localeCompare(b.day));
+    for (const t of this.withItems(this.index.tasks({ dueFrom: from, dueBy: to }))) if (t.due!.length === 10) at(t.due!).due.push(t);
+    // What isn't a time can't be put on a day.
+    return [...out.values()].filter((d) => d.day >= from && d.day <= to).sort((a, b) => a.day.localeCompare(b.day));
   }
 
   // ------------------------------------------------------------------ tasks
@@ -1051,7 +1093,8 @@ export class Library extends EventEmitter {
   /** Every open task, and the ones ticked off in notes changed in the last two weeks. */
   tasks(now = new Date()): TaskView[] {
     const recent = new Date(now.getTime() - 14 * 86_400_000).toISOString();
-    return this.withItems(this.index.tasks()).filter((t) => !t.done || t.item.updated >= recent);
+    const all = [...this.index.tasks({ done: false }), ...this.index.tasks({ done: true, since: recent })];
+    return this.withItems(all.sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9')));
   }
 
   /**
@@ -1069,7 +1112,10 @@ export class Library extends EventEmitter {
       const group = groupField(kindOf(t.item, kinds));
       return !!group && t.item.fields?.[group.id] === group.options?.[0]?.name;
     };
-    const firsts = (list: TaskView[]) => list.filter((t, i) => list.findIndex((x) => x.itemId === t.itemId) === i);
+    const firsts = (list: TaskView[]) => {
+      const seen = new Set<string>();
+      return list.filter((t) => !seen.has(t.itemId) && seen.add(t.itemId));
+    };
     const undated = open.filter((t) => !t.due);
     const order = [
       ...open.filter((t) => t.due && t.due <= soon),
@@ -1081,16 +1127,16 @@ export class Library extends EventEmitter {
   }
 
   /** Add a task to an item, or to a day's note when given a day. */
-  addTask(where: { itemId: string } | { day: string }, text: string, due?: string, author: Author = 'you'): Item {
+  addTask(where: { itemId: string } | { day: string }, text: string, due?: string, author: Author = 'you', done = false): Item {
     if (!text.trim()) throw new Error('Write what there is to do');
     const item = 'itemId' in where ? this.read(where.itemId) : this.ensureDay(where.day, author);
-    return this.update(item.id, { body: appendTask(item.body, text, due) }, author, `add a task to “${item.title}”`);
+    return this.update(item.id, { body: appendTask(item.body, text, due, { done, saved: isSourceType(item.type) }) }, author, `add a task to “${item.title}”`);
   }
 
   /** Tick a task off, reword it or date it. */
   changeTask(task: Pick<Task, 'itemId' | 'line' | 'text'>, change: TaskChange, author: Author = 'you'): Item {
     const item = this.read(task.itemId);
-    const body = changeTask(item.body, task, change);
+    const body = changeTask(item.body, task, change, isSourceType(item.type));
     if (body === null) throw new NotFoundError(`task “${task.text}” in “${item.title}”`);
     return this.update(item.id, { body }, author, `${change.done === undefined ? 'change' : change.done ? 'finish' : 'reopen'} “${task.text}”`);
   }

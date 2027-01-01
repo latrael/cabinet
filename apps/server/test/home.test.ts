@@ -24,10 +24,10 @@ afterEach(async () => {
   rmSync(base, { recursive: true, force: true });
 });
 
-async function call(method: string, path: string, json?: unknown) {
+async function call(method: string, path: string, json?: unknown, token?: string) {
   const r = await fetch(srv.url + path, {
     method,
-    headers: json ? { 'content-type': 'application/json' } : {},
+    headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...(token && { authorization: `Bearer ${token}` }) },
     body: json ? JSON.stringify(json) : undefined,
   });
   return { status: r.status, body: (await r.json()) as any };
@@ -60,6 +60,17 @@ describe('kinds', () => {
     const k = await get('/api/kinds');
     expect(k.suggested).toEqual({});
     expect(k.counts.idea).toBe(1);
+  });
+
+  it('lets an agent change kinds and add them, and only the owner delete one', async () => {
+    const { token } = (await call('POST', '/api/settings/tokens', { name: 'sorter' })).body;
+    const { kinds } = await get('/api/kinds');
+    const fewer = kinds.filter((k: any) => k.id !== 'idea');
+    const no = await call('PUT', '/api/kinds', { kinds: fewer }, token);
+    expect([no.status, no.body.message]).toEqual([403, expect.stringContaining('“Idea” is missing')]);
+    const yes = await call('PUT', '/api/kinds', { kinds: [...kinds.filter((k: any) => k.id !== 'day'), { name: 'Recipe' }] }, token);
+    expect(yes.body.kinds.map((k: any) => k.id)).toEqual([...kinds.map((k: any) => k.id).filter((id: string) => id !== 'day'), 'recipe', 'day']);
+    expect((await call('PUT', '/api/kinds', { kinds: fewer })).status).toBe(200);
   });
 
   it('refuses a save on top of someone else’s', async () => {

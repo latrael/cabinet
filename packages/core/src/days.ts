@@ -67,13 +67,27 @@ export function dayOf(at: Date | string, tz?: string): string {
   return Number.isNaN(d.getTime()) ? '' : wallClock(d, tz).day;
 }
 
+/** As times are written in the frontmatter: `2026-12-31T09:30:00Z`. */
+const isoTime = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+/**
+ * A time somebody wrote by hand, as one that can be compared with the others. Without a zone it is the computer's own,
+ * and a day alone is noon of that day, which is that day nearly everywhere. What isn't a time stays as it is.
+ */
+export function cleanTime(raw: string): string {
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(raw)) return raw;
+  const at = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? `${raw}T12:00:00` : raw.replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, '$1T'));
+  return Number.isNaN(at.getTime()) ? raw : isoTime(at);
+}
+
 /** When a day starts, as an ISO time in UTC like the ones in the frontmatter. */
 export function startOfDay(day: string, tz?: string): string {
   const want = Date.parse(day + 'T00:00:00Z');
-  // The offset at midnight, found in two steps so the days the clocks change come out right.
-  let at = want;
-  for (let i = 0; i < 2; i++) at = want - (wallClock(new Date(at), tz).ms - at);
-  return new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  // By the clock of the day before and by that of the day after: the first of them that is in this day. Where the
+  // clocks go forward at midnight the day starts at one, and where they go back there are two midnights.
+  const starts = [-86_400_000, 86_400_000].map((ms) => want - (wallClock(new Date(want + ms), tz).ms - (want + ms))).sort((a, b) => a - b);
+  const at = starts.find((ms) => wallClock(new Date(ms), tz).day === day) ?? starts[1];
+  return isoTime(new Date(at));
 }
 
 /** The first moment of `from` and the first moment after `to`. */

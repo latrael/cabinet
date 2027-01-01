@@ -81,8 +81,13 @@ function shelfOf(lib: Library): Shelf {
 
 // ------------------------------------------------------------ words in texts
 
+/**
+ * A word for the full-text index, which has its own way with accents and letters: as it was typed, without what would
+ * end the quotes. `plainWords` is for titles, and takes Korean and Cyrillic letters apart.
+ */
+const ftsWord = (word: string) => word.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
 /** The start of a word as the full-text index looks for it. */
-const starts = (word: string) => `"${word}" *`;
+const starts = (word: string) => `"${ftsWord(word)}" *`;
 /** A word of which only part of the ending was typed: the index keeps "listening" as "listen", so "listeni" is not in it. */
 const HALF_ENDING = /(?:at(?:i(?:on?)?)?|i(?:ng?|es?|ed?)?|ne?(?:ss?)?|me?(?:nt?)?|ly?|e|y)$/;
 const shorter = (word: string) => word.replace(HALF_ENDING, '').replace(/([b-df-hj-np-tv-z])\1$/, '$1');
@@ -119,6 +124,7 @@ type Scores = Map<Entry, number>;
 function match(lib: Library, shelf: Shelf, typed: readonly string[], some = false): Scores {
   const all = typed.map(plainWords).filter(Boolean);
   const words = tellingWords(typed);
+  const asSaid = new Map(typed.map((w) => [plainWords(w), w]));
   const out: Scores = new Map();
   if (!words.length) return out;
   // A last word of one letter is only just begun: it says something about titles, and nothing yet about texts.
@@ -127,13 +133,14 @@ function match(lib: Library, shelf: Shelf, typed: readonly string[], some = fals
   const query = sought
     .map((w) => {
       const short = shorter(w);
-      return starts(short.length > 2 && short !== w && !anywhere(lib, w) ? short : w);
+      const said = asSaid.get(w) ?? w;
+      return starts(short.length > 2 && short !== w && !anywhere(lib, said) ? short : said);
     })
     .join(' AND ');
   // As they were typed, accents and all.
   const raw = typed.filter((w) => sought.includes(plainWords(w)));
   const texts = sought.length && !some ? inTexts(lib, query, raw) : new Map<number, number>();
-  if (some) for (const w of raw) for (const [n, score] of inTexts(lib, starts(plainWords(w)), [w])) texts.set(n, (texts.get(n) ?? 0) + score);
+  if (some) for (const w of raw) for (const [n, score] of inTexts(lib, starts(w), [w])) texts.set(n, (texts.get(n) ?? 0) + score);
   const inTitles = sought.length && !some ? inTexts(lib, `{title} : (${query})`, raw, 'title') : undefined;
   const top = Math.max(...texts.values(), 1e-9);
   const now = Date.now();
@@ -158,11 +165,13 @@ function match(lib: Library, shelf: Shelf, typed: readonly string[], some = fals
 /** When nothing has the words: the same with a mistyped one put right, going by the words in titles. */
 function corrected(lib: Library, shelf: Shelf, typed: readonly string[]): { words: string[]; scores: Scores } | null {
   const words = tellingWords(typed);
+  const asSaid = new Map(typed.map((w) => [plainWords(w), w]));
+  const said = (w: string) => asSaid.get(w) ?? w;
   shelf.words ??= shelf.entries.reduce((m, e) => {
     for (const w of new Set(e.titles.flatMap((t) => t.split(' ')))) m.set(w, (m.get(w) ?? 0) + 1);
     return m;
   }, new Map<string, number>());
-  const options = words.map((w, i) => (w.includes(' ') || anywhere(lib, w) ? [w] : likelyWords(w, shelf.words!, i === words.length - 1).slice(0, 3)));
+  const options = words.map((w, i) => (w.includes(' ') || anywhere(lib, said(w)) ? [w] : likelyWords(w, shelf.words!, i === words.length - 1).slice(0, 3)));
   if (options.some((o) => !o.length) || options.every((o, i) => o[0] === words[i])) return null;
   const scores: Scores = new Map();
   const used = new Set<string>();
@@ -170,7 +179,7 @@ function corrected(lib: Library, shelf: Shelf, typed: readonly string[]): { word
   for (const [i, list] of options.entries()) {
     for (const option of list.slice(i && list.length === 1 ? 1 : 0)) {
       const attempt = options.map((o, j) => (j === i ? option : o[0]));
-      const found = match(lib, shelf, attempt);
+      const found = match(lib, shelf, attempt.map(said));
       if (found.size) for (const w of attempt) used.add(w);
       for (const [e, s] of found) scores.set(e, Math.max(s, scores.get(e) ?? 0));
     }
@@ -229,7 +238,7 @@ function read(ctx: ServerContext, text: string, opts: FindOptions) {
   const passes = findTest(query, kinds, world);
   // What has one of the words it shouldn't.
   const out = new Set<number>();
-  for (const w of query.without.filter(plainWords)) for (const n of inTexts(lib, `"${plainWords(w)}"`, [w]).keys()) out.add(n);
+  for (const w of query.without.filter(plainWords)) for (const n of inTexts(lib, `"${ftsWord(w)}"`, [w]).keys()) out.add(n);
   return { lib, shelf, kinds, query, world, allowed: (e: Entry) => !out.has(e.n) && passes(e.item) };
 }
 

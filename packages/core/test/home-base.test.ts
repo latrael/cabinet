@@ -139,7 +139,8 @@ describe('the library', () => {
     lib.create({ type: 'project', title: 'From before' });
     const names = (q = {}) => lib.ofKind('project', q).items.map((i) => i.title).sort();
     expect(names()).toEqual(['From before', 'Old shed', 'Reading corner']);
-    expect(names({ fields: { stage: 'active' } })).toEqual(['Reading corner']);
+    // One from an older library is under way unless it says otherwise.
+    expect(names({ fields: { stage: 'active' } })).toEqual(['From before', 'Reading corner']);
     expect(lib.kindCounts()).toMatchObject({ project: 3, note: 1, reading: 1, idea: 0 });
     const before = lib.index.dump();
     lib.rebuild();
